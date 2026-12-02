@@ -1,0 +1,83 @@
+name: capture-apk
+
+# Builds and host-tests the YukinoXNU adaptation capture app.
+# The pinned APK toolchain (Android build-tools, platform jar, JDK) only runs
+# on Linux x86_64, so this job is the supported way to produce the APK from a
+# machine that is not x86_64 Linux.
+
+on:
+  push:
+    paths:
+      - "build/android-capture.py"
+      - "build/android/**"
+      - "build/tests/AndroidCapture*.java"
+      - ".github/workflows/capture-apk.yml"
+  pull_request:
+    paths:
+      - "build/android-capture.py"
+      - "build/android/**"
+      - "build/tests/AndroidCapture*.java"
+      - ".github/workflows/capture-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capture-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and self-test the capture APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache the pinned Android and JDK tools
+        uses: actions/cache@v4
+        with:
+          path: build/tools/android-capture
+          key: android-capture-tools-${{ hashFiles('build/android/capture/tools.json') }}
+
+      # --test runs AndroidCaptureFdtTest and AndroidCapturePlanTest on the
+      # host before packaging, so a policy or parser regression fails the job
+      # instead of shipping an APK that cannot classify partitions safely.
+      - name: Build the APK and run the host tests
+        run: python3 build/android-capture.py --test
+
+      - name: Verify the signed, aligned artifact
+        run: |
+          set -eu
+          cd out/android-capture
+          test -f YukinoXNU-Capture.apk
+          test -f SHA256SUMS
+          sha256sum -c SHA256SUMS
+          {
+            echo "### YukinoXNU capture APK"
+            echo
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+            echo
+            echo "Bytes: $(stat -c %s YukinoXNU-Capture.apk)"
+            python3 -c 'import json;d=json.load(open("build.json"));print("min_sdk:",d["min_sdk"],"target_sdk:",d["target_sdk"],"device_tested:",d["device_tested"])'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: YukinoXNU-Capture-${{ github.sha }}
+          path: |
+            out/android-capture/YukinoXNU-Capture.apk
+            out/android-capture/SHA256SUMS
+            out/android-capture/build.json
+          if-no-files-found: error
+          retention-days: 14
