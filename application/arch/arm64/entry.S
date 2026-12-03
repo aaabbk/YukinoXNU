@@ -24,9 +24,19 @@ lk_entry:
 1:
     mrs x5, sctlr_el1
 2:
-    /* This entry implements the MMU-off, D-cache-off arm64 boot protocol. */
+    /* MTK LK clears only SCTLR.M before the handoff and can leave the
+     * D-cache bit set. With the MMU off data accesses are Device-nGnRnE,
+     * so accept that state and clear C instead of rejecting the entry. */
     tbnz x5, #0, lk_rejected
-    tbnz x5, #2, lk_rejected
+    bic x5, x5, #4
+    cmp x4, #2
+    b.eq 20f
+    msr sctlr_el1, x5
+    b 21f
+20:
+    msr sctlr_el2, x5
+21:
+    isb
     msr daifset, #0xf
     msr spsel, #1
     adr x9, __stack_top
