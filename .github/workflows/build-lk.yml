@@ -52,7 +52,7 @@ jobs:
       - name: Show the packing report
         run: |
           set -eu
-          ls -l out/RE6022L1/gnu/lk.bin out/RE6022L1-lk-boot-v2.img
+          ls -l out/RE6022L1/*/lk.bin out/RE6022L1-lk-boot-v2.img
           python3 - <<'PY'
           import json
           d = json.load(open("out/RE6022L1-lk-boot-v2.json"))
@@ -66,7 +66,7 @@ jobs:
         with:
           name: RE6022L1-lk-${{ github.sha }}
           path: |
-            out/RE6022L1/gnu/lk.bin
+            out/RE6022L1/*/lk.bin
             out/RE6022L1-lk-boot-v2.img
             out/RE6022L1-lk-boot-v2.json
           if-no-files-found: error
