@@ -47,15 +47,15 @@ jobs:
           key: arm-gnu-13.3-rel1-x86_64
 
       - name: Build the loader and pack the v2 boot image
-        run: ./build.sh RE6022L1 noxnu -j4
+        run: ./build.sh RE6022L1 noxnu -j4 --target all --target boot-v2 --target boot-v4
 
       - name: Show the packing report
         run: |
           set -eu
-          ls -l out/RE6022L1/*/lk.bin out/RE6022L1-lk-boot-v2.img
+          ls -l out/RE6022L1/*/lk.bin out/RE6022L1-lk-boot-v2.img out/RE6022L1-lk-boot-v4.img
           python3 - <<'PY'
           import json
-          d = json.load(open("out/RE6022L1-lk-boot-v2.json"))
+          d = json.load(open("out/RE6022L1-lk-boot-v4.json"))
           print(json.dumps({k: d[k] for k in ("header_version", "size", "sha256",
                                              "kernel_compression", "partition_size",
                                              "stock_avb") if k in d}, indent=2))
@@ -69,5 +69,7 @@ jobs:
             out/RE6022L1/*/lk.bin
             out/RE6022L1-lk-boot-v2.img
             out/RE6022L1-lk-boot-v2.json
+            out/RE6022L1-lk-boot-v4.img
+            out/RE6022L1-lk-boot-v4.json
           if-no-files-found: error
           retention-days: 14
