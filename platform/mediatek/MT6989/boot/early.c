@@ -10,11 +10,37 @@
 int lk_device_framebuffer_region(const struct lk_fdt *tree, struct lk_memory_range *range);
 void lk_device_framebuffer_mark(const struct lk_fdt *, lk_u32, lk_u32, lk_u32);
 
+#define MT6989_STRIDE 1264U
+#define MT6989_FB_LEGACY 0xfd72f000UL
+#define MT6989_FB_SIMPLE 0x50000000UL
+
+static void paint(volatile lk_u32 *base, lk_u32 color)
+{
+    if (!base) return;
+    for (lk_u32 y = 0; y < 96; ++y)
+        for (lk_u32 x = 0; x < 96; ++x)
+            base[(lk_u64)y * MT6989_STRIDE + x] = color;
+#if defined(__aarch64__)
+    __asm__ volatile("dsb sy" ::: "memory");
+#endif
+}
+
+static void paint_both(lk_u32 legacy_color, lk_u32 simple_color)
+{
+    paint((volatile lk_u32 *)(lk_uptr)MT6989_FB_LEGACY, legacy_color);
+    paint((volatile lk_u32 *)(lk_uptr)MT6989_FB_SIMPLE, simple_color);
+}
+
 void lk_platform_puts(const char *text)
 {
-    /* MT6989 retail firmware leaves UART unmuxed and disables the kernel
-     * console; logs reach the panel console once the framebuffer is bound. */
+    /* First output happens in lk_main before any DT parse: paint the two
+     * candidate scanouts red so the panel itself tells us entry happened. */
+    static int marked;
     (void)text;
+    if (!marked) {
+        marked = 1;
+        paint_both(0x00FF0000U, 0x00FF0000U);
+    }
 }
 
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
@@ -31,6 +57,8 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
                                    watchdog.size, &before, &after);
     }
     lk_device_framebuffer_mark(tree, 0, 0, 0x0000FF00U);
+    /* Reserved-memory stage beacon on both candidate scanouts. */
+    paint_both(0x0000FF00U, 0x0000FF00U);
     struct lk_memory_range range;
     if (lk_device_framebuffer_region(tree, &range)) return 0;
     ranges[0] = range;
