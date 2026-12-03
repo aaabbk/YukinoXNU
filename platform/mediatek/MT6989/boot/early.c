@@ -4,6 +4,7 @@
 #include <lk/smp.h>
 #include <lk/secure_rng.h>
 #include <lk/fdt.h>
+#include <platform/watchdog.h>
 
 /* The inherited scanout is reserved, never reprogrammed in M1. */
 int lk_device_framebuffer_region(const struct lk_fdt *tree, struct lk_memory_range *range);
@@ -20,6 +21,14 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
 {
     if (!ranges || !capacity || !count) return -1;
     *count = 0;
+    /* The bootloader leaves the AP watchdog armed; clear it before any
+     * long-running work, or the loader is reset after roughly ten seconds. */
+    struct lk_memory_range watchdog;
+    if (!mt6989_watchdog_resource(tree, &watchdog)) {
+        lk_u32 before = 0, after = 0;
+        (void)mt6989_watchdog_stop((volatile void *)(lk_uptr)watchdog.base,
+                                   watchdog.size, &before, &after);
+    }
     struct lk_memory_range range;
     if (lk_device_framebuffer_region(tree, &range)) return 0;
     ranges[0] = range;

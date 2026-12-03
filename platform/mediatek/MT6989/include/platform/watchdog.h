@@ -1,0 +1,14 @@
+#pragma once
+
+#include <lk/types.h>
+#include <lk/memory.h>
+
+struct lk_fdt;
+
+/* MT6989 top-RGU watchdog at 0x1c00b000, compatible mediatek,mt6989-wdt. */
+int mt6989_watchdog_resource(const struct lk_fdt *tree, struct lk_memory_range *range);
+/* Clear EN only, preserving the rest of the mode word. Returns -1 if the
+ * readback still reports an enabled watchdog (or the register reads all ones).
+ */
+int mt6989_watchdog_stop(volatile void *mapping, lk_u64 size,
+                         lk_u32 *before, lk_u32 *after);
