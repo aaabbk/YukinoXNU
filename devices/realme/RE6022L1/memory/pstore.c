@@ -1,0 +1,89 @@
+#include <lk/device.h>
+#include <lk/pstore.h>
+#include <lk/fdt.h>
+#include <lk/endian.h>
+
+/* RMX5060 ramoops: reserved-memory mblock-2-pstore at 0x48090000, 0xe0000.
+ * The cmdline zones are console_size=0x40000 and pmsg_size=0x80000; the
+ * kernel lays them out page-aligned, so the console zone's DBGC header is
+ * found by scanning instead of assuming an offset. */
+#define RAMOOPS_CONSOLE_ZONE 0x40000U
+#define RAMOOPS_SIGNATURE 0x43474244U
+
+struct pstore_scan {
+    int in_reserved, target, matched, have_reg, found;
+    struct lk_memory_range range;
+};
+
+static int equal(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+static int string_is(const unsigned char *value, lk_u32 size, const char *wanted)
+{
+    lk_u32 i = 0;
+    while (wanted[i] && i < size && value[i] == (unsigned char)wanted[i]) ++i;
+    return !wanted[i] && i + 1 == size && value[i] == 0;
+}
+
+static int visit(const struct lk_fdt_event *event, void *context)
+{
+    struct pstore_scan *scan = context;
+    if (event->type == LK_FDT_NODE_BEGIN) {
+        if (event->depth == 1) scan->in_reserved = equal(event->name, "reserved-memory");
+        else if (event->depth == 2) scan->target = scan->in_reserved;
+        return 0;
+    }
+    if (event->type == LK_FDT_PROPERTY) {
+        if (event->depth != 2 || !scan->target) return 0;
+        if (equal(event->name, "compatible")) {
+            scan->matched = string_is(event->value, event->size, "mediatek,pstore");
+        } else if (equal(event->name, "reg") && event->size == 16) {
+            scan->range.base = ((lk_u64)lk_read_be32(event->value) << 32) |
+                               lk_read_be32(event->value + 4);
+            scan->range.size = ((lk_u64)lk_read_be32(event->value + 8) << 32) |
+                               lk_read_be32(event->value + 12);
+            scan->have_reg = scan->range.size != 0;
+        }
+        return 0;
+    }
+    if (event->depth == 2) {
+        if (scan->target && scan->matched && scan->have_reg) scan->found = 1;
+        scan->target = scan->matched = scan->have_reg = 0;
+    } else if (event->depth == 1) {
+        scan->in_reserved = 0;
+    }
+    return 0;
+}
+
+static int pstore_region(const struct lk_fdt *tree, struct lk_memory_range *range)
+{
+    if (!tree || !range) return -1;
+    struct pstore_scan scan = {0};
+    if (lk_fdt_visit(tree, visit, &scan) || !scan.found) return -1;
+    *range = scan.range;
+    return 0;
+}
+
+int lk_device_persistent_console(const struct lk_fdt *tree, struct lk_memory_range *range)
+{
+    if (!range) return -1;
+    struct lk_memory_range region;
+    if (pstore_region(tree, &region)) return -2;
+    if (region.size > 1024U * 1024U) return -3;
+    /* Only an existing console zone may be adopted; the caller can initialise
+     * an all-zero header, but never guess where the kernel put the zone. */
+    for (lk_u64 offset = 0; offset + RAMOOPS_CONSOLE_ZONE <= region.size; offset += 0x1000) {
+        const volatile lk_u32 *header = (const volatile lk_u32 *)(lk_uptr)(region.base + offset);
+        lk_u32 signature = header[0];
+        lk_u32 start = header[1];
+        lk_u32 length = header[2];
+        if (signature != RAMOOPS_SIGNATURE) continue;
+        if (length > RAMOOPS_CONSOLE_ZONE - 12 || start > length) continue;
+        *range = (struct lk_memory_range){region.base + offset, RAMOOPS_CONSOLE_ZONE};
+        return 0;
+    }
+    return -4;
+}
