@@ -87,3 +87,20 @@ int lk_device_framebuffer(const struct lk_fdt *tree, struct lk_framebuffer *fram
     };
     return lk_simplefb_validate(framebuffer);
 }
+
+/* Bring-up beacon: paint a square directly into the inherited scanout. This
+ * is the only channel that survives a loader that cannot print; x selects
+ * which stage reached it. */
+void lk_device_framebuffer_mark(const struct lk_fdt *tree, lk_u32 x0, lk_u32 y0, lk_u32 color)
+{
+    struct lk_memory_range region;
+    if (lk_device_framebuffer_region(tree, &region)) return;
+    if (region.size < (lk_u64)MT6989_PANEL_WIDTH * MT6989_PANEL_HEIGHT * 4U) return;
+    volatile lk_u32 *pixels = (volatile lk_u32 *)(lk_uptr)region.base;
+    for (lk_u32 y = 0; y < 96; ++y)
+        for (lk_u32 x = 0; x < 96; ++x)
+            pixels[(lk_u64)(y0 + y) * MT6989_PANEL_WIDTH + (x0 + x)] = color;
+#if defined(__aarch64__)
+    __asm__ volatile("dsb sy" ::: "memory");
+#endif
+}

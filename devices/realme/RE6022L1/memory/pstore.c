@@ -3,6 +3,8 @@
 #include <lk/fdt.h>
 #include <lk/endian.h>
 
+void lk_device_framebuffer_mark(const struct lk_fdt *, lk_u32, lk_u32, lk_u32);
+
 /* RMX5060 ramoops: reserved-memory mblock-2-pstore at 0x48090000, 0xe0000.
  * The cmdline zones are console_size=0x40000 and pmsg_size=0x80000; the
  * kernel lays them out page-aligned, so the console zone's DBGC header is
@@ -73,17 +75,28 @@ int lk_device_persistent_console(const struct lk_fdt *tree, struct lk_memory_ran
     struct lk_memory_range region;
     if (pstore_region(tree, &region)) return -2;
     if (region.size > 1024U * 1024U) return -3;
-    /* Only an existing console zone may be adopted; the caller can initialise
-     * an all-zero header, but never guess where the kernel put the zone. */
-    for (lk_u64 offset = 0; offset + RAMOOPS_CONSOLE_ZONE <= region.size; offset += 0x1000) {
+    /* Command line: mem=0x48090000, size=0xe0000, pmsg=0x80000,
+     * console=0x40000. With no record/ftrace zone the console ring starts
+     * at the region base, so that is the primary answer. */
+    const lk_u32 console_zone = RAMOOPS_CONSOLE_ZONE;
+    const volatile lk_u32 *base = (const volatile lk_u32 *)(lk_uptr)region.base;
+    if (base[0] == RAMOOPS_SIGNATURE) {
+        lk_device_framebuffer_mark(tree, 96, 0, 0x000000FFU);
+        *range = (struct lk_memory_range){region.base, console_zone};
+        return 0;
+    }
+    /* Any other layout: adopt the page-aligned DBGC zone the kernel left. */
+    for (lk_u64 offset = 0; offset + console_zone <= region.size; offset += 0x1000) {
         const volatile lk_u32 *header = (const volatile lk_u32 *)(lk_uptr)(region.base + offset);
         lk_u32 signature = header[0];
         lk_u32 start = header[1];
         lk_u32 length = header[2];
         if (signature != RAMOOPS_SIGNATURE) continue;
-        if (length > RAMOOPS_CONSOLE_ZONE - 12 || start > length) continue;
-        *range = (struct lk_memory_range){region.base + offset, RAMOOPS_CONSOLE_ZONE};
+        if (length > console_zone - 12 || start > length) continue;
+        *range = (struct lk_memory_range){region.base + offset, console_zone};
         return 0;
     }
-    return -4;
+    /* All-zero or foreign header: let the caller initialise/refuse it. */
+    *range = (struct lk_memory_range){region.base, console_zone};
+    return 0;
 }

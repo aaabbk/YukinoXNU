@@ -8,6 +8,7 @@
 
 /* The inherited scanout is reserved, never reprogrammed in M1. */
 int lk_device_framebuffer_region(const struct lk_fdt *tree, struct lk_memory_range *range);
+void lk_device_framebuffer_mark(const struct lk_fdt *, lk_u32, lk_u32, lk_u32);
 
 void lk_platform_puts(const char *text)
 {
@@ -29,6 +30,7 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
         (void)mt6989_watchdog_stop((volatile void *)(lk_uptr)watchdog.base,
                                    watchdog.size, &before, &after);
     }
+    lk_device_framebuffer_mark(tree, 0, 0, 0x0000FF00U);
     struct lk_memory_range range;
     if (lk_device_framebuffer_region(tree, &range)) return 0;
     ranges[0] = range;
