@@ -1,7 +1,7 @@
 #pragma once
 
 #include <lk/types.h>
-#include <lk/memory.h>
+#include <lk/memory_map.h>
 
 struct lk_fdt;
 
