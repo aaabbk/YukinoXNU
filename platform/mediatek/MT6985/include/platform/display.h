@@ -57,6 +57,17 @@ int mt6985_display_opaque(struct mt6985_display_scanout *scanout);
  * -5 means completion could not be confirmed. Neither proves panel visibility.
  */
 int mt6985_display_present(struct mt6985_display_scanout *scanout);
+/* Bring-up sweep: the same submission with individual stages suppressed, so a
+ * single boot can report which stage a command-mode panel actually needs. */
+enum mt6985_present_flag {
+    MT6985_PRESENT_MUTEX = 1,
+    MT6985_PRESENT_TRIGGER_MODE = 2,
+    MT6985_PRESENT_STAGE2 = 4,
+    MT6985_PRESENT_REVALIDATE = 8,
+    MT6985_PRESENT_ALL = MT6985_PRESENT_MUTEX | MT6985_PRESENT_TRIGGER_MODE |
+                         MT6985_PRESENT_STAGE2,
+};
+int mt6985_display_present_flags(struct mt6985_display_scanout *scanout, lk_u32 flags);
 
 const char *mt6985_display_refusal_name(enum mt6985_display_refusal reason);
 #ifdef LK_DEBUG

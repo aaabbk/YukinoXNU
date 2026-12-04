@@ -6,6 +6,7 @@
 #include <platform/display.h>
 #include <lk/log.h>
 #include <lk/platform.h>
+#include <lk/probe.h>
 #endif
 
 /* Panel geometry of panel_ab946_p_3_a0020_dsi_cmd, 1264x2780, 120 Hz.
@@ -144,6 +145,122 @@ static void note_code(lk_u32 slot, const char *name, lk_u32 value)
     lk_platform_note(slot, text);
 }
 
+
+#ifdef LK_DISPLAY_SWEEP
+/* One boot, whole picture. Four register blocks are copied verbatim into
+ * sticky slots, four submission variants are tried, and every verdict is also
+ * written as grep-able text. Nothing here invents a hypothesis: each line is a
+ * readback of what the hardware actually did. */
+#define SWEEP_SLOT_BASE 0x480b0000UL
+#define SWEEP_SLOT_STRIDE 0x1000UL
+
+static char *sw_str(char *p, const char *s) { while (*s) *p++ = *s++; return p; }
+static char *sw_hex(char *p, lk_u32 v)
+{
+    const char digits[] = "0123456789abcdef";
+    for (int i = 7; i >= 0; --i) *p++ = digits[(v >> (i * 4)) & 15];
+    return p;
+}
+static char *sw_dec(char *p, lk_u32 v)
+{
+    char tmp[12];
+    lk_u32 n = 0;
+    do { tmp[n++] = (char)('0' + v % 10U); v /= 10U; } while (v);
+    while (n) *p++ = tmp[--n];
+    return p;
+}
+static void sw_publish(const char *text)
+{
+    if (!text) return;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+static void sw_note(lk_u32 slot, const char *text)
+{
+    lk_platform_note_long(slot, text);
+    sw_publish(text);
+}
+
+/* {magic, count, base_lo, base_hi} followed by the words. Reads are probed so
+ * a gated block records 0xdeadbeef instead of faulting the loader. */
+static void sw_blob(lk_u32 slot, lk_u32 magic, lk_u64 base, lk_u32 words)
+{
+    volatile lk_u32 *out = (volatile lk_u32 *)(lk_uptr)(SWEEP_SLOT_BASE +
+                                                    (lk_uptr)(slot & 31) * SWEEP_SLOT_STRIDE);
+    if (words > 250) words = 250;
+    out[0] = magic;
+    out[1] = words;
+    out[2] = (lk_u32)base;
+    out[3] = (lk_u32)(base >> 32);
+    for (lk_u32 i = 0; i < words; ++i) {
+        lk_u32 value = 0xdeadbeefU;
+        (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(base + (lk_u64)i * 4), &value);
+        out[4 + i] = value;
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+/* Four mutex banks, 64 words each, in one block after a {magic, 256} header. */
+static void sw_mutex_blob(lk_u32 slot, const struct mt6985_display_resources *r)
+{
+    volatile lk_u32 *out = (volatile lk_u32 *)(lk_uptr)(SWEEP_SLOT_BASE +
+                                                    (lk_uptr)(slot & 31) * SWEEP_SLOT_STRIDE);
+    const lk_u64 bases[4] = {r->mutex.base, r->side_mutex.base,
+                             r->ovl_mutex.base, r->side_ovl_mutex.base};
+    out[0] = 0x34474552U; /* REG4 */
+    out[1] = 64;
+    for (lk_u32 b = 0; b < 4; ++b) {
+        out[2 + b * 2] = (lk_u32)bases[b];
+        out[3 + b * 2] = (lk_u32)(bases[b] >> 32);
+        for (lk_u32 i = 0; i < 64; ++i) {
+            lk_u32 value = 0xdeadbeefU;
+            (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(bases[b] + (lk_u64)i * 4),
+                                  &value);
+            out[10 + b * 64 + i] = value;
+        }
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+static void sw_dump_registers(const struct mt6985_display_resources *r)
+{
+    sw_blob(24, 0x31474552U, r->ovl.base, 250);   /* REG1: OVL */
+    sw_blob(25, 0x32474552U, r->dsi.base, 250);   /* REG2: DSI */
+    /* RMX5060 composes through DISP_MDP_RDMA0, which the DT places at
+     * 0x14014000. Its state decides whether a type-1 frame has a source. */
+    sw_blob(26, 0x33474552U, 0x14014000UL, 200);  /* REG3: RDMA */
+    sw_mutex_blob(27, r);
+}
+
+/* Each variant is a full submission with one stage suppressed. The verdict is
+ * the DSI status the hardware returned, not our intent. */
+static void sw_attempt(struct mt6985_display_scanout *scanout, lk_u32 flags,
+                       const char *name, lk_u32 slot)
+{
+    char line[120];
+    char *p = line;
+    lk_u32 before = 0, after = 0;
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(0x1420a000UL + 0xc), &before);
+    int status = mt6985_display_present_flags(scanout, flags);
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(0x1420a000UL + 0xc), &after);
+    p = sw_str(p, name);
+    p = sw_str(p, " st=");
+    p = sw_dec(p, (lk_u32)(status < 0 ? 9 : status));
+    p = sw_str(p, " ref=");
+    p = sw_dec(p, (lk_u32)scanout->refusal);
+    p = sw_str(p, " b=");
+    p = sw_hex(p, before);
+    p = sw_str(p, " a=");
+    p = sw_hex(p, after);
+    p = sw_str(p, " fd=");
+    p = sw_dec(p, (after >> 4) & 1U);
+    p = sw_str(p, " busy=");
+    p = sw_dec(p, (after >> 31) & 1U);
+    *p = 0;
+    sw_note(slot, line);
+}
+#endif
+
 int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
                                   struct lk_framebuffer *framebuffer)
 {
@@ -174,12 +291,37 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
         .side_ovl = resources.side_ovl.base ?
                     (volatile lk_u32 *)(lk_uptr)resources.side_ovl.base : 0,
     };
-    status = mt6985_display_capture(&view, &reservation, &scanout);
+    int verified_status = mt6985_display_capture(&view, &reservation, &scanout);
+    status = verified_status;
+    lk_u32 verified_refusal = (lk_u32)scanout.refusal;
     if (status && have_dt && !(dt_region.base == verified.base &&
                                dt_region.size == verified.size)) {
-        status = mt6985_display_capture(&view, &dt_region, &scanout);
+            status = mt6985_display_capture(&view, &dt_region, &scanout);
         if (!status) reservation = dt_region;
     }
+#ifdef LK_DISPLAY_SWEEP
+    sw_dump_registers(&resources);
+    {
+        char line[200];
+        char *p = line;
+        p = sw_str(p, "cap ver=");
+        p = sw_dec(p, (lk_u32)(verified_status < 0 ? 9 : verified_status));
+        p = sw_str(p, " ref=");
+        p = sw_dec(p, verified_refusal);
+        p = sw_str(p, " dt=");
+        p = sw_dec(p, (lk_u32)(have_dt ? 0 : 1));
+        p = sw_str(p, " win=");
+        p = sw_hex(p, (lk_u32)reservation.base);
+        p = sw_str(p, ",");
+        p = sw_hex(p, (lk_u32)reservation.size);
+        p = sw_str(p, " sel=");
+        p = sw_dec(p, (lk_u32)(status < 0 ? 9 : status));
+        p = sw_str(p, " ref=");
+        p = sw_dec(p, (lk_u32)scanout.refusal);
+        *p = 0;
+        sw_note(8, line);
+    }
+#endif
     if (status) {
         /* Slots 8..15 are past every stage breadcrumb, so the refusal现场
          * survives the menu rendering that follows. */
@@ -228,6 +370,18 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
 int lk_device_framebuffer_present(void)
 {
     static lk_u32 attempts;
+#ifdef LK_DISPLAY_SWEEP
+    if (!attempts++) {
+        /* One boot, every submission variant. The last full attempt leaves the
+         * panel in the state the normal path expects. */
+        sw_attempt(&scanout, MT6985_PRESENT_ALL, "full", 9);
+        sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_MUTEX, "nomutex", 10);
+        sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_TRIGGER_MODE, "notrig", 11);
+        sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_STAGE2, "nostage2", 12);
+        sw_attempt(&scanout, MT6985_PRESENT_ALL, "repeat", 13);
+        return 0;
+    }
+#endif
     int status = mt6985_display_present(&scanout);
     {
         char note[48];

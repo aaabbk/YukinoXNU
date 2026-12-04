@@ -75,6 +75,11 @@ void lk_platform_note(lk_u32 slot, const char *text)
     pstore_slot_write(slot, text, 48, 1);
 }
 
+void lk_platform_note_long(lk_u32 slot, const char *text)
+{
+    pstore_slot_write(slot, text, 220, 1);
+}
+
 void lk_platform_stage(lk_u32 index, const char *text)
 {
     pstore_slot_write(index, text, 48, 1);

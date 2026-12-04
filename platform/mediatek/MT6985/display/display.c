@@ -327,8 +327,16 @@ int mt6985_display_opaque(struct mt6985_display_scanout *s)
 
 int mt6985_display_present(struct mt6985_display_scanout *s)
 {
-    int status = validate_scanout(s);
-    if (status) return status;
+    return mt6985_display_present_flags(s, MT6985_PRESENT_ALL | MT6985_PRESENT_REVALIDATE);
+}
+
+int mt6985_display_present_flags(struct mt6985_display_scanout *s, lk_u32 flags)
+{
+    int status = 0;
+    if (flags & MT6985_PRESENT_REVALIDATE) {
+        status = validate_scanout(s);
+        if (status) return status;
+    }
     volatile lk_u32 *dsi = s->view.dsi;
     if (wait_idle(dsi)) return refuse(s, MT6985_DISPLAY_BUSY);
     lk_u32 start = read_reg(dsi, 0), queue = read_reg(dsi, 0x60);
@@ -346,7 +354,8 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
 #ifdef LK_DISPLAY_MT6989
     /* Vendor stage1 sets frame-trigger mode before emitting the type-1
      * memory-write command. */
-    write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
+    if (flags & MT6985_PRESENT_TRIGGER_MODE)
+        write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
 #endif
     /* MT6985 uses CMDQ0=0xd00. BL2_EXT +0x34c20 and the corot kernel both
      * submit this DCS memory-write packet before toggling DSI START.
@@ -369,16 +378,18 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
      * for its dual-pipe scenarios, then the primary pair. The corot kernel's
      * mutex trigger also covers all four register banks.
      */
-    if (s->side_active) {
+    if ((flags & MT6985_PRESENT_MUTEX) && s->side_active) {
         write_reg(s->view.side_mutex, 8, 0);
         write_reg(s->view.side_mutex, 0x20 + offset, 1);
         write_reg(s->view.side_ovl_mutex, 8, 0);
         write_reg(s->view.side_ovl_mutex, 0x20 + offset, 1);
     }
-    write_reg(s->view.mutex, 8, 0);
-    write_reg(s->view.mutex, 0x20 + offset, 1);
-    write_reg(s->view.ovl_mutex, 8, 0);
-    write_reg(s->view.ovl_mutex, 0x20 + offset, 1);
+    if (flags & MT6985_PRESENT_MUTEX) {
+        write_reg(s->view.mutex, 8, 0);
+        write_reg(s->view.mutex, 0x20 + offset, 1);
+        write_reg(s->view.ovl_mutex, 8, 0);
+        write_reg(s->view.ovl_mutex, 0x20 + offset, 1);
+    }
     s->mutex_cfg[0] = s->mutex_cfg[2] = 0;
     if (s->side_active) s->mutex_cfg[1] = s->mutex_cfg[3] = 0;
     barrier();
@@ -408,11 +419,13 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
     /* Vendor stage2: acknowledge FRAME_DONE, wait for the engine to become
      * idle, then leave frame-trigger mode. Without this, the next capture sees
      * the same half-completed state found in the original handoff snapshot. */
-    write_reg(dsi, 0x0c, ~0x10U);
-    barrier();
-    if (wait_idle(dsi)) return refuse(s, MT6985_DISPLAY_BUSY);
-    write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) & ~(1U << 16));
-    barrier();
+    if (flags & MT6985_PRESENT_STAGE2) {
+        write_reg(dsi, 0x0c, ~0x10U);
+        barrier();
+        if (wait_idle(dsi)) return refuse(s, MT6985_DISPLAY_BUSY);
+        write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) & ~(1U << 16));
+        barrier();
+    }
 #endif
     s->refusal = MT6985_DISPLAY_ACCEPTED;
     return 0;

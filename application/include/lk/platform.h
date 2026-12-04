@@ -11,6 +11,8 @@ void lk_platform_puts(const char *text);
 void lk_platform_stage(lk_u32 index, const char *text);
 /* Sticky persistent note that the rolling console window cannot evict. */
 void lk_platform_note(lk_u32 slot, const char *text);
+/* Same sticky slot, but room for a whole diagnostic line. */
+void lk_platform_note_long(lk_u32 slot, const char *text);
 /* Optional rolling copy of the newest console lines in persistent memory. */
 void lk_platform_trace_line(const char *text);
 /* Additional firmware-owned regions derived from the current boot's FDT. */
