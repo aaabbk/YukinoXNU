@@ -85,7 +85,7 @@ void lk_platform_stage(lk_u32 index, const char *text)
 void lk_platform_trace_line(const char *text)
 {
     static lk_u32 sequence;
-    pstore_slot_write(16 + (sequence++ & 15), text ? text : "", 200, 0);
+    pstore_slot_write(16 + (sequence++ & 7), text ? text : "", 200, 0);
 }
 
 void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
@@ -152,6 +152,9 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     if (lk_device_framebuffer_region(tree, &range)) { pstore_slot_write(14, "fb_fail", 48, 1); return 0; }
     pstore_slot_write(14, "fb_ok", 48, 1);
     pstore_slot_write(15, "done", 48, 1);
+    /* Self-identifying stamp: a stale pstore dump is otherwise
+     * indistinguishable from a fresh one. */
+    lk_platform_note(24, "build " __DATE__ " " __TIME__);
     ranges[0] = range;
     *count = 1;
     return 0;
