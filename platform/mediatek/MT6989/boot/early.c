@@ -45,7 +45,7 @@ static void paint_both(lk_u32 legacy_color, lk_u32 simple_color)
  * Runs from the entry stub before BSS exists: no globals, no libc. */
 static void pstore_note(lk_u32 slot, const char *text)
 {
-    volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x48090000UL + (lk_uptr)(slot & 7) * 0x8000UL);
+    volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x48090000UL + 0x20000UL + (lk_uptr)(slot & 31) * 0x1000UL);
     volatile unsigned char *data = (volatile unsigned char *)header + 12;
     static const char tag[] = "YXNU:";
     lk_u32 length = 0;
@@ -99,21 +99,27 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     if (!ranges || !capacity || !count) return -1;
     *count = 0;
     pstore_note(7, "reserved");
-    /* The pstore console zone is the only channel that survives into the next
-     * Android boot, so publish the log accumulated so far before touching the
-     * watchdog or the panel: either can fault and end this kernel right here.
-     */
+    /* Each call on the way to the log bind gets its own breadcrumb: the first
+     * missing one is the call that faulted. */
 #ifdef LK_DIAGNOSTIC_RAMOOPS
     struct lk_memory_range store;
-    if (!lk_device_persistent_console(tree, &store)) {
-        (void)lk_log_persist_attach((volatile void *)(lk_uptr)store.base,
-                                    (lk_u32)store.size);
-        struct lk_memory_range copy;
-        if (!lk_device_persistent_console_alt(tree, &store, &copy))
-            (void)lk_log_persist_attach((volatile void *)(lk_uptr)copy.base,
-                                        (lk_u32)copy.size);
+    int store_status = lk_device_persistent_console(tree, &store);
+    pstore_note(8, store_status ? "dt_fail" : "dt_ok");
+    if (!store_status) {
+        int attach_status = lk_log_persist_attach((volatile void *)(lk_uptr)store.base,
+                                                  (lk_u32)store.size);
+        pstore_note(9, attach_status ? "attach_fail" : "attach_ok");
+        if (!attach_status) {
+            struct lk_memory_range copy;
+            int copy_status = lk_device_persistent_console_alt(tree, &store, &copy);
+            pstore_note(10, copy_status ? "alt_fail" : "alt_ok");
+            if (!copy_status)
+                (void)lk_log_persist_attach((volatile void *)(lk_uptr)copy.base,
+                                            (lk_u32)copy.size);
+        }
     }
 #endif
+    pstore_note(11, "wdt_begin");
     /* The bootloader leaves the AP watchdog armed; clear it before any
      * long-running work, or the loader is reset after roughly ten seconds. */
     struct lk_memory_range watchdog;
@@ -133,10 +139,14 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
 #endif
     }
     lk_device_framebuffer_mark(tree, 0, 0, 0x0000FF00U);
+    pstore_note(12, "mark");
     /* Reserved-memory stage beacon on both candidate scanouts. */
     paint_both(0x0000FF00U, 0x0000FF00U);
+    pstore_note(13, "paint");
     struct lk_memory_range range;
-    if (lk_device_framebuffer_region(tree, &range)) return 0;
+    if (lk_device_framebuffer_region(tree, &range)) { pstore_note(14, "fb_fail"); return 0; }
+    pstore_note(14, "fb_ok");
+    pstore_note(15, "done");
     ranges[0] = range;
     *count = 1;
     return 0;
