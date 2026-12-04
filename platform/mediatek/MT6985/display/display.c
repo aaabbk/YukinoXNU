@@ -332,6 +332,11 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
     if (read_reg(dsi, 0x0c) & 0x10)
         return refuse(s, MT6985_DISPLAY_FRAME_UNCONFIRMED);
     barrier(); /* Publish rendered pixels before DMA starts (entry D-cache off). */
+#ifdef LK_DISPLAY_MT6989
+    /* Vendor stage1 sets frame-trigger mode before emitting the type-1
+     * memory-write command. */
+    write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
+#endif
     /* MT6985 uses CMDQ0=0xd00. BL2_EXT +0x34c20 and the corot kernel both
      * submit this DCS memory-write packet before toggling DSI START.
      */
@@ -345,7 +350,9 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
 #else
     write_reg(dsi, 0x60, (queue & ~0x700ffU) | 0x8001U);
 #endif
+#ifndef LK_DISPLAY_MT6989
     write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
+#endif
     lk_u32 offset = s->mutex_id * 0x20;
     /* BL2_EXT +0x3b588..0x3b644 arms the companion DISP/OVL pair first
      * for its dual-pipe scenarios, then the primary pair. The corot kernel's
@@ -386,6 +393,16 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
     if (s->irq_after & (1U << 31)) return refuse(s, MT6985_DISPLAY_BUSY);
     if (!(s->irq_after & 0x10))
         return refuse(s, MT6985_DISPLAY_FRAME_UNCONFIRMED);
+#ifdef LK_DISPLAY_MT6989
+    /* Vendor stage2: acknowledge FRAME_DONE, wait for the engine to become
+     * idle, then leave frame-trigger mode. Without this, the next capture sees
+     * the same half-completed state found in the original handoff snapshot. */
+    write_reg(dsi, 0x0c, ~0x10U);
+    barrier();
+    if (wait_idle(dsi)) return refuse(s, MT6985_DISPLAY_BUSY);
+    write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) & ~(1U << 16));
+    barrier();
+#endif
     s->refusal = MT6985_DISPLAY_ACCEPTED;
     return 0;
 }
