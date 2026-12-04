@@ -42,6 +42,18 @@ lk_entry:
     adr x9, __stack_top
     mov sp, x9
 
+    /* Prove entry before anything else can fault: publish a valid pstore
+     * record. x0-x5 carry the handoff (FDT, EL, SCTLR), so preserve them. */
+    stp x0, x1, [sp, #-16]!
+    stp x2, x3, [sp, #-16]!
+    stp x4, x5, [sp, #-16]!
+    mov x0, x4
+    mov x1, x5
+    bl lk_platform_boot_marker
+    ldp x4, x5, [sp], #16
+    ldp x2, x3, [sp], #16
+    ldp x0, x1, [sp], #16
+
     adr x9, __bss_start
     adr x10, __bss_end
 3:

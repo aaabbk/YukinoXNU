@@ -33,6 +33,41 @@ static void paint_both(lk_u32 legacy_color, lk_u32 simple_color)
     paint((volatile lk_u32 *)(lk_uptr)MT6989_FB_SIMPLE, simple_color);
 }
 
+/* Executed from the entry stub with a valid stack but before BSS exists, so it
+ * must not touch globals or libc. RMX5060 ramoops: mblock-2-pstore at
+ * 0x48090000 (console zone) and the next zone 0x40000 bytes in. A valid Linux
+ * persistent_ram_buffer record here proves this image reached C code even if
+ * everything after it faults. */
+void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
+{
+    static const char prefix[] = "YXNU-ENTRY el=";
+    char text[sizeof(prefix) + 16 + 8 + 18];
+    lk_u32 length = 0;
+    for (lk_u32 i = 0; i + 1 < sizeof(prefix); ++i) text[length++] = prefix[i];
+    const char digits[] = "0123456789abcdef";
+    text[length++] = digits[exception_level & 15];
+    static const char mid[] = " sctlr=0x";
+    for (lk_u32 i = 0; i + 1 < sizeof(mid); ++i) text[length++] = mid[i];
+    for (lk_u32 i = 0; i < 16; ++i) text[length++] = digits[(sctlr >> (60 - 4 * i)) & 15];
+    text[length++] = '\n';
+
+    volatile lk_u32 *zones[2] = {
+        (volatile lk_u32 *)(lk_uptr)0x48090000UL,
+        (volatile lk_u32 *)(lk_uptr)0x480d0000UL,
+    };
+    for (lk_u32 z = 0; z < 2; ++z) {
+        volatile lk_u32 *header = zones[z];
+        volatile unsigned char *data = (volatile unsigned char *)header + 12;
+        for (lk_u32 i = 0; i < length; ++i) data[i] = (unsigned char)text[i];
+        header[2] = length;
+        header[1] = 0;
+        header[0] = 0x43474244U;
+#if defined(__aarch64__)
+        __asm__ volatile("dsb sy" ::: "memory");
+#endif
+    }
+}
+
 void lk_platform_puts(const char *text)
 {
     /* First output happens in lk_main before any DT parse: paint the two
