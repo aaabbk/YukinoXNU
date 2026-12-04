@@ -9,12 +9,14 @@ on:
     paths:
       - "devices/realme/**"
       - "platform/mediatek/MT6989/**"
+      - "platform/mediatek/MT6985/display/**"
       - "build/**"
       - ".github/workflows/build-lk.yml"
   pull_request:
     paths:
       - "devices/realme/**"
       - "platform/mediatek/MT6989/**"
+      - "platform/mediatek/MT6985/display/**"
       - "build/**"
       - ".github/workflows/build-lk.yml"
   workflow_dispatch:
