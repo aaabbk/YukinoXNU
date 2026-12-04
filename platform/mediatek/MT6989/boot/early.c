@@ -67,6 +67,14 @@ static void pstore_slot_write(lk_u32 slot, const char *text, lk_u32 limit, int t
 #endif
 }
 
+/* Sticky breadcrumb for device code outside this file: unlike the rolling
+ * console window these slots never rotate, so the final verdict survives the
+ * menu rendering that follows it. */
+void lk_platform_note(lk_u32 slot, const char *text)
+{
+    pstore_slot_write(slot, text, 48, 1);
+}
+
 void lk_platform_stage(lk_u32 index, const char *text)
 {
     pstore_slot_write(index, text, 48, 1);
@@ -77,7 +85,7 @@ void lk_platform_stage(lk_u32 index, const char *text)
 void lk_platform_trace_line(const char *text)
 {
     static lk_u32 sequence;
-    pstore_slot_write(16 + (sequence++ & 7), text ? text : "", 200, 0);
+    pstore_slot_write(16 + (sequence++ & 15), text ? text : "", 200, 0);
 }
 
 void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)

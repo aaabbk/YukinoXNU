@@ -5,6 +5,7 @@
 #ifdef LK_DIAGNOSTIC_DISPLAY
 #include <platform/display.h>
 #include <lk/log.h>
+#include <lk/platform.h>
 #endif
 
 /* Panel geometry of panel_ab946_p_3_a0020_dsi_cmd, 1264x2780, 120 Hz.
@@ -138,6 +139,7 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
     };
     status = mt6985_display_capture(&view, &reservation, &scanout);
     if (status) {
+        lk_platform_note(8, "hook refused");
         lk_puts("YukinoXNU: display refused: ");
         lk_puts(mt6985_display_refusal_name(scanout.refusal));
         lk_puts("\n");
@@ -154,6 +156,16 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
         return -3;
     }
     *framebuffer = scanout.framebuffer;
+    {
+        char note[48];
+        const char digits[] = "0123456789abcdef";
+        static const char head[] = "hook ok base=0x";
+        lk_u32 n = 0;
+        while (head[n]) { note[n] = head[n]; ++n; }
+        for (lk_u32 i = 0; i < 8; ++i) note[n++] = digits[(framebuffer->base >> (28 - 4 * i)) & 15];
+        note[n] = 0;
+        lk_platform_note(8, note);
+    }
     lk_puts("YukinoXNU: inherited OVL framebuffer base=");
     lk_puthex(framebuffer->base);
     lk_puts(" stride="); lk_puthex(framebuffer->stride);
@@ -164,7 +176,28 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
 
 int lk_device_framebuffer_present(void)
 {
+    static lk_u32 attempts;
     int status = mt6985_display_present(&scanout);
+    {
+        char note[48];
+        static const char ok[] = "present ok";
+        static const char bad[] = "present bad refus=";
+        const char digits[] = "0123456789abcdef";
+        lk_u32 n = 0;
+        if (!status) {
+            while (ok[n]) { note[n] = ok[n]; ++n; }
+        } else {
+            while (bad[n]) { note[n] = bad[n]; ++n; }
+            note[n++] = digits[(scanout.refusal >> 4) & 15];
+            note[n++] = digits[scanout.refusal & 15];
+        }
+        note[n++] = ' ';
+        note[n++] = '#';
+        note[n++] = digits[(++attempts >> 4) & 15];
+        note[n++] = digits[attempts & 15];
+        note[n] = 0;
+        lk_platform_note(9, note);
+    }
     if (status) {
         lk_log_write("YukinoXNU: display submission refused: ");
         lk_log_write(mt6985_display_refusal_name(scanout.refusal));
