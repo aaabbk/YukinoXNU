@@ -51,7 +51,11 @@ void lk_pstore_console_write(const char *text)
     lk_u32 length = persistent_length;
     while (*text && length < persistent_capacity) data[length++] = (unsigned char)*text++;
     publish();
-    header[1] = length == persistent_capacity ? 0 : length;
+    /* Linux persistent_ram_buffer: start is the offset of the oldest byte,
+     * size the number of valid bytes. This writer only appends and stops at
+     * capacity, so the record always begins at data[0]; a non-zero start makes
+     * the kernel read past the text and expose garbage instead of this log. */
+    header[1] = 0;
     header[2] = length;
     publish();
     persistent_length = length;
