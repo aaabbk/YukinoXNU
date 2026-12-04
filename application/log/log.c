@@ -38,6 +38,7 @@ void lk_log_write(const char *text)
     lk_log_record.length = length;
     lk_log_record.dropped = dropped;
     lk_pstore_console_write(original);
+    lk_platform_trace_line(original);
 }
 
 int lk_log_persist_attach(volatile void *mapping, lk_u32 zone_size)

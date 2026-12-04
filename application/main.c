@@ -432,6 +432,11 @@ __attribute__((weak)) void lk_platform_stage(lk_u32 index, const char *text)
     (void)text;
 }
 
+__attribute__((weak)) void lk_platform_trace_line(const char *text)
+{
+    (void)text;
+}
+
 _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
                       lk_u64 exception_level, lk_u64 sctlr)
 {

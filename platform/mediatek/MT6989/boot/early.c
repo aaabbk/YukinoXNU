@@ -40,18 +40,25 @@ static void paint_both(lk_u32 legacy_color, lk_u32 simple_color)
 
 /* RMX5060 ramoops: mblock-2-pstore at 0x48090000, console zone 0x40000. The
  * kernel exposes this zone as console-ramoops-0 on the next boot, including
- * whatever this kernel scribbled into it. Each stage owns one 32 KiB slot so
- * every stage that ran stays visible instead of overwriting the previous one.
+ * whatever this kernel scribbled into it. The stock LK keeps rewriting the
+ * zone header and the low half of the ring, so every note goes into the upper
+ * half: one 4 KiB slot per note, which outlives the LK's own console write.
  * Runs from the entry stub before BSS exists: no globals, no libc. */
-static void pstore_note(lk_u32 slot, const char *text)
+#define PSTORE_SLOT_BASE 0x480b0000UL
+#define PSTORE_SLOT_STRIDE 0x1000UL
+
+static void pstore_slot_write(lk_u32 slot, const char *text, lk_u32 limit, int tag)
 {
-    volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x48090000UL + 0x20000UL + (lk_uptr)(slot & 31) * 0x1000UL);
+    volatile lk_u32 *header =
+        (volatile lk_u32 *)(lk_uptr)(PSTORE_SLOT_BASE + (lk_uptr)(slot & 31) * PSTORE_SLOT_STRIDE);
     volatile unsigned char *data = (volatile unsigned char *)header + 12;
-    static const char tag[] = "YXNU:";
     lk_u32 length = 0;
-    while (length + 1 < sizeof(tag)) { data[length] = (unsigned char)tag[length]; ++length; }
+    if (tag) {
+        static const char mark[] = "YXNU:";
+        while (length + 1 < sizeof(mark)) { data[length] = (unsigned char)mark[length]; ++length; }
+    }
     lk_u32 index = 0;
-    while (text[index] && length < 56) { data[length++] = (unsigned char)text[index++]; }
+    while (text[index] && length < limit) { data[length++] = (unsigned char)text[index++]; }
     data[length++] = '\n';
     header[2] = length;
     header[1] = 0;
@@ -63,7 +70,15 @@ static void pstore_note(lk_u32 slot, const char *text)
 
 void lk_platform_stage(lk_u32 index, const char *text)
 {
-    pstore_note(index, text);
+    pstore_slot_write(index, text, 48, 1);
+}
+
+/* Rolling window of the last sixteen console lines: the text itself says where
+ * the kernel stopped, which no single breadcrumb can. */
+void lk_platform_trace_line(const char *text)
+{
+    static lk_u32 sequence;
+    pstore_slot_write(16 + (sequence++ & 15), text ? text : "", 200, 0);
 }
 
 void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
@@ -78,7 +93,7 @@ void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
     for (lk_u32 i = 0; i + 1 < sizeof(mid); ++i) text[length++] = mid[i];
     for (lk_u32 i = 0; i < 16; ++i) text[length++] = digits[(sctlr >> (60 - 4 * i)) & 15];
     text[length] = 0;
-    pstore_note(0, text);
+    pstore_slot_write(0, text, 48, 1);
 }
 
 void lk_platform_puts(const char *text)
@@ -98,28 +113,10 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
 {
     if (!ranges || !capacity || !count) return -1;
     *count = 0;
-    pstore_note(7, "reserved");
+    pstore_slot_write(7, "reserved", 48, 1);
     /* Each call on the way to the log bind gets its own breadcrumb: the first
      * missing one is the call that faulted. */
-#ifdef LK_DIAGNOSTIC_RAMOOPS
-    struct lk_memory_range store;
-    int store_status = lk_device_persistent_console(tree, &store);
-    pstore_note(8, store_status ? "dt_fail" : "dt_ok");
-    if (!store_status) {
-        int attach_status = lk_log_persist_attach((volatile void *)(lk_uptr)store.base,
-                                                  (lk_u32)store.size);
-        pstore_note(9, attach_status ? "attach_fail" : "attach_ok");
-        if (!attach_status) {
-            struct lk_memory_range copy;
-            int copy_status = lk_device_persistent_console_alt(tree, &store, &copy);
-            pstore_note(10, copy_status ? "alt_fail" : "alt_ok");
-            if (!copy_status)
-                (void)lk_log_persist_attach((volatile void *)(lk_uptr)copy.base,
-                                            (lk_u32)copy.size);
-        }
-    }
-#endif
-    pstore_note(11, "wdt_begin");
+    pstore_slot_write(11, "wdt_begin", 48, 1);
     /* The bootloader leaves the AP watchdog armed; clear it before any
      * long-running work, or the loader is reset after roughly ten seconds. */
     struct lk_memory_range watchdog;
@@ -139,14 +136,14 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
 #endif
     }
     lk_device_framebuffer_mark(tree, 0, 0, 0x0000FF00U);
-    pstore_note(12, "mark");
+    pstore_slot_write(12, "mark", 48, 1);
     /* Reserved-memory stage beacon on both candidate scanouts. */
     paint_both(0x0000FF00U, 0x0000FF00U);
-    pstore_note(13, "paint");
+    pstore_slot_write(13, "paint", 48, 1);
     struct lk_memory_range range;
-    if (lk_device_framebuffer_region(tree, &range)) { pstore_note(14, "fb_fail"); return 0; }
-    pstore_note(14, "fb_ok");
-    pstore_note(15, "done");
+    if (lk_device_framebuffer_region(tree, &range)) { pstore_slot_write(14, "fb_fail", 48, 1); return 0; }
+    pstore_slot_write(14, "fb_ok", 48, 1);
+    pstore_slot_write(15, "done", 48, 1);
     ranges[0] = range;
     *count = 1;
     return 0;

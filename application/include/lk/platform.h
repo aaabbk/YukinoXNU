@@ -9,6 +9,8 @@ void lk_platform_puts(const char *text);
 /* Optional bring-up breadcrumb: publish early boot stages to persistent
  * memory before any other console exists. */
 void lk_platform_stage(lk_u32 index, const char *text);
+/* Optional rolling copy of the newest console lines in persistent memory. */
+void lk_platform_trace_line(const char *text);
 /* Additional firmware-owned regions derived from the current boot's FDT. */
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
                           lk_u32 capacity, lk_u32 *count);
