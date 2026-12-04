@@ -121,6 +121,33 @@ static void probe_note(lk_u32 slot, const char *name, lk_u32 address)
     pstore_slot_write(slot, text, 52, 1);
 }
 
+
+/* Full register snapshot of the two blocks that decide whether the panel ever
+ * shows our pixels: DSI0 (0x1420a000) and OVL0 (0x14402000), 256 words each,
+ * written as one binary blob with a magic so the host can find it inside the
+ * console dump. Reading is probe-guarded; a gated block yields 0xdeadbeef. */
+static void dump_display_regs(void)
+{
+    volatile lk_u32 *out = (volatile lk_u32 *)(lk_uptr)0x480cf000UL;
+    out[0] = 0x31444752U; /* 'RGD1' */
+    out[1] = 256;
+    for (lk_u32 i = 0; i < 256; ++i) {
+        lk_u32 value = 0xdeadbeefU;
+        (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(0x1420a000UL + i * 4), &value);
+        out[2 + i] = value;
+    }
+    out[258] = 0x31444752U;
+    out[259] = 256;
+    for (lk_u32 i = 0; i < 256; ++i) {
+        lk_u32 value = 0xdeadbeefU;
+        (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(0x14402000UL + i * 4), &value);
+        out[260 + i] = value;
+    }
+#if defined(__aarch64__)
+    __asm__ volatile("dsb sy" ::: "memory");
+#endif
+}
+
 static void display_probe(void)
 {
     probe_note(24, "dsi_start", 0x1420a000);
@@ -185,6 +212,7 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     paint_both(0x0000FF00U, 0x0000FF00U);
     pstore_slot_write(13, "paint", 48, 1);
     display_probe();
+    dump_display_regs();
     struct lk_memory_range range;
     if (lk_device_framebuffer_region(tree, &range)) { pstore_slot_write(14, "fb_fail", 48, 1); return 0; }
     pstore_slot_write(14, "fb_ok", 48, 1);
