@@ -114,6 +114,7 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
         /* Diagnostic build: leave the AP watchdog armed so the SoC resets
          * itself (warm reset keeps ramoops) instead of waiting for a forced
          * power-key reset, which can drop DRAM contents. */
+        (void)after;
         (void)lk_probe_read32((volatile void *)(lk_uptr)watchdog.base, &before);
         lk_puts("YukinoXNU: watchdog left armed for a warm reset\n");
         lk_puthex(before); lk_puts("\n");
