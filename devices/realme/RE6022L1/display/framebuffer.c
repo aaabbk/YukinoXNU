@@ -114,6 +114,13 @@ void lk_device_framebuffer_mark(const struct lk_fdt *tree, lk_u32 x0, lk_u32 y0,
 
 #ifdef LK_DIAGNOSTIC_DISPLAY
 static struct mt6985_display_scanout scanout;
+/* The vendor kernel replaces the bootup MVA of BOTH OVL layers
+ * (0xfd72f000 and 0xfe4c7000), so both buffers are live scanout sources and
+ * the panel may latch either one. Keep the layer that was not captured and
+ * mirror every rendered frame into it before submitting. */
+static volatile lk_u32 *console_pixels;
+static volatile lk_u32 *mirror_pixels;
+static lk_u64 mirror_bytes;
 
 
 /* Two 32-bit values in one sticky slot, for diagnosing a refused capture
@@ -261,6 +268,16 @@ static void sw_attempt(struct mt6985_display_scanout *scanout, lk_u32 flags,
 }
 #endif
 
+
+/* Plain 32-bit MMIO read of an OVL register, used only after the capture has
+ * already proved the block is accessible. */
+static lk_u32 read_ovl(lk_u64 base, lk_u32 offset)
+{
+    lk_u32 value = 0xffffffffU;
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(base + offset), &value);
+    return value;
+}
+
 int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
                                   struct lk_framebuffer *framebuffer)
 {
@@ -349,6 +366,26 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
         return -3;
     }
     *framebuffer = scanout.framebuffer;
+    console_pixels = (volatile lk_u32 *)(lk_uptr)framebuffer->base;
+    mirror_pixels = 0;
+    mirror_bytes = 0;
+    {
+        /* The layer that was not selected still has a programmed address.
+         * Mirror into it when it is a distinct, equally sized buffer inside
+         * the same reservation. */
+        lk_u32 other = scanout.layer ? 0xf40U : 0xf60U;
+        lk_u32 other_msb = other + 0xcU;
+        lk_u32 low = read_ovl(resources.ovl.base, other);
+        lk_u32 high = read_ovl(resources.ovl.base, other_msb);
+        lk_u64 base = ((lk_u64)(high & 0xfU) << 32) | low;
+        lk_u64 bytes = (lk_u64)framebuffer->stride * framebuffer->height;
+        if (base && base != framebuffer->base &&
+            base >= reservation.base &&
+            base + bytes <= reservation.base + reservation.size) {
+            mirror_pixels = (volatile lk_u32 *)(lk_uptr)base;
+            mirror_bytes = bytes;
+        }
+    }
     {
         char note[48];
         const char digits[] = "0123456789abcdef";
@@ -370,6 +407,16 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
 int lk_device_framebuffer_present(void)
 {
     static lk_u32 attempts;
+    if (mirror_pixels && mirror_bytes) {
+        /* Both OVL layers stay enabled, so the unselected buffer must carry the
+         * same picture as the one the console draws into. */
+        const volatile lk_u64 *src = (const volatile lk_u64 *)console_pixels;
+        volatile lk_u64 *dst = (volatile lk_u64 *)mirror_pixels;
+        if (src) {
+            for (lk_u64 i = 0; i < mirror_bytes / 8; ++i) dst[i] = src[i];
+            __asm__ volatile("dsb sy" ::: "memory");
+        }
+    }
 #ifdef LK_DISPLAY_SWEEP
     if (!attempts++) {
         /* One boot, every submission variant. The last full attempt leaves the
