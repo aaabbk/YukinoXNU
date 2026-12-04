@@ -47,8 +47,11 @@ static void pstore_note(lk_u32 slot, const char *text)
 {
     volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x48090000UL + (lk_uptr)(slot & 7) * 0x8000UL);
     volatile unsigned char *data = (volatile unsigned char *)header + 12;
+    static const char tag[] = "YXNU:";
     lk_u32 length = 0;
-    while (text[length] && length < 56) { data[length] = (unsigned char)text[length]; ++length; }
+    while (length + 1 < sizeof(tag)) { data[length] = (unsigned char)tag[length]; ++length; }
+    lk_u32 index = 0;
+    while (text[index] && length < 56) { data[length++] = (unsigned char)text[index++]; }
     data[length++] = '\n';
     header[2] = length;
     header[1] = 0;
