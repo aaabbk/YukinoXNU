@@ -181,9 +181,20 @@ int mt6985_display_capture(const struct mt6985_display_view *view,
          */
         r[25] = read_reg(v.dsi, 0x18); r[26] = read_reg(v.dsi, 0x104);
         r[27] = read_reg(v.dsi, 0xd00);
+#ifdef LK_DISPLAY_MT6989
+        /* MT6989 programs the frame command itself (present() writes 0xd00
+         * and 0x60). The RMX5060 handoff does not carry corot's preloaded
+         * 0x002c3909, so that byte is evidence, not a precondition. Lane
+         * count, packet footprint and queue size still have to match. */
+        (void)0;
+        if ((r[25] & 0x3c) != 0x3c || (r[26] & 7) != 1 ||
+            (r[17] & 0x780ff) != 0x8001)
+            return refuse(s, MT6985_DISPLAY_DSI_OFF);
+#else
         if ((r[25] & 0x3c) != 0x3c || (r[26] & 7) != 1 ||
             (r[17] & 0x780ff) != 0x8001 || r[27] != 0x002c3909)
             return refuse(s, MT6985_DISPLAY_DSI_OFF);
+#endif
     }
     for (lk_u32 id = 0; id < 10; ++id) {
         lk_u32 offset = id * 0x20;

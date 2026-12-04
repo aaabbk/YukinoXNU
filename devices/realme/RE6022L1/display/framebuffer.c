@@ -114,6 +114,36 @@ void lk_device_framebuffer_mark(const struct lk_fdt *tree, lk_u32 x0, lk_u32 y0,
 #ifdef LK_DIAGNOSTIC_DISPLAY
 static struct mt6985_display_scanout scanout;
 
+
+/* Two 32-bit values in one sticky slot, for diagnosing a refused capture
+ * without another invent-a-hypothesis round trip. */
+static void note_pair(lk_u32 slot, const char *name, lk_u32 first, lk_u32 second)
+{
+    char text[48];
+    const char digits[] = "0123456789abcdef";
+    lk_u32 n = 0;
+    while (name[n] && n < 12) { text[n] = name[n]; ++n; }
+    text[n++] = '=';
+    for (lk_u32 i = 0; i < 8; ++i) text[n++] = digits[(first >> (28 - 4 * i)) & 15];
+    text[n++] = ',';
+    for (lk_u32 i = 0; i < 8; ++i) text[n++] = digits[(second >> (28 - 4 * i)) & 15];
+    text[n] = 0;
+    lk_platform_note(slot, text);
+}
+
+static void note_code(lk_u32 slot, const char *name, lk_u32 value)
+{
+    char text[48];
+    const char digits[] = "0123456789abcdef";
+    lk_u32 n = 0;
+    while (name[n] && n < 12) { text[n] = name[n]; ++n; }
+    text[n++] = '=';
+    text[n++] = digits[(value >> 4) & 15];
+    text[n++] = digits[value & 15];
+    text[n] = 0;
+    lk_platform_note(slot, text);
+}
+
 int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
                                   struct lk_framebuffer *framebuffer)
 {
@@ -139,7 +169,16 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
     };
     status = mt6985_display_capture(&view, &reservation, &scanout);
     if (status) {
-        lk_platform_note(8, "hook refused");
+        /* Slots 8..15 are past every stage breadcrumb, so the refusal现场
+         * survives the menu rendering that follows. */
+        note_code(8, "refus", (lk_u32)scanout.refusal);
+        note_pair(9, "ovl0c2c", scanout.raw[0], scanout.raw[1]);
+        note_pair(10, "ovl24_324", scanout.raw[2], scanout.raw[4]);
+        note_pair(11, "ovlcon", scanout.raw[5], scanout.raw[6]);
+        note_pair(12, "ovlpitch", scanout.raw[9], scanout.raw[10]);
+        note_pair(13, "ovladdr", scanout.raw[11], scanout.raw[12]);
+        note_pair(14, "dsi18_104", scanout.raw[25], scanout.raw[26]);
+        note_pair(15, "dsid00_60", scanout.raw[27], scanout.raw[17]);
         lk_puts("YukinoXNU: display refused: ");
         lk_puts(mt6985_display_refusal_name(scanout.refusal));
         lk_puts("\n");
