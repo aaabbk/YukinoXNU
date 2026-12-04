@@ -424,14 +424,27 @@ static void report_hardware(void)
     lk_debug_event("hardware.dram.status", (lk_u64)info.dram_status);
 }
 
+/* Bring-up breadcrumbs: a device may publish entry/early stages to persistent
+ * memory before any other console exists. The generic build keeps them empty. */
+__attribute__((weak)) void lk_platform_stage(lk_u32 index, const char *text)
+{
+    (void)index;
+    (void)text;
+}
+
 _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
                       lk_u64 exception_level, lk_u64 sctlr)
 {
+    lk_platform_stage(1, "main");
     lk_log_init();
+    lk_platform_stage(2, "log_init");
     lk_puts("YukinoXNU Booted\n");
+    lk_platform_stage(3, "first_puts");
     lk_cpu_enable_icache(exception_level);
+    lk_platform_stage(4, "icache");
     counter_frequency = lk_cpu_counter_frequency();
     boot_ticks = lk_cpu_ticks();
+    lk_platform_stage(5, "counter");
     lk_puts("YukinoXNU: platform=" LK_SOC_VENDOR " name=" LK_SOC_NAME "\n");
     lk_debug_event("entry.el", exception_level);
     lk_boot_status.magic = 0x4c4b424f4f543031ULL;
@@ -446,6 +459,7 @@ _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
     lk_boot_status.image_size = (lk_uptr)__image_end - (lk_uptr)__image_start;
     lk_cpu_log_info("entry");
     lk_hardware_probe(&hardware);
+    lk_platform_stage(6, "hardware");
     lk_u64 smp_ticks = trace_phase(0, 0);
     lk_smp_boot(hardware.cpu_status ? 0 : hardware.pes, &smp_result);
     (void)trace_phase("boot.smp_us", smp_ticks);

@@ -38,39 +38,44 @@ static void paint_both(lk_u32 legacy_color, lk_u32 simple_color)
     paint((volatile lk_u32 *)(lk_uptr)MT6989_FB_SIMPLE, simple_color);
 }
 
-/* Executed from the entry stub with a valid stack but before BSS exists, so it
- * must not touch globals or libc. RMX5060 ramoops: mblock-2-pstore at
- * 0x48090000 (console zone) and the next zone 0x40000 bytes in. A valid Linux
- * persistent_ram_buffer record here proves this image reached C code even if
- * everything after it faults. */
+/* RMX5060 ramoops: mblock-2-pstore at 0x48090000, console zone 0x40000. The
+ * kernel exposes this zone as console-ramoops-0 on the next boot, including
+ * whatever this kernel scribbled into it. Each stage owns one 32 KiB slot so
+ * every stage that ran stays visible instead of overwriting the previous one.
+ * Runs from the entry stub before BSS exists: no globals, no libc. */
+static void pstore_note(lk_u32 slot, const char *text)
+{
+    volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x48090000UL + (lk_uptr)(slot & 7) * 0x8000UL);
+    volatile unsigned char *data = (volatile unsigned char *)header + 12;
+    lk_u32 length = 0;
+    while (text[length] && length < 56) { data[length] = (unsigned char)text[length]; ++length; }
+    data[length++] = '\n';
+    header[2] = length;
+    header[1] = 0;
+    header[0] = 0x43474244U;
+#if defined(__aarch64__)
+    __asm__ volatile("dsb sy" ::: "memory");
+#endif
+}
+
+void lk_platform_stage(lk_u32 index, const char *text)
+{
+    pstore_note(index, text);
+}
+
 void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
 {
-    static const char prefix[] = "YXNU-ENTRY el=";
-    char text[sizeof(prefix) + 16 + 8 + 18];
-    lk_u32 length = 0;
-    for (lk_u32 i = 0; i + 1 < sizeof(prefix); ++i) text[length++] = prefix[i];
-    const char digits[] = "0123456789abcdef";
-    text[length++] = digits[exception_level & 15];
+    static const char prefix[] = "ENTRY el=";
     static const char mid[] = " sctlr=0x";
+    char text[64];
+    lk_u32 length = 0;
+    const char digits[] = "0123456789abcdef";
+    for (lk_u32 i = 0; i + 1 < sizeof(prefix); ++i) text[length++] = prefix[i];
+    text[length++] = digits[exception_level & 15];
     for (lk_u32 i = 0; i + 1 < sizeof(mid); ++i) text[length++] = mid[i];
     for (lk_u32 i = 0; i < 16; ++i) text[length++] = digits[(sctlr >> (60 - 4 * i)) & 15];
-    text[length++] = '\n';
-
-    volatile lk_u32 *zones[2] = {
-        (volatile lk_u32 *)(lk_uptr)0x48090000UL,
-        (volatile lk_u32 *)(lk_uptr)0x480d0000UL,
-    };
-    for (lk_u32 z = 0; z < 2; ++z) {
-        volatile lk_u32 *header = zones[z];
-        volatile unsigned char *data = (volatile unsigned char *)header + 12;
-        for (lk_u32 i = 0; i < length; ++i) data[i] = (unsigned char)text[i];
-        header[2] = length;
-        header[1] = 0;
-        header[0] = 0x43474244U;
-#if defined(__aarch64__)
-        __asm__ volatile("dsb sy" ::: "memory");
-#endif
-    }
+    text[length] = 0;
+    pstore_note(0, text);
 }
 
 void lk_platform_puts(const char *text)
@@ -90,6 +95,7 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
 {
     if (!ranges || !capacity || !count) return -1;
     *count = 0;
+    pstore_note(7, "reserved");
     /* The pstore console zone is the only channel that survives into the next
      * Android boot, so publish the log accumulated so far before touching the
      * watchdog or the panel: either can fault and end this kernel right here.
