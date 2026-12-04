@@ -1,3 +1,7 @@
+/* Diagnostic: keep the AP watchdog armed so a hang resets the SoC with a warm
+ * reset and ramoops survives. Remove once the log channel is proven. */
+#define LK_KEEP_WATCHDOG 1
+
 #include <lk/platform.h>
 #include <lk/hardware.h>
 #include <lk/xnu.h>
@@ -7,6 +11,7 @@
 #include <platform/watchdog.h>
 #include <lk/log.h>
 #include <lk/device.h>
+#include <lk/probe.h>
 
 /* The inherited scanout is reserved, never reprogrammed in M1. */
 int lk_device_framebuffer_region(const struct lk_fdt *tree, struct lk_memory_range *range);
@@ -105,8 +110,17 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     struct lk_memory_range watchdog;
     if (!mt6989_watchdog_resource(tree, &watchdog)) {
         lk_u32 before = 0, after = 0;
+#if defined(LK_KEEP_WATCHDOG)
+        /* Diagnostic build: leave the AP watchdog armed so the SoC resets
+         * itself (warm reset keeps ramoops) instead of waiting for a forced
+         * power-key reset, which can drop DRAM contents. */
+        (void)lk_probe_read32((volatile void *)(lk_uptr)watchdog.base, &before);
+        lk_puts("YukinoXNU: watchdog left armed for a warm reset\n");
+        lk_puthex(before); lk_puts("\n");
+#else
         (void)mt6989_watchdog_stop((volatile void *)(lk_uptr)watchdog.base,
                                    watchdog.size, &before, &after);
+#endif
     }
     lk_device_framebuffer_mark(tree, 0, 0, 0x0000FF00U);
     /* Reserved-memory stage beacon on both candidate scanouts. */
