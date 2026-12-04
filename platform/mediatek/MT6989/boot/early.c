@@ -78,7 +78,7 @@ void lk_platform_stage(lk_u32 index, const char *text)
 void lk_platform_trace_line(const char *text)
 {
     static lk_u32 sequence;
-    pstore_slot_write(16 + (sequence++ & 15), text ? text : "", 200, 0);
+    pstore_slot_write(16 + (sequence++ & 7), text ? text : "", 200, 0);
 }
 
 void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
@@ -94,6 +94,50 @@ void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
     for (lk_u32 i = 0; i < 16; ++i) text[length++] = digits[(sctlr >> (60 - 4 * i)) & 15];
     text[length] = 0;
     pstore_slot_write(0, text, 48, 1);
+}
+
+
+/* Display bring-up probe: the panel is DSI command mode, so the last frame
+ * lives in its own GRAM until the AP sends a new one. Read the DSI/OVL state
+ * the bootloader left behind and try the one register that asks for a frame
+ * (mtk_dsi_trigger: writel 0 then 1 to DSI_START). Every value lands in its
+ * own pstore slot first, so even a bus hang on the write stays diagnosable. */
+static void probe_note(lk_u32 slot, const char *name, lk_u32 address)
+{
+    char text[56];
+    lk_u32 length = 0;
+    while (name[length] && length < 24) { text[length] = name[length]; ++length; }
+    text[length++] = '=';
+    text[length++] = '0';
+    text[length++] = 'x';
+    lk_u32 value = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)address, &value)) {
+        text[length++] = 'f'; text[length++] = 'a'; text[length++] = 'i'; text[length++] = 'l';
+    } else {
+        const char digits[] = "0123456789abcdef";
+        for (lk_u32 i = 0; i < 8; ++i) text[length++] = digits[(value >> (28 - 4 * i)) & 15];
+    }
+    text[length] = 0;
+    pstore_slot_write(slot, text, 52, 1);
+}
+
+static void display_probe(void)
+{
+    probe_note(24, "dsi_start", 0x1420a000);
+    probe_note(25, "dsi_intsta", 0x1420a00c);
+    probe_note(26, "dsi_comctrl", 0x1420a010);
+    probe_note(27, "dsi_vmcmd", 0x1420a030);
+    probe_note(28, "ovl_ctrl", 0x14402000);
+    probe_note(29, "ovl_rdma", 0x14402f00);
+    probe_note(30, "ovl_rdma2", 0x14402f04);
+    lk_u32 start = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)0x1420a000, &start)) {
+        pstore_slot_write(31, "trigger_readfail", 48, 1);
+        return;
+    }
+    (void)lk_probe_write32((volatile lk_u32 *)(lk_uptr)0x1420a000, 0);
+    (void)lk_probe_write32((volatile lk_u32 *)(lk_uptr)0x1420a000, 1);
+    pstore_slot_write(31, "trigger_sent", 48, 1);
 }
 
 void lk_platform_puts(const char *text)
@@ -140,6 +184,7 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     /* Reserved-memory stage beacon on both candidate scanouts. */
     paint_both(0x0000FF00U, 0x0000FF00U);
     pstore_slot_write(13, "paint", 48, 1);
+    display_probe();
     struct lk_memory_range range;
     if (lk_device_framebuffer_region(tree, &range)) { pstore_slot_write(14, "fb_fail", 48, 1); return 0; }
     pstore_slot_write(14, "fb_ok", 48, 1);
