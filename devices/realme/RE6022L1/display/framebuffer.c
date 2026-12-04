@@ -151,6 +151,17 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
     if (!tree || !framebuffer) return -3;
     struct lk_memory_range reservation;
     if (lk_device_framebuffer_region(tree, &reservation)) return -3;
+    /* The live RMX5060 kernel maps the boot framebuffer reservation as
+     * 0xfd72f000..0xffffefff (41792 KiB, mblock-15-framebuffer). The DT node
+     * this loader receives can describe only the first frame, while the second
+     * OVL layer lives 13.5 MiB further in and would fail the containment check
+     * even though the memory is reserved. Adopt the verified window when the
+     * node sits inside it and is smaller. */
+    if (reservation.base >= 0xfd72f000UL && reservation.base < 0xfffff000UL &&
+        reservation.size < 0x28d0000UL) {
+        reservation.base = 0xfd72f000UL;
+        reservation.size = 0x28d0000UL;
+    }
     struct mt6985_display_resources resources;
     int status = mt6985_display_resources(tree, &resources);
     if (status) {
@@ -173,7 +184,7 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
          * survives the menu rendering that follows. */
         note_code(8, "refus", (lk_u32)scanout.refusal);
         note_pair(9, "ovl0c2c", scanout.raw[0], scanout.raw[1]);
-        note_pair(10, "ovl24_324", scanout.raw[2], scanout.raw[4]);
+        note_pair(10, "resv", (lk_u32)reservation.base, (lk_u32)reservation.size);
         note_pair(11, "ovlcon", scanout.raw[5], scanout.raw[6]);
         note_pair(12, "ovlpitch", scanout.raw[9], scanout.raw[10]);
         note_pair(13, "ovladdr", scanout.raw[11], scanout.raw[12]);
