@@ -6,8 +6,8 @@ SOC := MT6989
 PLATFORM_CONFIG := platform/$(SOC_VENDOR)/$(SOC)/platform.mk
 include $(PLATFORM_CONFIG)
 
-DIAGNOSTIC ?= ramoops
-DEVICE_DIAGNOSTICS := ramoops
+DIAGNOSTIC ?= ramoops-display
+DEVICE_DIAGNOSTICS := ramoops ramoops-display
 XNU_NATIVE_SUPPORTED := 0
 XNU_CPU_COUNT := 8
 XNU_UFS_ROOT_PARTITION := userdata
