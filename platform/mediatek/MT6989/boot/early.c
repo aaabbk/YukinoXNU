@@ -5,6 +5,8 @@
 #include <lk/secure_rng.h>
 #include <lk/fdt.h>
 #include <platform/watchdog.h>
+#include <lk/log.h>
+#include <lk/device.h>
 
 /* The inherited scanout is reserved, never reprogrammed in M1. */
 int lk_device_framebuffer_region(const struct lk_fdt *tree, struct lk_memory_range *range);
@@ -48,6 +50,21 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
 {
     if (!ranges || !capacity || !count) return -1;
     *count = 0;
+    /* The pstore console zone is the only channel that survives into the next
+     * Android boot, so publish the log accumulated so far before touching the
+     * watchdog or the panel: either can fault and end this kernel right here.
+     */
+#ifdef LK_DIAGNOSTIC_RAMOOPS
+    struct lk_memory_range store;
+    if (!lk_device_persistent_console(tree, &store)) {
+        (void)lk_log_persist_attach((volatile void *)(lk_uptr)store.base,
+                                    (lk_u32)store.size);
+        struct lk_memory_range copy;
+        if (!lk_device_persistent_console_alt(tree, &store, &copy))
+            (void)lk_log_persist_attach((volatile void *)(lk_uptr)copy.base,
+                                        (lk_u32)copy.size);
+    }
+#endif
     /* The bootloader leaves the AP watchdog armed; clear it before any
      * long-running work, or the loader is reset after roughly ten seconds. */
     struct lk_memory_range watchdog;

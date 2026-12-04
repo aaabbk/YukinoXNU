@@ -15,6 +15,9 @@ int lk_device_framebuffer(const struct lk_fdt *tree, struct lk_framebuffer *fram
 #ifdef LK_DIAGNOSTIC_RAMOOPS
 /* Firmware-specific, opt-in console zone. No reads/writes to physical RAM. */
 int lk_device_persistent_console(const struct lk_fdt *tree, struct lk_memory_range *range);
+int lk_device_persistent_console_alt(const struct lk_fdt *tree,
+                                     const struct lk_memory_range *first,
+                                     struct lk_memory_range *range);
 #endif
 #ifdef LK_DIAGNOSTIC_DISPLAY
 /* Device policy for adopting an initialized vendor scanout, after RAM planning.

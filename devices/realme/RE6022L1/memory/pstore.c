@@ -100,3 +100,28 @@ int lk_device_persistent_console(const struct lk_fdt *tree, struct lk_memory_ran
     *range = (struct lk_memory_range){region.base, console_zone};
     return 0;
 }
+
+/* Second DBGC zone in the same ramoops block (the pmsg zone): the stock LK's
+ * kedump path owns the console zone, so a copy here is what survives when the
+ * console record is harvested before Android can read it. */
+int lk_device_persistent_console_alt(const struct lk_fdt *tree,
+                                     const struct lk_memory_range *first,
+                                     struct lk_memory_range *range)
+{
+    if (!range || !first) return -1;
+    struct lk_memory_range region;
+    if (pstore_region(tree, &region)) return -1;
+    for (lk_u64 offset = 0; offset + 0x1000 <= region.size; offset += 0x1000) {
+        lk_u64 base = region.base + offset;
+        if (base == first->base) continue;
+        const volatile lk_u32 *header = (const volatile lk_u32 *)(lk_uptr)base;
+        if (header[0] != RAMOOPS_SIGNATURE) continue;
+        lk_u32 start = header[1], length = header[2];
+        if (start > length) continue;
+        lk_u32 zone = region.size - offset > 0x80000 ? 0x80000 : (lk_u32)(region.size - offset);
+        if (length > zone - 12) continue;
+        *range = (struct lk_memory_range){base, zone};
+        return 0;
+    }
+    return -1;
+}
