@@ -149,6 +149,28 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     return 0;
 }
 
+#ifdef LK_DIAGNOSTIC_WATCHDOG
+void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree)
+{
+    struct lk_memory_range resource;
+    if (mt6989_watchdog_resource(tree, &resource)) {
+        lk_puts("YukinoXNU: AP watchdog resource refused\n");
+        return;
+    }
+    lk_u32 mode = 0, last = 0;
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)resource.base, &mode);
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(resource.base + 0x24), &last);
+    lk_puts("YukinoXNU: AP watchdog last_status="); lk_puthex(last);
+    lk_puts(" mode="); lk_puthex(mode); lk_puts("\n");
+#ifndef LK_KEEP_WATCHDOG
+    lk_u32 after = 0;
+    (void)mt6989_watchdog_stop((volatile void *)(lk_uptr)resource.base,
+                               resource.size, &mode, &after);
+    lk_puts("YukinoXNU: AP watchdog stopped mode="); lk_puthex(after); lk_puts("\n");
+#endif
+}
+#endif
+
 void lk_platform_hardware_layout(struct lk_hardware_layout *layout)
 {
     if (!layout) return;
