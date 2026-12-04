@@ -336,7 +336,15 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
      * submit this DCS memory-write packet before toggling DSI START.
      */
     write_reg(dsi, 0xd00, 0x002c3909);
+#ifdef LK_DISPLAY_MT6989
+    /* MT6989 mtk_dsi_config_trigger uses two distinct masked writes:
+     * CMDQ_CTRL[7:0]=1, then CMDQ_CTRL[15]=1. Do not collapse them into the
+     * corot combined write; the queue state machine observes both edges. */
+    write_reg(dsi, 0x60, (queue & ~0xffU) | 1U);
+    write_reg(dsi, 0x60, read_reg(dsi, 0x60) | 0x8000U);
+#else
     write_reg(dsi, 0x60, (queue & ~0x700ffU) | 0x8001U);
+#endif
     write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
     lk_u32 offset = s->mutex_id * 0x20;
     /* BL2_EXT +0x3b588..0x3b644 arms the companion DISP/OVL pair first
@@ -360,6 +368,11 @@ int mt6985_display_present(struct mt6985_display_scanout *s)
     barrier();
     write_reg(dsi, 0, start | 1U);
     barrier();
+#ifdef LK_DISPLAY_MT6989
+    /* The final START=0 is part of MT6989 config_trigger, not optional cleanup. */
+    write_reg(dsi, 0, 0);
+    barrier();
+#endif
     int idle_status = wait_idle(dsi);
     s->irq_after = read_reg(dsi, 0x0c);
     if (idle_status) return refuse(s, MT6985_DISPLAY_BUSY);
