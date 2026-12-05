@@ -3,6 +3,12 @@
 # exists to compile and pack a bootable LK with the captured stock inputs.
 SOC_VENDOR := mediatek
 SOC := MT6989
+# The Miuix boot menu is the product's own interface: with the flag unset the
+# loader falls back to lk_memu_render(), which only appends the same text the
+# console already printed. The menu flag must precede the platform include, the
+# same way the diagnostic default does, because the per-domain makefiles test
+# it while they are being included.
+LK_MEMU_MIUIX ?= 1
 PLATFORM_CONFIG := platform/$(SOC_VENDOR)/$(SOC)/platform.mk
 include $(PLATFORM_CONFIG)
 
