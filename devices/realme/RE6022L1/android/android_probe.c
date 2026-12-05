@@ -30,7 +30,9 @@
  * own, and refuse the probe if the window would touch the initrd, the ramoops
  * zone or the inherited framebuffer.
  */
-extern char __core_end[];
+/* Hidden: a default-visibility extern would land in .got, and the loader
+ * forbids GOT entries because it never runs a dynamic relocator. */
+extern char __core_end[] __attribute__((visibility("hidden")));
 static unsigned char *dma;
 static unsigned char scratch[8192] __attribute__((aligned(8)));
 
