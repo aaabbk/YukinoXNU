@@ -22,8 +22,13 @@
 /* The host API requires a bounce window of at least LK_UFS_DMA_BYTES. LK runs
  * with the MMU and D-cache off, so this array's link address is already its DMA
  * address and the sync hook only has to order stores. */
-static unsigned char dma[LK_UFS_DMA_BYTES] __attribute__((aligned(4096)));
-static unsigned char scratch[8192] __attribute__((aligned(8)));
+/* .scratch, not .bss: the entry code reaches __stack_top and __bss_end with
+ * ADR (a 1 MiB window), and this window alone is a megabyte. Scratch is owned
+ * by the Image, needs no clearing and sits past both anchors, which keeps the
+ * boot code's range check intact. */
+static unsigned char dma[LK_UFS_DMA_BYTES]
+    __attribute__((section(".scratch"), aligned(4096)));
+static unsigned char scratch[8192] __attribute__((section(".scratch"), aligned(8)));
 
 static struct lk_fdt tree_copy;
 static int have_tree;
