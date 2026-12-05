@@ -249,8 +249,7 @@ static void sw_dump_registers(const struct mt6985_display_resources *r)
     sw_mutex_blob(27, r);
     sw_dump_addresses(r);
 }
-
-
+#endif
 
 /* Plain 32-bit MMIO read of an OVL register, used only after the capture has
  * already proved the block is accessible. */
