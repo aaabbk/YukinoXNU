@@ -1,23 +1,86 @@
 #include <lk/memu.h>
 #include <lk/cpu.h>
 #include <lk/log.h>
+#include <lk/platform.h>
 #include <lk/probe.h>
 
-/* MT6989 keypad block: enable at +0x24 bit 0, matrix state at +0x04.
- * The captured DTS wires volume-down only; power/volume-up live on MT6363. */
+/* MT6989 keypad (mtk-kpd): five 16-bit memory registers, one bit per hardware
+ * key number, and the bit reads 0 while that key is held.
+ *
+ *   KP_STA     0x0000      KP_MEM1 0x0004 (hw  0..15)
+ *   KP_MEM2    0x0008      (hw 16..31)          KP_MEM3 0x000c (32..47)
+ *   KP_MEM4    0x0010      (48..63)             KP_MEM5 0x0014 (64..71)
+ *   KP_DEBOUNCE 0x0018     KP_SEL 0x0020        KP_EN   0x0024
+ *
+ * RMX5060 kp@1c00e000 (dts/live.dts) declares the three menu keys:
+ *   mediatek,hw-pwrkey = 0x08   mediatek,sw-pwrkey = 0x74 (KEY_POWER 116)
+ *   mediatek,hw-rstkey = 0x11   mediatek,sw-rstkey = 0x73 (KEY_VOLUMEUP 115)
+ *   mediatek,hw-init-map[0] = 0x72                    (KEY_VOLUMEDOWN 114)
+ * so hardware key 0 is volume-down, 8 is power and 17 is volume-up. Stock LK
+ * reads the same properties (BL2_EXT FUN_40029af4) and reaches the same block
+ * through KP_EN at 0x24 and KP_DEBOUNCE at 0x18.
+ */
 #define KP_BASE 0x1c00e000UL
+#define KP_MEM1 0x0004UL
+#define KP_MEM5 0x0014UL
+#define KP_EN   0x0024UL
+
+#define HW_VOLUME_DOWN 0U
+#define HW_POWER       8U
+#define HW_VOLUME_UP   17U
 
 static struct lk_key_edges edges;
 static lk_u64 interval, last_poll;
-static int available;
+static lk_u16 last_raw[5];
+static int available, have_raw;
+
+static int read_mem(lk_u16 raw[5])
+{
+    for (lk_u32 i = 0; i < 5; ++i) {
+        lk_u32 value = 0;
+        if (lk_probe_read16((const volatile __UINT16_TYPE__ *)(lk_uptr)(KP_BASE + KP_MEM1 + i * 4),
+                            &value))
+            return -1;
+        raw[i] = (lk_u16)value;
+    }
+    return 0;
+}
+
+static int held(const lk_u16 raw[5], lk_u32 hw)
+{
+    if (hw >= 72) return 0;
+    return ((raw[hw >> 4] >> (hw & 15)) & 1U) == 0;
+}
+
+/* One line per change, in the sticky slots, so a single boot reports which
+ * hardware key numbers this panel actually drives. */
+static void note_raw(const char *tag, const lk_u16 raw[5])
+{
+    static const char digits[] = "0123456789abcdef";
+    char line[48];
+    lk_u32 n = 0;
+    line[n++] = 'k'; line[n++] = ' ';
+    while (*tag) line[n++] = *tag++;
+    for (lk_u32 i = 0; i < 5; ++i) {
+        line[n++] = ' ';
+        line[n++] = digits[(raw[i] >> 12) & 15];
+        line[n++] = digits[(raw[i] >> 8) & 15];
+        line[n++] = digits[(raw[i] >> 4) & 15];
+        line[n++] = digits[raw[i] & 15];
+    }
+    line[n] = 0;
+    lk_platform_note(5, line);
+}
 
 int lk_device_memu_input_init(void)
 {
     lk_u32 enabled = 0;
     available = 0;
-    if (lk_probe_read16((const volatile __UINT16_TYPE__ *)(lk_uptr)(KP_BASE + 0x24), &enabled) ||
+    have_raw = 0;
+    if (lk_probe_read16((const volatile __UINT16_TYPE__ *)(lk_uptr)(KP_BASE + KP_EN), &enabled) ||
         !(enabled & 1)) {
-        lk_puts("YukinoXNU: keypad unavailable\n");
+        lk_puts("YukinoXNU: keypad unavailable en=");
+        lk_puthex(enabled); lk_puts("\n");
         return -2;
     }
     lk_u32 frequency = lk_cpu_counter_frequency();
@@ -25,8 +88,9 @@ int lk_device_memu_input_init(void)
     interval = frequency / 200;
     last_poll = lk_cpu_ticks();
     lk_key_edges_init(&edges, (lk_u64)frequency * 30 / 1000);
+    if (!read_mem(last_raw)) { have_raw = 1; note_raw("boot", last_raw); }
     available = 1;
-    lk_puts("YukinoXNU: menu key: volume-down\n");
+    lk_puts("YukinoXNU: menu keys: volume-up volume-down power\n");
     return 0;
 }
 
@@ -35,11 +99,20 @@ enum lk_memu_key lk_device_memu_poll(void)
     lk_u64 now = lk_cpu_ticks();
     if (!available || now - last_poll < interval) return LK_MEMU_NONE;
     last_poll = now;
-    lk_u32 state = 0;
-    if (lk_probe_read16((const volatile __UINT16_TYPE__ *)(lk_uptr)(KP_BASE + 0x04), &state)) {
+    lk_u16 raw[5];
+    if (read_mem(raw)) {
         available = 0;
         return lk_key_edges_update(&edges, ~0U, now);
     }
-    lk_u32 pressed = (state & 1) ? 0 : LK_KEY_DOWN;
+    if (have_raw) {
+        for (lk_u32 i = 0; i < 5; ++i)
+            if (raw[i] != last_raw[i]) { note_raw("chg", raw); break; }
+    }
+    for (lk_u32 i = 0; i < 5; ++i) last_raw[i] = raw[i];
+    have_raw = 1;
+    lk_u32 pressed = 0;
+    if (held(raw, HW_VOLUME_DOWN)) pressed |= LK_KEY_DOWN;
+    if (held(raw, HW_VOLUME_UP)) pressed |= LK_KEY_UP;
+    if (held(raw, HW_POWER)) pressed |= LK_KEY_POWER;
     return lk_key_edges_update(&edges, pressed, now);
 }
