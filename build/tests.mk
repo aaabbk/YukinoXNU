@@ -62,6 +62,13 @@ out/tests/debug_display_test: $(DISPLAY_TEST_SOURCES) application/log/log.c appl
 		$(APP_INCLUDE_FLAGS) -Iplatform/mediatek/MT6985/include $(DISPLAY_TEST_SOURCES) \
 		application/log/log.c application/pstore/console.c -o $@
 
+MT6989_MUTEX_TEST_SOURCES := build/tests/mt6989_mutex_test.c platform/mediatek/MT6985/display/display.c \
+                            application/simplefb/console.c application/simplefb/layout.c application/font/builtin.c
+out/tests/mt6989_mutex_test: $(MT6989_MUTEX_TEST_SOURCES) platform/mediatek/MT6985/include/platform/display.h $(wildcard application/include/lk/*.h) build/lk.mk
+	@mkdir -p $(@D)
+	$(HOST_CC) -DLK_DISPLAY_TEST -DLK_DISPLAY_MT6989 -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined \
+		$(APP_INCLUDE_FLAGS) -Iplatform/mediatek/MT6985/include $(MT6989_MUTEX_TEST_SOURCES) -o $@
+
 SIMPLEFB_TEST_SOURCES := build/tests/simplefb_test.c application/simplefb/fdt.c application/simplefb/console.c application/simplefb/layout.c application/font/builtin.c \
                          application/fdt/fdt.c application/fdt/resources.c application/log/log.c application/pstore/console.c \
                          platform/mediatek/MT6985/boot/bootinfo.c devices/mediatek/xiaomi-corot/display/framebuffer.c
@@ -137,7 +144,7 @@ out/tests/xnu_handoff_test: build/tests/xnu_platform_test.c devices/mediatek/xia
 	@mkdir -p $(@D)
 	$(HOST_CC) -DLK_XNU_BOOTSTRAP -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined $(APP_INCLUDE_FLAGS) -Iplatform/mediatek/MT6985/include $(filter %.c,$^) -o $@
 
-test: out/tests/buttons_test out/tests/keys_test out/tests/memu_test out/tests/android_test out/tests/pmif_test out/tests/corot_keys_test out/tests/gic_test out/tests/random_test out/tests/xnu_platform_test out/tests/entropy_test out/tests/xnu_abi_test out/tests/xnu_test out/tests/runtime_memory_test out/tests/hardware_test out/tests/cpu_test out/tests/fdt_test out/tests/memory_test out/tests/bootinfo_test out/tests/watchdog_test out/tests/display_test out/tests/debug_display_test out/tests/log_test out/tests/debug_log_test out/tests/simplefb_test
+test: out/tests/buttons_test out/tests/keys_test out/tests/memu_test out/tests/android_test out/tests/pmif_test out/tests/corot_keys_test out/tests/gic_test out/tests/random_test out/tests/xnu_platform_test out/tests/entropy_test out/tests/xnu_abi_test out/tests/xnu_test out/tests/runtime_memory_test out/tests/hardware_test out/tests/cpu_test out/tests/fdt_test out/tests/memory_test out/tests/bootinfo_test out/tests/watchdog_test out/tests/display_test out/tests/debug_display_test out/tests/mt6989_mutex_test out/tests/log_test out/tests/debug_log_test out/tests/simplefb_test
 XNU_CONSOLE_TEST_SOURCES := build/tests/xnu_console_test.c application/xnu/kernel_console.c platform/mediatek/MT6985/xnu/xnu_console.c $(filter-out build/tests/display_test.c,$(DISPLAY_TEST_SOURCES))
 out/tests/xnu_console_test: $(XNU_CONSOLE_TEST_SOURCES) build/tests/display_test.c $(wildcard build/tests/xnu_headers/*/*.h) $(wildcard application/include/lk/*.h) build/lk.mk
 	@mkdir -p $(@D)
@@ -253,6 +260,7 @@ test: out/tests/wifi_dma_test out/tests/wifi_runtime_test out/tests/wifi_power_t
 	./out/tests/watchdog_test
 	./out/tests/display_test
 	./out/tests/debug_display_test
+	./out/tests/mt6989_mutex_test
 	./out/tests/log_test
 	./out/tests/debug_log_test
 	./out/tests/simplefb_test

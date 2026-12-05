@@ -34,6 +34,11 @@ DSI = {
     0x064: "DSI_CFG64", 0x06C: "DSI_FRAME_TRIGGER", 0x104: "DSI_LANE",
     0x300: "DSI_TARGET_LINE", 0xD00: "DSI_CMDQ0",
 }
+OVL_HI = {
+    0x040: "L0_ADDR_HI", 0x04C: "L0_ADDR_MSB", 0x060: "L1_ADDR_HI",
+    0x06C: "L1_ADDR_MSB", 0x0C0: "L0_EN", 0x0E0: "L1_EN",
+}
+DSI_CMDQ = {0x000: "CMDQ0", 0x004: "CMDQ1", 0x008: "CMDQ2", 0x00C: "CMDQ3"}
 RDMA = {
     0x000: "RDMA_GLB_CTRL", 0x004: "RDMA_INTSTA", 0x010: "RDMA_CON",
     0x014: "RDMA_SIZE0", 0x018: "RDMA_SIZE1", 0x024: "RDMA_M_CON",
@@ -46,11 +51,13 @@ BLOCKS = {
     0x31474552: ("OVL0", OVL),
     0x32474552: ("DSI0", DSI),
     0x33474552: ("RDMA0@14014000", RDMA),
+    0x35474552: ("OVL0+f00", OVL_HI),
+    0x36474552: ("DSI0+d00", DSI_CMDQ),
 }
 
-TEXT = ("YXNU:cap ", "YXNU:full", "YXNU:nomutex", "YXNU:notrig",
-        "YXNU:nostage2", "YXNU:repeat", "YXNU:refus", "YXNU:resv",
-        "YXNU:dtresv", "YXNU:present", "YXNU:build")
+TEXT = ("YXNU:cap ", "YXNU:verdict", "YXNU:full", "YXNU:nomutex",
+        "YXNU:notrig", "YXNU:nostage2", "YXNU:repeat", "YXNU:refus",
+        "YXNU:resv", "YXNU:dtresv", "YXNU:present", "YXNU:build")
 
 
 def find_blocks(data):
@@ -72,7 +79,8 @@ def find_blocks(data):
         banks = []
         for b in range(4):
             lo, hi = struct.unpack_from("<II", data, at + 8 + b * 8)
-            words = struct.unpack_from("<64I", data, at + 16 + b * 64 * 4)
+            # {magic,count} + 8 base words, then 4x64 register words.
+            words = struct.unpack_from("<64I", data, at + 40 + b * 64 * 4)
             banks.append(((hi << 32) | lo, words))
         found.append(("MUTEX", 0, banks, MUTEX))
     return found
@@ -89,17 +97,35 @@ def dump_block(name, base, words, names, show_all):
 
 
 def dump_mutex(banks, names, show_all):
-    print("\n== MUTEX banks (64 words each)")
-    for index, (base, words) in enumerate(banks):
-        active = [m for m in range(10)
-                  if (words[(0x30 + m * 0x20) // 4] & (1 << 20)) and
-                  (words[(0x30 + m * 0x20) // 4] != 0)]
-        print("  bank%d base=0x%x mod30=%08x sof2c=%08x"
-              % (index, base, words[0x30 // 4], words[0x2C // 4]))
-        if show_all:
-            for offset in sorted(names):
-                print("    %03x  %08x  %s" % (offset, words[offset // 4], names[offset]))
-    print("  (module bit20 per id is decoded by the caller; raw words above)")
+    """Decode the stock per-instance layout (BL2_EXT ddp_mutex_set).
+
+    i < 5, stride 0x20: EN=0x20, RST=0x28, SOF=0x2c, MOD=0x30, MOD2=0x34.
+    SOF packs bits[2:0]=SOF, bit5=WAIT, bits[8:6]=EOF.
+    """
+    labels = {0: "disp0", 1: "disp1", 2: "ovl0", 3: "ovl1"}
+    print("\n== MUTEX instances (EN 0x20, RST 0x28, SOF 0x2c, MOD 0x30, MOD2 0x34)")
+    in_use = {}
+    for bank, (base, words) in enumerate(banks):
+        print("  bank%d %s base=0x%x" % (bank, labels.get(bank, "?"), base))
+        for ident in range(5):
+            step = ident * 0x20
+            en, rst = words[(0x20 + step) // 4], words[(0x28 + step) // 4]
+            sof, mod, mod2 = (words[(0x2c + step) // 4], words[(0x30 + step) // 4],
+                              words[(0x34 + step) // 4])
+            if not (en or rst or sof or mod or mod2) and not show_all:
+                continue
+            print("    id=%d en=%d rst=%d sofield=0x%03x (sof=%d wait=%d eof=%d) "
+                  "mod=0x%08x mod2=0x%08x%s"
+                  % (ident, en, rst, sof, sof & 7, (sof >> 5) & 1, (sof >> 6) & 7,
+                     mod, mod2, "  <- in use" if (mod or mod2) else ""))
+            if mod or mod2:
+                in_use.setdefault(ident, []).append(bank)
+    if in_use:
+        print("  instance(s) holding a module mask: %s"
+              % ", ".join("id=%d on %s" % (ident, ",".join(labels.get(b, "?") for b in bks))
+                          for ident, bks in sorted(in_use.items())))
+    else:
+        print("  no module mask programmed in any bank")
 
 
 def main():

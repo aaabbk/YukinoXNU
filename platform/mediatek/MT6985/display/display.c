@@ -197,14 +197,32 @@ int mt6985_display_capture(const struct mt6985_display_view *view,
 #endif
     }
 #ifdef LK_DISPLAY_MT6989
-    /* EN=0xA0 is instance 4 of the legacy 0x20-stride layout; that is the
-     * mutex the vendor MT6985/MT6989 CRTC0 path actually uses. */
-    s->mutex_id = 4;
-    r[18] = 1U << 4;
-    r[19] = 0;
-#endif
+    /* Stock LK (BL2_EXT, platform/mediatek/mt6989/disp/ddp_manager.c) lays the
+     * mutex out at a 0x20 stride with, per instance i (i < 5):
+     *   EN   = 0x20 + 0x20*i   (written 1 to arm, 0x28 = RST holds 1 then 0)
+     *   SOF  = 0x2c + 0x20*i   (bits[2:0] SOF, bit5 WAIT, bits[8:6] EOF)
+     *   MOD  = 0x30 + 0x20*i   (module bitmap, low 32)
+     *   MOD2 = 0x34 + 0x20*i   (module bitmap, high 32)
+     * ddp_mutex_set only ever scans i < 5 and treats MOD != 0 as "in use".
+     * On RMX5060 instance 0 carries MOD=0x5080b735 MOD2=0x1a7; instances 1..4
+     * are empty, and DISP_MUTEX0_* (0xA0..0xB4 in mtk_drm_crtc.c) is unused
+     * dead code in this kernel drop, so it is not a register map to follow.
+     */
+    int found = 0;
+    for (lk_u32 id = 0; id < 5; ++id) {
+        lk_u32 offset = id * 0x20;
+        lk_u32 mod = read_reg(v.mutex, 0x30 + offset);
+        lk_u32 mod2 = read_reg(v.mutex, 0x34 + offset);
+        if (!mod && !mod2) continue;
+        r[18] |= 1U << id;
+        if (!(read_reg(v.ovl_mutex, 0x30 + offset) | read_reg(v.ovl_mutex, 0x34 + offset)))
+            continue;
+        s->mutex_id = id;
+        found = 1;
+    }
+    if (!found) return refuse(s, MT6985_DISPLAY_MUTEX);
+#else
     for (lk_u32 id = 0; id < 10; ++id) {
-        if (r[18] && s->mutex_id == 4) break;
         lk_u32 offset = id * 0x20;
         if (!(read_reg(v.mutex, 0x30 + offset) & (1U << 20)) ||
             !(read_reg(v.ovl_mutex, 0x30 + offset) & 1)) continue;
@@ -213,11 +231,6 @@ int mt6985_display_capture(const struct mt6985_display_view *view,
             (read_reg(v.ovl_mutex, 0x2c + offset) & 7)) { r[19] |= 1U << id; continue; }
         s->mutex_id = id;
     }
-#ifdef LK_DISPLAY_MT6989
-    /* The bootloader leaves MOD0 (0xB0) programmed for our instance; require a
-     * non-empty module mask instead of the legacy bit20 of module register. */
-    if (!(read_reg(v.mutex, 0xB0) & 0xffffU)) return refuse(s, MT6985_DISPLAY_MUTEX);
-#else
     if (!r[18] || (r[18] & (r[18] - 1)) || r[19]) return refuse(s, MT6985_DISPLAY_MUTEX);
 #endif
     volatile lk_u32 *banks[] = {v.mutex,v.side_mutex,v.ovl_mutex,v.side_ovl_mutex};
@@ -230,8 +243,17 @@ int mt6985_display_capture(const struct mt6985_display_view *view,
     }
     lk_u32 side_disp = s->mutex_mod[1][0] | s->mutex_mod[1][1];
     lk_u32 side_ovl = s->mutex_mod[3][0] | s->mutex_mod[3][1];
+#ifdef LK_DISPLAY_MT6989
+    /* DSI0 hangs off CRTC0 (mtk_dsi_create_conn_enc possible_crtcs=0), so the
+     * disp1/ovl1 pair is a different pipe and is allowed to be empty or to
+     * carry an unrelated mask. Only a genuinely paired companion is used for
+     * canvas capture.
+     */
+    s->side_active = (!!side_disp && !!side_ovl);
+#else
     if (!!side_disp != !!side_ovl) return refuse(s, MT6985_DISPLAY_MUTEX);
     s->side_active = !!side_disp;
+#endif
     /* A companion pipe must already have a matching single-frame mutex.
      * Do not manufacture module masks or alter SOF/EOF routing.
      */
@@ -387,24 +409,24 @@ int mt6985_display_present_flags(struct mt6985_display_scanout *s, lk_u32 flags)
 #ifndef LK_DISPLAY_MT6989
     write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
 #endif
-#ifndef LK_DISPLAY_MT6989
     lk_u32 offset = s->mutex_id * 0x20;
-#endif
     /* BL2_EXT +0x3b588..0x3b644 arms the companion DISP/OVL pair first
      * for its dual-pipe scenarios, then the primary pair. The corot kernel's
      * mutex trigger also covers all four register banks.
      */
 #ifdef LK_DISPLAY_MT6989
-    /* mtk_drm_crtc.c puts MT6985/MT6989 mutex0 at EN=0xA0, CTL=0xAC,
-     * MOD0=0xB0, MOD1=0xB4. Re-assert only the path enable: the module masks
-     * are already programmed by the bootloader and rewriting them from the
-     * legacy per-id layout would target the wrong instance. */
+    /* Stock LK ddp_mutex enable (BL2_EXT FUN_40055138) clears INTEN(0x08) and
+     * writes EN=1 at 0x20 + 0x20*id on all four banks, unconditionally:
+     * disp0, disp1, ovl0, ovl1. MOD/MOD2/SOF are left exactly as programmed.
+     * A single-frame mutex clears EN itself when the last module hits EOF,
+     * which is why a captured snapshot shows EN=0 with MOD still set.
+     */
     if (flags & MT6985_PRESENT_MUTEX) {
-        write_reg(s->view.mutex, 0xA0, 1);
-        write_reg(s->view.ovl_mutex, 0xA0, 1);
-        if (s->side_active) {
-            write_reg(s->view.side_mutex, 0xA0, 1);
-            write_reg(s->view.side_ovl_mutex, 0xA0, 1);
+        volatile lk_u32 *banks[4] = {s->view.mutex, s->view.side_mutex,
+                                     s->view.ovl_mutex, s->view.side_ovl_mutex};
+        for (lk_u32 bank = 0; bank < 4; ++bank) {
+            write_reg(banks[bank], 8, 0);
+            write_reg(banks[bank], 0x20 + offset, 1);
         }
     }
 #else

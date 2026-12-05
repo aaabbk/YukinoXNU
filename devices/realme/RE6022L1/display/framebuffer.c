@@ -229,6 +229,16 @@ static void sw_mutex_blob(lk_u32 slot, const struct mt6985_display_resources *r)
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
+/* REG5/REG6: the registers the plane and DSI verdicts depend on but that sit
+ * past the 250-word linear window (OVL layer address/MSB at 0xf40.., DSI CMDQ
+ * RAM at 0xd00..). Reading them as a second block keeps the first four blocks
+ * byte-identical in shape, so one decoder handles both. */
+static void sw_dump_addresses(const struct mt6985_display_resources *r)
+{
+    sw_blob(28, 0x35474552U, r->ovl.base + 0xf00UL, 128);  /* REG5: OVL 0xf00 */
+    sw_blob(29, 0x36474552U, r->dsi.base + 0xd00UL, 128);  /* REG6: DSI 0xd00 */
+}
+
 static void sw_dump_registers(const struct mt6985_display_resources *r)
 {
     sw_blob(24, 0x31474552U, r->ovl.base, 250);   /* REG1: OVL */
@@ -237,6 +247,7 @@ static void sw_dump_registers(const struct mt6985_display_resources *r)
      * 0x14014000. Its state decides whether a type-1 frame has a source. */
     sw_blob(26, 0x33474552U, 0x14014000UL, 200);  /* REG3: RDMA */
     sw_mutex_blob(27, r);
+    sw_dump_addresses(r);
 }
 
 /* Each variant is a full submission with one stage suppressed. The verdict is
@@ -340,9 +351,32 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
     }
 #endif
     if (status) {
-        /* Slots 8..15 are past every stage breadcrumb, so the refusal现场
-         * survives the menu rendering that follows. */
-        note_code(8, "refus", (lk_u32)scanout.refusal);
+        /* Slots 6..15 are past every stage breadcrumb, so the refusal bearings
+         * survive the menu rendering that follows. Slot 8 keeps the one-line
+         * capture summary, and the two windows get their own slots: the DT
+         * fallback runs second and used to overwrite the verified verdict, so
+         * the same number appeared for both attempts. */
+#ifdef LK_DISPLAY_SWEEP
+        {
+            char line[96];
+            char *p = line;
+            p = sw_str(p, "verdict ver=");
+            p = sw_dec(p, (lk_u32)(verified_status < 0 ? 9 : verified_status));
+            p = sw_str(p, " ref=");
+            p = sw_dec(p, verified_refusal);
+            *p = 0;
+            sw_note(30, line);
+            p = line;
+            p = sw_str(p, "verdict dt=");
+            p = sw_dec(p, (lk_u32)(have_dt ? 0 : 9));
+            p = sw_str(p, " ref=");
+            p = sw_dec(p, (lk_u32)scanout.refusal);
+            *p = 0;
+            sw_note(31, line);
+        }
+#else
+        note_code(6, "refus", (lk_u32)scanout.refusal);
+#endif
         note_pair(9, "ovl0c2c", scanout.raw[0], scanout.raw[1]);
         note_pair(10, "resv", (lk_u32)reservation.base, (lk_u32)reservation.size);
         note_pair(11, "dtresv", (lk_u32)dt_region.base, (lk_u32)dt_region.size);
