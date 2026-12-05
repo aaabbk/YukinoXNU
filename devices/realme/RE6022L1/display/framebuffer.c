@@ -252,8 +252,8 @@ static void sw_dump_registers(const struct mt6985_display_resources *r)
 
 /* Each variant is a full submission with one stage suppressed. The verdict is
  * the DSI status the hardware returned, not our intent. */
-static void sw_attempt(struct mt6985_display_scanout *scanout, lk_u32 flags,
-                       const char *name, lk_u32 slot)
+static int sw_attempt(struct mt6985_display_scanout *scanout, lk_u32 flags,
+                      const char *name, lk_u32 slot)
 {
     char line[120];
     char *p = line;
@@ -276,6 +276,7 @@ static void sw_attempt(struct mt6985_display_scanout *scanout, lk_u32 flags,
     p = sw_dec(p, (after >> 31) & 1U);
     *p = 0;
     sw_note(slot, line);
+    return status;
 }
 #endif
 
@@ -452,9 +453,14 @@ int lk_device_framebuffer_present(void)
     }
 #ifdef LK_DISPLAY_SWEEP
     if (!attempts++) {
-        /* One boot, every submission variant. The last full attempt leaves the
-         * panel in the state the normal path expects. */
-        sw_attempt(&scanout, MT6985_PRESENT_ALL, "full", 9);
+        /* One boot, every submission variant while the path is still broken.
+         * RMX5060 proved the variants must not run after a good frame: with
+         * the mutex left unarmed the DSI starts a transfer nothing feeds, and
+         * INTSTA bit31 then stays set forever (captured as a=800b0004). Every
+         * later submission is refused busy, so the panel freezes on whatever
+         * frame landed first.
+         */
+        if (sw_attempt(&scanout, MT6985_PRESENT_ALL, "full", 9) == 0) return 0;
         sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_MUTEX, "nomutex", 10);
         sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_TRIGGER_MODE, "notrig", 11);
         sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_STAGE2, "nostage2", 12);

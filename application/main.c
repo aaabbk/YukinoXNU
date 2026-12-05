@@ -324,7 +324,15 @@ static void inspect_fdt(lk_u64 address)
 #endif
             if (counter_frequency) lk_simplefb_set_clock(&framebuffer_console, lk_cpu_ticks);
             lk_debug_event("framebuffer.first_row.begin", framebuffer.base);
-            lk_simplefb_begin(&framebuffer_console);
+            /* A native scanout is inherited from another owner, and its buffer
+             * still carries that owner's picture. lk_simplefb_begin() publishes
+             * the first text row before erasing the rest, which leaves the
+             * panel showing the previous splash below the cursor: RMX5060 came
+             * up as one loader line over the stock realme screen. Erasing the
+             * whole canvas up front is correct when every pixel of this buffer
+             * is about to become the loader's. */
+            if (native_present_needed) lk_simplefb_clear(&framebuffer_console);
+            else lk_simplefb_begin(&framebuffer_console);
             framebuffer_status = lk_log_attach(lk_simplefb_puts, &framebuffer_console);
             lk_simplefb_flush(&framebuffer_console);
             lk_debug_event("framebuffer.background.complete", !framebuffer_console.clear_from);
