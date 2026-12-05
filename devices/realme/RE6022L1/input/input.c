@@ -22,6 +22,17 @@
  * through KP_EN at 0x24 and KP_DEBOUNCE at 0x18.
  */
 #define KP_BASE 0x1c00e000UL
+/* Volume-down is not in the key matrix on this product: the device tree muxes
+ * it to GPIO mode ("pinctrl-names = volume_down_as_int", pinmux 0xb00 = pin
+ * 11, function 0) and hands it to the keypad driver as an interrupt.
+ * keypad,volume-down = <0x73 0x0b 0x00> names the same pin (0x0b).
+ *
+ * gpio@10005000 is the MT6989 GPIO controller. pinctrl-mt6989.c gives the data
+ * -in layout as PIN_FIELD_BASE(0, 31, 0, 0x0200, 0x10, 0, 1): register
+ * 0x10005200, one bit per pin, so bit 11 is the pad level of this key. */
+#define GPIO_BASE 0x10005000UL
+#define GPIO_DIN0 0x0200UL
+#define VOLUME_DOWN_PIN 11U
 #define KP_MEM1 0x0004UL
 #define KP_MEM5 0x0014UL
 #define KP_EN   0x0024UL
@@ -35,7 +46,18 @@ static struct lk_pmif pmif;
 static lk_u64 interval, last_poll;
 static lk_u16 last_raw[5];
 static unsigned char last_status, last_intc;
+static lk_u32 last_gpio, have_gpio;
 static int available, have_raw, have_pmic;
+
+static int read_volume_gpio(lk_u32 *pressed)
+{
+    lk_u32 value = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(GPIO_BASE + GPIO_DIN0), &value))
+        return -1;
+    /* The pad idles high and the key shorts it to ground. */
+    *pressed = ((value >> VOLUME_DOWN_PIN) & 1U) == 0;
+    return 0;
+}
 
 static int read_mem(lk_u16 raw[5])
 {
@@ -78,6 +100,8 @@ static void note_raw(const char *tag, const lk_u16 raw[5], unsigned char status,
     line[n++] = ' '; line[n++] = 'i'; line[n++] = '=';
     line[n++] = digits[(intc >> 4) & 15];
     line[n++] = digits[intc & 15];
+    line[n++] = ' '; line[n++] = 'g'; line[n++] = '=';
+    line[n++] = (char)('0' + (last_gpio ? 1 : 0));
     line[n] = 0;
     lk_platform_note(5, line);
 }
@@ -113,10 +137,13 @@ int lk_device_memu_input_init(void)
         }
     }
     if (!read_mem(last_raw)) { have_raw = 1; }
+    have_gpio = !read_volume_gpio(&last_gpio);
     available = 1;
     note_raw("boot", last_raw, last_status, last_intc);
-    lk_puts("YukinoXNU: menu keys: volume-down(matrix)");
+    lk_puts("YukinoXNU: menu keys:");
+    if (have_gpio) lk_puts(" volume-down(gpio)");
     if (have_pmic) lk_puts(" volume-up power(pmic)");
+    if (!have_gpio && !have_pmic) lk_puts(" none detected");
     lk_puts("\n");
     return 0;
 }
@@ -131,6 +158,10 @@ enum lk_memu_key lk_device_memu_poll(void)
         available = 0;
         return lk_key_edges_update(&edges, ~0U, now);
     }
+    lk_u32 gpio = last_gpio;
+    int gpio_ok = 0;
+    if (have_gpio && !read_volume_gpio(&gpio)) gpio_ok = 1;
+    else if (have_gpio) have_gpio = 0;
     unsigned char status = last_status, intc = last_intc;
     int pmic_ok = 0;
     if (have_pmic && !mt6989_pmic_topstatus(&pmif, &status)) {
@@ -140,15 +171,17 @@ enum lk_memu_key lk_device_memu_poll(void)
     }
     if (have_raw) {
         int changed = pmic_ok && (status != last_status || intc != last_intc);
+        if (gpio_ok && gpio != last_gpio) changed = 1;
         for (lk_u32 i = 0; i < 5; ++i)
             if (raw[i] != last_raw[i]) changed = 1;
         if (changed) note_raw("chg", raw, status, intc);
     }
     for (lk_u32 i = 0; i < 5; ++i) last_raw[i] = raw[i];
     if (pmic_ok) { last_status = status; last_intc = intc; }
+    if (gpio_ok) last_gpio = gpio;
     have_raw = 1;
     lk_u32 pressed = 0;
-    if (held(raw, HW_VOLUME_DOWN)) pressed |= LK_KEY_DOWN;
+    if (have_gpio ? last_gpio : held(raw, HW_VOLUME_DOWN)) pressed |= LK_KEY_DOWN;
     if (pmic_ok && !(status & 0x2)) pressed |= LK_KEY_UP;
     if (pmic_ok && !(status & 0x1)) pressed |= LK_KEY_POWER;
     return lk_key_edges_update(&edges, pressed, now);
