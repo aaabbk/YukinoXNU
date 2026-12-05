@@ -3,6 +3,7 @@
 #include <lk/log.h>
 #include <lk/platform.h>
 #include <lk/probe.h>
+#include <platform/keys.h>
 
 /* MT6989 keypad (mtk-kpd): five 16-bit memory registers, one bit per hardware
  * key number, and the bit reads 0 while that key is held.
@@ -30,9 +31,11 @@
 #define HW_VOLUME_UP   17U
 
 static struct lk_key_edges edges;
+static struct lk_pmif pmif;
 static lk_u64 interval, last_poll;
 static lk_u16 last_raw[5];
-static int available, have_raw;
+static unsigned char last_status, last_intc;
+static int available, have_raw, have_pmic;
 
 static int read_mem(lk_u16 raw[5])
 {
@@ -54,10 +57,11 @@ static int held(const lk_u16 raw[5], lk_u32 hw)
 
 /* One line per change, in the sticky slots, so a single boot reports which
  * hardware key numbers this panel actually drives. */
-static void note_raw(const char *tag, const lk_u16 raw[5])
+static void note_raw(const char *tag, const lk_u16 raw[5], unsigned char status,
+                     unsigned char intc)
 {
     static const char digits[] = "0123456789abcdef";
-    char line[48];
+    char line[56];
     lk_u32 n = 0;
     line[n++] = 'k'; line[n++] = ' ';
     while (*tag) line[n++] = *tag++;
@@ -68,6 +72,12 @@ static void note_raw(const char *tag, const lk_u16 raw[5])
         line[n++] = digits[(raw[i] >> 4) & 15];
         line[n++] = digits[raw[i] & 15];
     }
+    line[n++] = ' '; line[n++] = 't'; line[n++] = '=';
+    line[n++] = digits[(status >> 4) & 15];
+    line[n++] = digits[status & 15];
+    line[n++] = ' '; line[n++] = 'i'; line[n++] = '=';
+    line[n++] = digits[(intc >> 4) & 15];
+    line[n++] = digits[intc & 15];
     line[n] = 0;
     lk_platform_note(5, line);
 }
@@ -88,9 +98,26 @@ int lk_device_memu_input_init(void)
     interval = frequency / 200;
     last_poll = lk_cpu_ticks();
     lk_key_edges_init(&edges, (lk_u64)frequency * 30 / 1000);
-    if (!read_mem(last_raw)) { have_raw = 1; note_raw("boot", last_raw); }
+    /* Power and the home/volume-up pair live on the MT6363, which the stock
+     * key driver reads as MT6363_TOPSTATUS (0x1e): mask 0x1 power, mask 0x3
+     * home, and a bit reads 0 while held. The keypad matrix only ever carries
+     * volume-down on this product. */
+    unsigned char id = 0;
+    if (!mt6989_pmif_open(&pmif) && !lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0xb, &id)) {
+        unsigned char status = 0;
+        if (!mt6989_pmic_topstatus(&pmif, &status)) {
+            have_pmic = 1;
+            last_status = status;
+            unsigned char intc = 0;
+            if (!lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0x90f, &intc)) last_intc = intc;
+        }
+    }
+    if (!read_mem(last_raw)) { have_raw = 1; }
     available = 1;
-    lk_puts("YukinoXNU: menu keys: volume-up volume-down power\n");
+    note_raw("boot", last_raw, last_status, last_intc);
+    lk_puts("YukinoXNU: menu keys: volume-down(matrix)");
+    if (have_pmic) lk_puts(" volume-up power(pmic)");
+    lk_puts("\n");
     return 0;
 }
 
@@ -104,15 +131,25 @@ enum lk_memu_key lk_device_memu_poll(void)
         available = 0;
         return lk_key_edges_update(&edges, ~0U, now);
     }
+    unsigned char status = last_status, intc = last_intc;
+    int pmic_ok = 0;
+    if (have_pmic && !mt6989_pmic_topstatus(&pmif, &status)) {
+        pmic_ok = 1;
+        unsigned char sample = 0;
+        if (!lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0x90f, &sample)) intc = sample;
+    }
     if (have_raw) {
+        int changed = pmic_ok && (status != last_status || intc != last_intc);
         for (lk_u32 i = 0; i < 5; ++i)
-            if (raw[i] != last_raw[i]) { note_raw("chg", raw); break; }
+            if (raw[i] != last_raw[i]) changed = 1;
+        if (changed) note_raw("chg", raw, status, intc);
     }
     for (lk_u32 i = 0; i < 5; ++i) last_raw[i] = raw[i];
+    if (pmic_ok) { last_status = status; last_intc = intc; }
     have_raw = 1;
     lk_u32 pressed = 0;
     if (held(raw, HW_VOLUME_DOWN)) pressed |= LK_KEY_DOWN;
-    if (held(raw, HW_VOLUME_UP)) pressed |= LK_KEY_UP;
-    if (held(raw, HW_POWER)) pressed |= LK_KEY_POWER;
+    if (pmic_ok && !(status & 0x2)) pressed |= LK_KEY_UP;
+    if (pmic_ok && !(status & 0x1)) pressed |= LK_KEY_POWER;
     return lk_key_edges_update(&edges, pressed, now);
 }

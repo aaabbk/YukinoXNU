@@ -95,6 +95,13 @@ static lk_u32 put_dec(lk_u32 n, char *out, lk_u32 value)
     return n;
 }
 
+static lk_u32 put_hex(lk_u32 n, char *out, lk_u32 value)
+{
+    const char digits[] = "0123456789abcdef";
+    for (int shift = 28; shift >= 0; shift -= 4) out[n++] = digits[(value >> shift) & 15];
+    return n;
+}
+
 static lk_u32 read_le32(const unsigned char *p)
 {
     return (lk_u32)p[0] | ((lk_u32)p[1] << 8) | ((lk_u32)p[2] << 16) | ((lk_u32)p[3] << 24);
@@ -118,6 +125,21 @@ static int ufs_probe(void)
     io.memory = dma;
     io.physical = (lk_u64)(lk_uptr)dma;
     io.bytes = LK_UFS_DMA_BYTES;
+    /* Snapshot first: when the takeover is refused, these five words say
+     * which precondition failed (capability, version, enable, HCS, doorbell)
+     * without another boot. */
+    struct lk_ufs_snapshot snap;
+    if (!lk_ufs_snapshot(&io, &snap)) {
+        char line[64];
+        lk_u32 n = put(0, line, "ufs r ");
+        n = put_hex(n, line, snap.cap);    line[n++] = ' ';
+        n = put_hex(n, line, snap.version); line[n++] = ' ';
+        n = put_hex(n, line, snap.enable);  line[n++] = ' ';
+        n = put_hex(n, line, snap.status);  line[n++] = ' ';
+        n = put_hex(n, line, snap.doorbell);
+        line[n] = 0;
+        lk_platform_note_long(3, line);
+    }
     int error = lk_ufs_open_inherited(&host, &io);
     if (error) return error;
     const unsigned char nop[6] = {0};
