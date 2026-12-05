@@ -53,6 +53,7 @@ static int claim_dma(void)
 static struct lk_fdt tree_copy;
 static int have_tree;
 static int probed;
+static char ufs_detail[160];   /* survives into the final summary line */
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -240,7 +241,9 @@ static int ufs_probe(void)
         n = put(n, line, " su=");
         n = put_dec(n, line, link.startup_count);
         line[n] = 0;
-        lk_platform_note_long(4, line);
+        /* Keep it for the caller's summary: the previous build wrote the same
+         * slot twice and the failure description was lost. */
+        for (lk_u32 i = 0; i <= n && i < sizeof(ufs_detail); ++i) ufs_detail[i] = line[i];
         return error;
     }
     error = lk_ufs_open_inherited(&host, &io);
@@ -295,10 +298,11 @@ int lk_platform_android_present(void)
     }
     int status = ufs_probe();
     if (status) {
-        char line[40];
+        char line[200];
         lk_u32 n = put(0, line, "ufs fail ref=");
         if (status < 0) n = put(n, line, "-");
         n = put_dec(n, line, (lk_u32)(status < 0 ? -status : status));
+        if (ufs_detail[0]) { line[n++] = ' '; n = put(n, line, ufs_detail); }
         line[n] = 0;
         lk_platform_note_long(4, line);
         lk_puts("YukinoXNU: "); lk_puts(line); lk_puts("\n");

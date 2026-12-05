@@ -1,6 +1,10 @@
-/* Diagnostic: keep the AP watchdog armed so a hang resets the SoC with a warm
- * reset and ramoops survives. Remove once the log channel is proven. */
-#define LK_KEEP_WATCHDOG 1
+/* The log channel and the display are proven, and the boot menu is now the
+ * product: leaving the AP watchdog armed resets the SoC roughly ten seconds
+ * after entry, which is exactly when a user is still reading the menu. Stop it
+ * at the first opportunity instead. A hang now stays hung, which is acceptable
+ * because every diagnostic path writes to persistent memory before it runs.
+ */
+#define LK_KEEP_WATCHDOG 0
 
 #include <lk/platform.h>
 #include <lk/hardware.h>
