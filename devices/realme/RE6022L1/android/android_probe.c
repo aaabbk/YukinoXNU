@@ -12,6 +12,7 @@
  * (64 MiB), boot_b = /dev/block/sdc77, init_boot_a = sdc43, dtbo_a = sdc44.
  */
 #include <lk/block.h>
+#include <lk/boot.h>
 #include <lk/cpu.h>
 #include <lk/fdt.h>
 #include <lk/log.h>
@@ -22,13 +23,29 @@
 /* The host API requires a bounce window of at least LK_UFS_DMA_BYTES. LK runs
  * with the MMU and D-cache off, so this array's link address is already its DMA
  * address and the sync hook only has to order stores. */
-/* .scratch, not .bss: the entry code reaches __stack_top and __bss_end with
- * ADR (a 1 MiB window), and this window alone is a megabyte. Scratch is owned
- * by the Image, needs no clearing and sits past both anchors, which keeps the
- * boot code's range check intact. */
-static unsigned char dma[LK_UFS_DMA_BYTES]
-    __attribute__((section(".scratch"), aligned(4096)));
-static unsigned char scratch[8192] __attribute__((section(".scratch"), aligned(8)));
+/* The host API needs a staging window of at least LK_UFS_DMA_BYTES, which is
+ * larger than the loader's whole 1 MiB ADR-reachable core (the linker enforces
+ * that bound), so the window cannot be static storage. Claim two megabytes
+ * right after this image instead, where the bootloader placed nothing of its
+ * own, and refuse the probe if the window would touch the initrd, the ramoops
+ * zone or the inherited framebuffer.
+ */
+extern char __core_end[];
+static unsigned char *dma;
+static unsigned char scratch[8192] __attribute__((aligned(8)));
+
+static int claim_dma(void)
+{
+    lk_u64 base = ((lk_u64)(lk_uptr)__core_end + 0x1fffffULL) & ~0x1fffffULL;
+    lk_u64 end = base + LK_UFS_DMA_BYTES;
+    if (end <= base) return -1;
+    if (lk_boot_status.initrd_end > lk_boot_status.initrd_start &&
+        !(end <= lk_boot_status.initrd_start || base >= lk_boot_status.initrd_end)) return -2;
+    if (!(end <= 0x48090000ULL || base >= 0x48170000ULL)) return -3;
+    if (!(end <= 0xfd72f000ULL || base >= 0xfffff000ULL)) return -4;
+    dma = (unsigned char *)(lk_uptr)base;
+    return 0;
+}
 
 static struct lk_fdt tree_copy;
 static int have_tree;
@@ -89,6 +106,8 @@ static int ufs_probe(void)
     struct lk_memory_range reg;
     if (!have_tree || mt6989_ufs_resources(&tree_copy, &reg)) return -2;
     ufs_base = reg.base;
+    int claimed = claim_dma();
+    if (claimed) return claimed;
     struct lk_dma_io io = {0};
     io.read32 = mmio_read;
     io.write32 = mmio_write;
