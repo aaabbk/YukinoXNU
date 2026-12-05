@@ -137,6 +137,13 @@ static int ufs_probe(void)
         n = put_hex(n, line, snap.enable);  line[n++] = ' ';
         n = put_hex(n, line, snap.status);  line[n++] = ' ';
         n = put_hex(n, line, snap.doorbell);
+        /* MT6985 decides "legacy queue vs vendor MCQ" from 0x28 bit 0, and the
+         * IP generation from 0x2240. MT6989 has no such helper yet, so record
+         * both words and decide from the value instead of assuming. */
+        n = put(n, line, " q=");
+        n = put_hex(n, line, io.read32(io.context, 0x28));
+        n = put(n, line, " ip=");
+        n = put_hex(n, line, io.read32(io.context, 0x2240));
         line[n] = 0;
         lk_platform_note_long(3, line);
     }
