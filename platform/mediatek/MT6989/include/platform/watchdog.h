@@ -12,3 +12,6 @@ int mt6989_watchdog_resource(const struct lk_fdt *tree, struct lk_memory_range *
  */
 int mt6989_watchdog_stop(volatile void *mapping, lk_u64 size,
                          lk_u32 *before, lk_u32 *after);
+/* Software reset through the same block. The MTK watchdog takes a keyed value
+ * in SWRST; the reset is warm, so ramoops still holds the previous log. */
+int mt6989_watchdog_reboot(volatile void *mapping, lk_u64 size);

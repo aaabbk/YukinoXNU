@@ -40,7 +40,7 @@ static struct lk_smp_result smp_result;
 static struct lk_xnu_boot xnu_boot;
 static struct lk_memu boot_menu;
 static struct lk_memu_entry boot_entries[3];
-static struct lk_memu_entry advanced_entries[4];
+static struct lk_memu_entry advanced_entries[5];
 #if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
 static void trace_hex(char *p, lk_u64 v)
 {
@@ -515,12 +515,21 @@ __attribute__((weak)) _Noreturn void lk_platform_power_off(void)
     for (;;) __asm__ volatile("wfe");
 }
 
+/* Leaving the loader without cutting power is what makes the persistent log
+ * readable: a warm reset keeps ramoops, a power cycle does not. The platform
+ * overrides this with its watchdog reset; a platform without one halts. */
+__attribute__((weak)) _Noreturn void lk_platform_reboot(void)
+{
+    lk_halt();
+    for (;;) __asm__ volatile("wfe");
+}
+
 static void open_advanced(void *context)
 {
     struct lk_memu *menu = context;
     menu->page = 1;
     menu->entries = advanced_entries;
-    menu->count = 4;
+    menu->count = 5;
     menu->selected = 0;
 }
 
@@ -574,6 +583,13 @@ static _Noreturn void power_off(void *context)
 {
     (void)context;
     lk_platform_power_off();
+}
+
+static _Noreturn void reboot_device(void *context)
+{
+    (void)context;
+    lk_puts("YukinoXNU: rebooting to keep the persistent log readable\n");
+    lk_platform_reboot();
 }
 
 static _Noreturn void main_continue(void)
@@ -809,9 +825,11 @@ static _Noreturn void main_continue(void)
         .unavailable = android_unavailable,
         .kernel_present = android_present,
         .boot = boot_recovery, .context = &boot_tree};
-    advanced_entries[2] = (struct lk_memu_entry){.name = "Power off",
+    advanced_entries[2] = (struct lk_memu_entry){.name = "Reboot",
+        .boot = reboot_device};
+    advanced_entries[3] = (struct lk_memu_entry){.name = "Power off",
         .boot = power_off};
-    advanced_entries[3] = (struct lk_memu_entry){.name = "Back",
+    advanced_entries[4] = (struct lk_memu_entry){.name = "Back",
         .action = close_advanced, .context = &boot_menu};
     if (lk_memu_open(&boot_menu, boot_entries, 3)) lk_halt();
     boot_menu.selected = 1;

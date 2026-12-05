@@ -25,6 +25,9 @@ void lk_platform_android_notify(struct lk_fdt *tree);
 int lk_platform_android_present(void);
 _Noreturn void lk_platform_android_boot(void *fdt, int recovery);
 _Noreturn void lk_platform_power_off(void);
+/* Warm reset: keeps persistent memory, so the boot log survives into the next
+ * boot. Platforms without a reset primitive fall back to a halt. */
+_Noreturn void lk_platform_reboot(void);
 #ifdef LK_DIAGNOSTIC_WATCHDOG
 /* Explicit diagnostic policy, separate from ordinary loader initialization. */
 void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree);

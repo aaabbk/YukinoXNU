@@ -4,6 +4,7 @@
 #include <lk/platform.h>
 #include <lk/probe.h>
 #include <platform/keys.h>
+#include <lk/platform.h>
 
 /* MT6989 keypad (mtk-kpd): five 16-bit memory registers, one bit per hardware
  * key number, and the bit reads 0 while that key is held.
@@ -48,7 +49,7 @@ static lk_u16 last_raw[5];
 static unsigned char last_status, last_intc, last_ints;
 static lk_u32 last_gpio, have_gpio;
 static lk_u32 samples;   /* heartbeat ring cursor */
-static lk_u64 next_sample;
+static lk_u64 next_sample, combo_since;
 static int available, have_raw, have_pmic;
 
 static lk_u32 put_hex4(lk_u32 n, char *out, lk_u16 value)
@@ -215,5 +216,16 @@ enum lk_memu_key lk_device_memu_poll(void)
      */
     if (pmic_ok && !(status & 0x8)) pressed |= LK_KEY_UP;
     if (pmic_ok && !(status & 0x2)) pressed |= LK_KEY_POWER;
+    /* Escape hatch: both volume keys held together for two seconds performs a
+     * warm reset. That is the only way out of the menu when the AP watchdog is
+     * stopped, and a warm reset is what keeps ramoops readable afterwards. */
+    if ((pressed & (LK_KEY_UP | LK_KEY_DOWN)) == (LK_KEY_UP | LK_KEY_DOWN)) {
+        if (!combo_since) combo_since = now;
+        else if (now - combo_since >= tick_hz * 2) {
+            lk_platform_note_long(5, "k combo reset");
+            lk_puts("YukinoXNU: volume-up + volume-down held: resetting\n");
+            lk_platform_reboot();
+        }
+    } else combo_since = 0;
     return lk_key_edges_update(&edges, pressed, now);
 }

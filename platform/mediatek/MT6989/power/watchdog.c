@@ -30,3 +30,15 @@ int mt6989_watchdog_stop(volatile void *mapping, lk_u64 size,
     if (lk_probe_read32(mode, after)) return -1;
     return (*after & 1U) ? -1 : 0;
 }
+
+int mt6989_watchdog_reboot(volatile void *mapping, lk_u64 size)
+{
+    if (!mapping || ((lk_uptr)mapping & 3) || size < 0x10) return -1;
+    volatile lk_u32 *swrst = (volatile lk_u32 *)((lk_uptr)mapping + 0x0C);
+    /* MTK_WDT_SWRST: write the 0x1971 key. Probe first so a DEVAPC block
+     * reports failure instead of aborting the loader. */
+    lk_u32 value = 0;
+    if (lk_probe_read32(swrst, &value)) return -1;
+    if (value == ~(lk_u32)0) return -1;
+    return lk_probe_write32(swrst, 0x1971U);
+}
