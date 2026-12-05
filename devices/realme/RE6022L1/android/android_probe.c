@@ -17,6 +17,7 @@
 #include <lk/fdt.h>
 #include <lk/log.h>
 #include <lk/platform.h>
+#include <lk/probe.h>
 #include <lk/ufs.h>
 #include <platform/ufs.h>
 
@@ -107,6 +108,43 @@ static lk_u32 read_le32(const unsigned char *p)
     return (lk_u32)p[0] | ((lk_u32)p[1] << 8) | ((lk_u32)p[2] << 16) | ((lk_u32)p[3] << 24);
 }
 
+/* Register block in a sticky slot: {magic, count, base_lo, base_hi, words}.
+ * Slots 0..2 and 6 are free on a successful boot (0 is a stage marker, 6 is
+ * only used when the display capture refuses), so the whole storage path can
+ * be reconstructed from one dump without another boot. */
+#define BLOB_SLOT_BASE 0x480b0000UL
+#define BLOB_STRIDE 0x1000UL
+static void blob(lk_u32 slot, lk_u32 magic, lk_u64 base, lk_u32 words)
+{
+    volatile lk_u32 *out = (volatile lk_u32 *)(lk_uptr)(BLOB_SLOT_BASE +
+                                                        (lk_uptr)(slot & 31) * BLOB_STRIDE);
+    if (words > 250) words = 250;
+    out[0] = magic;
+    out[1] = words;
+    out[2] = (lk_u32)base;
+    out[3] = (lk_u32)(base >> 32);
+    for (lk_u32 i = 0; i < words; ++i) {
+        lk_u32 value = 0xdeadbeefU;
+        (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(base + (lk_u64)i * 4), &value);
+        out[4 + i] = value;
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+#define UFS_AO 0x112b8000UL
+#define UFS_PDN 0x112bb000UL
+
+static lk_u32 window_read(void *context, lk_u32 offset)
+{
+    return *(volatile lk_u32 *)((lk_uptr)context + offset);
+}
+
+static void window_write(void *context, lk_u32 offset, lk_u32 value)
+{
+    *(volatile lk_u32 *)((lk_uptr)context + offset) = value;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
 static int ufs_probe(void)
 {
     struct lk_ufs_host host;
@@ -147,7 +185,46 @@ static int ufs_probe(void)
         line[n] = 0;
         lk_platform_note_long(3, line);
     }
-    int error = lk_ufs_open_inherited(&host, &io);
+    /* Dump the three windows before touching anything: the host block, the
+     * always-on clock/reset syscon and the power-down syscon. Together they
+     * show whether the controller is gated off, held in reset, or simply left
+     * disabled by the bootloader. */
+    blob(0, 0x37474552U, reg.base, 0x100U / 4U);   /* REG7: UFS HCI 0x00..0xff */
+    blob(1, 0x38474552U, UFS_AO, 0x80U / 4U);      /* REG8: ufscfg_ao */
+    blob(2, 0x39474552U, UFS_PDN, 0x80U / 4U);     /* REG9: ufscfg_pdn */
+    blob(6, 0x41474552U, 0x10005000UL + 0x200UL, 8U); /* REG10: GPIO data-in */
+
+    struct lk_dma_io ao = {0}, pdn = {0};
+    ao.context = (void *)(lk_uptr)UFS_AO;
+    ao.read32 = window_read;
+    ao.write32 = window_write;
+    ao.time_us = now_us;
+    ao.sync = dma_sync;
+    pdn = ao;
+    pdn.context = (void *)(lk_uptr)UFS_PDN;
+
+    /* The last boot proved the handover is cold: HCE=0 and HCS=0, so the
+     * inherited path can never open it. Run the shared cold-probe sequence
+     * (power, refclk, host reset, link startup) and record its stage so a
+     * failure names the exact step. */
+    struct lk_ufs_link_state link;
+    int error = mt6985_ufs_prepare(&io, &ao, &pdn, &link, LK_UFS_COLD);
+    {
+        char line[96];
+        lk_u32 n = put(0, line, error ? "ufs cold fail st=" : "ufs cold ok st=");
+        n = put_dec(n, line, link.stage);
+        n = put(n, line, " e=");
+        if (error < 0) n = put(n, line, "-");
+        n = put_dec(n, line, (lk_u32)(error < 0 ? -error : error));
+        n = put(n, line, " hce=");
+        n = put_hex(n, line, io.read32(io.context, 0x34));
+        n = put(n, line, " hcs=");
+        n = put_hex(n, line, io.read32(io.context, 0x30));
+        line[n] = 0;
+        lk_platform_note_long(4, line);
+    }
+    if (error) return error;
+    error = lk_ufs_open_inherited(&host, &io);
     if (error) return error;
     const unsigned char nop[6] = {0};
     error = lk_ufs_scsi_read(&host, 0, nop, 6, 0, 0);
@@ -173,7 +250,7 @@ static int ufs_probe(void)
         n = put(n, line, " h=");
         n = put_dec(n, line, read_le32(dma + 40));
         line[n] = 0;
-        lk_platform_note_long(4, line);
+        lk_platform_note_long(5, line);
         return 0;
     }
     return -4;
