@@ -181,7 +181,7 @@ enum lk_memu_key lk_device_memu_poll(void)
     if (gpio_ok) last_gpio = gpio;
     have_raw = 1;
     lk_u32 pressed = 0;
-    if (have_gpio ? last_gpio : held(raw, HW_VOLUME_DOWN)) pressed |= LK_KEY_DOWN;
+    if (have_gpio ? (last_gpio != 0) : (held(raw, HW_VOLUME_DOWN) != 0)) pressed |= LK_KEY_DOWN;
     if (pmic_ok && !(status & 0x2)) pressed |= LK_KEY_UP;
     if (pmic_ok && !(status & 0x1)) pressed |= LK_KEY_POWER;
     return lk_key_edges_update(&edges, pressed, now);
