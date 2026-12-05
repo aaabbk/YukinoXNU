@@ -26,6 +26,11 @@ BOOT_BASE ?= inputs/realme-RE6022L1/boot.base.img
 BOOT_PARTITION_SIZE := 67108864
 DISPLAY_DPI := 560
 
+# The inherited UFS link is the gate for the Android chainload: read the boot
+# partition by GPT name before anything else can be loaded from storage.
+CONTROLLER_MODULES += ufs
+DEVICE_SOURCES += devices/realme/RE6022L1/android/android_probe.c
+
 include devices/realme/RE6022L1/display/display.mk
 include devices/realme/RE6022L1/input/input.mk
 include devices/realme/RE6022L1/memory/memory.mk
