@@ -250,35 +250,6 @@ static void sw_dump_registers(const struct mt6985_display_resources *r)
     sw_dump_addresses(r);
 }
 
-/* Each variant is a full submission with one stage suppressed. The verdict is
- * the DSI status the hardware returned, not our intent. */
-static int sw_attempt(struct mt6985_display_scanout *scanout, lk_u32 flags,
-                      const char *name, lk_u32 slot)
-{
-    char line[120];
-    char *p = line;
-    lk_u32 before = 0, after = 0;
-    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(0x1420a000UL + 0xc), &before);
-    int status = mt6985_display_present_flags(scanout, flags);
-    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(0x1420a000UL + 0xc), &after);
-    p = sw_str(p, name);
-    p = sw_str(p, " st=");
-    p = sw_dec(p, (lk_u32)(status < 0 ? 9 : status));
-    p = sw_str(p, " ref=");
-    p = sw_dec(p, (lk_u32)scanout->refusal);
-    p = sw_str(p, " b=");
-    p = sw_hex(p, before);
-    p = sw_str(p, " a=");
-    p = sw_hex(p, after);
-    p = sw_str(p, " fd=");
-    p = sw_dec(p, (after >> 4) & 1U);
-    p = sw_str(p, " busy=");
-    p = sw_dec(p, (after >> 31) & 1U);
-    *p = 0;
-    sw_note(slot, line);
-    return status;
-}
-#endif
 
 
 /* Plain 32-bit MMIO read of an OVL register, used only after the capture has
@@ -451,24 +422,17 @@ int lk_device_framebuffer_present(void)
             __asm__ volatile("dsb sy" ::: "memory");
         }
     }
-#ifdef LK_DISPLAY_SWEEP
-    if (!attempts++) {
-        /* One boot, every submission variant while the path is still broken.
-         * RMX5060 proved the variants must not run after a good frame: with
-         * the mutex left unarmed the DSI starts a transfer nothing feeds, and
-         * INTSTA bit31 then stays set forever (captured as a=800b0004). Every
-         * later submission is refused busy, so the panel freezes on whatever
-         * frame landed first.
-         */
-        if (sw_attempt(&scanout, MT6985_PRESENT_ALL, "full", 9) == 0) return 0;
-        sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_MUTEX, "nomutex", 10);
-        sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_TRIGGER_MODE, "notrig", 11);
-        sw_attempt(&scanout, MT6985_PRESENT_ALL & ~MT6985_PRESENT_STAGE2, "nostage2", 12);
-        sw_attempt(&scanout, MT6985_PRESENT_ALL, "repeat", 13);
-        return 0;
-    }
-#endif
+    /* The stage sweep did its job: it is what proved the mutex arm and the
+     * DSI trigger were the missing pieces. It must not run any more. A variant
+     * that starts the DSI with the mutex left unarmed feeds the engine nothing,
+     * leaves INTSTA bit31 set (captured as a=800b0004), and every later frame
+     * is then refused busy: the panel freezes on the last frame that landed,
+     * which is how a drawn menu ended up invisible behind the boot log.
+     */
     int status = mt6985_display_present(&scanout);
+    /* One retry only, and only with the complete sequence. A refused first
+     * frame is usually a panel still finishing its previous transfer. */
+    if (status && !attempts) status = mt6985_display_present(&scanout);
     {
         char note[48];
         static const char ok[] = "present ok";
