@@ -374,9 +374,8 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
             *p = 0;
             sw_note(31, line);
         }
-#else
-        note_code(6, "refus", (lk_u32)scanout.refusal);
 #endif
+        note_code(6, "refus", (lk_u32)scanout.refusal);
         note_pair(9, "ovl0c2c", scanout.raw[0], scanout.raw[1]);
         note_pair(10, "resv", (lk_u32)reservation.base, (lk_u32)reservation.size);
         note_pair(11, "dtresv", (lk_u32)dt_region.base, (lk_u32)dt_region.size);
