@@ -196,7 +196,15 @@ int mt6985_display_capture(const struct mt6985_display_view *view,
             return refuse(s, MT6985_DISPLAY_DSI_OFF);
 #endif
     }
+#ifdef LK_DISPLAY_MT6989
+    /* EN=0xA0 is instance 4 of the legacy 0x20-stride layout; that is the
+     * mutex the vendor MT6985/MT6989 CRTC0 path actually uses. */
+    s->mutex_id = 4;
+    r[18] = 1U << 4;
+    r[19] = 0;
+#endif
     for (lk_u32 id = 0; id < 10; ++id) {
+        if (r[18] && s->mutex_id == 4) break;
         lk_u32 offset = id * 0x20;
         if (!(read_reg(v.mutex, 0x30 + offset) & (1U << 20)) ||
             !(read_reg(v.ovl_mutex, 0x30 + offset) & 1)) continue;
@@ -205,7 +213,13 @@ int mt6985_display_capture(const struct mt6985_display_view *view,
             (read_reg(v.ovl_mutex, 0x2c + offset) & 7)) { r[19] |= 1U << id; continue; }
         s->mutex_id = id;
     }
+#ifdef LK_DISPLAY_MT6989
+    /* The bootloader leaves MOD0 (0xB0) programmed for our instance; require a
+     * non-empty module mask instead of the legacy bit20 of module register. */
+    if (!(read_reg(v.mutex, 0xB0) & 0xffffU)) return refuse(s, MT6985_DISPLAY_MUTEX);
+#else
     if (!r[18] || (r[18] & (r[18] - 1)) || r[19]) return refuse(s, MT6985_DISPLAY_MUTEX);
+#endif
     volatile lk_u32 *banks[] = {v.mutex,v.side_mutex,v.ovl_mutex,v.side_ovl_mutex};
     lk_u32 offset = s->mutex_id * 0x20;
     for (lk_u32 bank = 0; bank < 4; ++bank) {
@@ -373,11 +387,27 @@ int mt6985_display_present_flags(struct mt6985_display_scanout *s, lk_u32 flags)
 #ifndef LK_DISPLAY_MT6989
     write_reg(dsi, 0x6c, read_reg(dsi, 0x6c) | (1U << 16));
 #endif
+#ifndef LK_DISPLAY_MT6989
     lk_u32 offset = s->mutex_id * 0x20;
+#endif
     /* BL2_EXT +0x3b588..0x3b644 arms the companion DISP/OVL pair first
      * for its dual-pipe scenarios, then the primary pair. The corot kernel's
      * mutex trigger also covers all four register banks.
      */
+#ifdef LK_DISPLAY_MT6989
+    /* mtk_drm_crtc.c puts MT6985/MT6989 mutex0 at EN=0xA0, CTL=0xAC,
+     * MOD0=0xB0, MOD1=0xB4. Re-assert only the path enable: the module masks
+     * are already programmed by the bootloader and rewriting them from the
+     * legacy per-id layout would target the wrong instance. */
+    if (flags & MT6985_PRESENT_MUTEX) {
+        write_reg(s->view.mutex, 0xA0, 1);
+        write_reg(s->view.ovl_mutex, 0xA0, 1);
+        if (s->side_active) {
+            write_reg(s->view.side_mutex, 0xA0, 1);
+            write_reg(s->view.side_ovl_mutex, 0xA0, 1);
+        }
+    }
+#else
     if ((flags & MT6985_PRESENT_MUTEX) && s->side_active) {
         write_reg(s->view.side_mutex, 8, 0);
         write_reg(s->view.side_mutex, 0x20 + offset, 1);
@@ -390,6 +420,7 @@ int mt6985_display_present_flags(struct mt6985_display_scanout *s, lk_u32 flags)
         write_reg(s->view.ovl_mutex, 8, 0);
         write_reg(s->view.ovl_mutex, 0x20 + offset, 1);
     }
+#endif
     s->mutex_cfg[0] = s->mutex_cfg[2] = 0;
     if (s->side_active) s->mutex_cfg[1] = s->mutex_cfg[3] = 0;
     barrier();
