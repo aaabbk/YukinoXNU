@@ -43,11 +43,24 @@
 
 static struct lk_key_edges edges;
 static struct lk_pmif pmif;
-static lk_u64 interval, last_poll;
+static lk_u64 interval, last_poll, tick_hz;
 static lk_u16 last_raw[5];
-static unsigned char last_status, last_intc;
+static unsigned char last_status, last_intc, last_ints;
 static lk_u32 last_gpio, have_gpio;
+static lk_u32 samples;   /* heartbeat ring cursor */
+static lk_u64 next_sample;
 static int available, have_raw, have_pmic;
+
+static lk_u32 put_hex4(lk_u32 n, char *out, lk_u16 value)
+{
+    static const char digits[] = "0123456789abcdef";
+    out[n++] = ' ';
+    out[n++] = digits[(value >> 12) & 15];
+    out[n++] = digits[(value >> 8) & 15];
+    out[n++] = digits[(value >> 4) & 15];
+    out[n++] = digits[value & 15];
+    return n;
+}
 
 static int read_volume_gpio(lk_u32 *pressed)
 {
@@ -56,6 +69,20 @@ static int read_volume_gpio(lk_u32 *pressed)
         return -1;
     /* The pad idles high and the key shorts it to ground. */
     *pressed = ((value >> VOLUME_DOWN_PIN) & 1U) == 0;
+    return 0;
+}
+
+/* MT6363 status block: 0x1e TOPSTATUS, 0x90f PSC_TOP_INT_CON0 (enable) and
+ * 0x91b PSC_TOP_INT_STATUS0 (latched interrupt). Reading all three separates
+ * "the key is not wired to this register" from "the interrupt never fired". */
+static int read_pmic(unsigned char *status, unsigned char *intc, unsigned char *ints)
+{
+    unsigned char a = 0, b = 0, c = 0;
+    if (!have_pmic) return -1;
+    if (mt6989_pmic_topstatus(&pmif, &a)) return -1;
+    if (lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0x90f, &b)) return -1;
+    if (lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0x91b, &c)) return -1;
+    *status = a; *intc = b; *ints = c;
     return 0;
 }
 
@@ -79,31 +106,30 @@ static int held(const lk_u16 raw[5], lk_u32 hw)
 
 /* One line per change, in the sticky slots, so a single boot reports which
  * hardware key numbers this panel actually drives. */
-static void note_raw(const char *tag, const lk_u16 raw[5], unsigned char status,
-                     unsigned char intc)
+static void note_raw(lk_u32 slot, const char *tag, const lk_u16 raw[5],
+                     unsigned char status, unsigned char intc, unsigned char ints,
+                     lk_u32 gpio)
 {
     static const char digits[] = "0123456789abcdef";
-    char line[56];
+    char line[120];
     lk_u32 n = 0;
     line[n++] = 'k'; line[n++] = ' ';
     while (*tag) line[n++] = *tag++;
-    for (lk_u32 i = 0; i < 5; ++i) {
-        line[n++] = ' ';
-        line[n++] = digits[(raw[i] >> 12) & 15];
-        line[n++] = digits[(raw[i] >> 8) & 15];
-        line[n++] = digits[(raw[i] >> 4) & 15];
-        line[n++] = digits[raw[i] & 15];
-    }
+    n = put_hex4(n, line, raw[0]);
+    n = put_hex4(n, line, raw[4]);
     line[n++] = ' '; line[n++] = 't'; line[n++] = '=';
     line[n++] = digits[(status >> 4) & 15];
     line[n++] = digits[status & 15];
-    line[n++] = ' '; line[n++] = 'i'; line[n++] = '=';
+    line[n++] = ' '; line[n++] = 'n'; line[n++] = '=';
     line[n++] = digits[(intc >> 4) & 15];
     line[n++] = digits[intc & 15];
+    line[n++] = ' '; line[n++] = 's'; line[n++] = '=';
+    line[n++] = digits[(ints >> 4) & 15];
+    line[n++] = digits[ints & 15];
     line[n++] = ' '; line[n++] = 'g'; line[n++] = '=';
-    line[n++] = (char)('0' + (last_gpio ? 1 : 0));
+    for (int shift = 28; shift >= 0; shift -= 4) line[n++] = digits[(gpio >> shift) & 15];
     line[n] = 0;
-    lk_platform_note(5, line);
+    lk_platform_note_long(slot, line);
 }
 
 int lk_device_memu_input_init(void)
@@ -119,27 +145,23 @@ int lk_device_memu_input_init(void)
     }
     lk_u32 frequency = lk_cpu_counter_frequency();
     if (frequency < 1000 || frequency > 1000000000) return -2;
+    tick_hz = frequency;
     interval = frequency / 200;
     last_poll = lk_cpu_ticks();
+    next_sample = last_poll + frequency;
     lk_key_edges_init(&edges, (lk_u64)frequency * 30 / 1000);
     /* Power and the home/volume-up pair live on the MT6363, which the stock
      * key driver reads as MT6363_TOPSTATUS (0x1e): mask 0x1 power, mask 0x3
      * home, and a bit reads 0 while held. The keypad matrix only ever carries
      * volume-down on this product. */
     unsigned char id = 0;
-    if (!mt6989_pmif_open(&pmif) && !lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0xb, &id)) {
-        unsigned char status = 0;
-        if (!mt6989_pmic_topstatus(&pmif, &status)) {
-            have_pmic = 1;
-            last_status = status;
-            unsigned char intc = 0;
-            if (!lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0x90f, &intc)) last_intc = intc;
-        }
-    }
+    if (!mt6989_pmif_open(&pmif) && !lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0xb, &id) &&
+        id == 0x63) have_pmic = 1;
+    if (have_pmic && read_pmic(&last_status, &last_intc, &last_ints)) have_pmic = 0;
     if (!read_mem(last_raw)) { have_raw = 1; }
     have_gpio = !read_volume_gpio(&last_gpio);
     available = 1;
-    note_raw("boot", last_raw, last_status, last_intc);
+    note_raw(5, "boot", last_raw, last_status, last_intc, last_ints, last_gpio);
     lk_puts("YukinoXNU: menu keys:");
     if (have_gpio) lk_puts(" volume-down(gpio)");
     if (have_pmic) lk_puts(" volume-up power(pmic)");
@@ -162,22 +184,25 @@ enum lk_memu_key lk_device_memu_poll(void)
     int gpio_ok = 0;
     if (have_gpio && !read_volume_gpio(&gpio)) gpio_ok = 1;
     else if (have_gpio) have_gpio = 0;
-    unsigned char status = last_status, intc = last_intc;
-    int pmic_ok = 0;
-    if (have_pmic && !mt6989_pmic_topstatus(&pmif, &status)) {
-        pmic_ok = 1;
-        unsigned char sample = 0;
-        if (!lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0x90f, &sample)) intc = sample;
-    }
+    unsigned char status = last_status, intc = last_intc, ints = last_ints;
+    int pmic_ok = !read_pmic(&status, &intc, &ints);
+    if (!pmic_ok) have_pmic = 0;
     if (have_raw) {
-        int changed = pmic_ok && (status != last_status || intc != last_intc);
+        int changed = pmic_ok && (status != last_status || intc != last_intc || ints != last_ints);
         if (gpio_ok && gpio != last_gpio) changed = 1;
         for (lk_u32 i = 0; i < 5; ++i)
             if (raw[i] != last_raw[i]) changed = 1;
-        if (changed) note_raw("chg", raw, status, intc);
+        if (changed) note_raw(5, "chg", raw, status, intc, ints, gpio);
+    }
+    /* Heartbeat into a six-slot ring so a key pressed at any moment leaves a
+     * trail: slots 10..15 are free once the capture succeeds. */
+    if (now >= next_sample) {
+        next_sample = now + tick_hz;
+        note_raw(10 + (samples % 6), "s", raw, status, intc, ints, gpio);
+        ++samples;
     }
     for (lk_u32 i = 0; i < 5; ++i) last_raw[i] = raw[i];
-    if (pmic_ok) { last_status = status; last_intc = intc; }
+    if (pmic_ok) { last_status = status; last_intc = intc; last_ints = ints; }
     if (gpio_ok) last_gpio = gpio;
     have_raw = 1;
     lk_u32 pressed = 0;
