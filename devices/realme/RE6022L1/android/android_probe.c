@@ -15,6 +15,7 @@
 #include <lk/cpu.h>
 #include <lk/fdt.h>
 #include <lk/log.h>
+#include <lk/platform.h>
 #include <lk/ufs.h>
 #include <platform/ufs.h>
 
