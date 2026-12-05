@@ -205,25 +205,44 @@ static int ufs_probe(void)
 
     /* The last boot proved the handover is cold: HCE=0 and HCS=0, so the
      * inherited path can never open it. Run the shared cold-probe sequence
-     * (power, refclk, host reset, link startup) and record its stage so a
-     * failure names the exact step. */
+     * (firmware power, clock gates, refclk, host reset, link startup) and
+     * record every observable it produced, so a failure names the exact step
+     * instead of costing another boot. */
     struct lk_ufs_link_state link;
     int error = mt6985_ufs_prepare(&io, &ao, &pdn, &link, LK_UFS_COLD);
-    {
-        char line[96];
-        lk_u32 n = put(0, line, error ? "ufs cold fail st=" : "ufs cold ok st=");
+    /* Post-attempt windows: REGB is the high half of the host block (refclk and
+     * reset live there), REGC is the always-on syscon after the sequence tried
+     * to ungate it. Comparing them with REG7/REG8 says which register refused. */
+    blob(30, 0x42474552U, reg.base + 0x100UL, 0x80U / 4U); /* REGB */
+    blob(31, 0x43474552U, UFS_AO, 8U);                     /* REGC */
+    if (error) {
+        char line[200];
+        lk_u32 n = put(0, line, "ufs cold fail st=");
         n = put_dec(n, line, link.stage);
-        n = put(n, line, " e=");
-        if (error < 0) n = put(n, line, "-");
+        n = put(n, line, " e=-");
         n = put_dec(n, line, (lk_u32)(error < 0 ? -error : error));
+        n = put(n, line, " fw=");
+        n = put_dec(n, line, link.firmware_command);
+        line[n++] = ':';
+        n = put_hex(n, line, (lk_u32)link.firmware_result);
+        n = put(n, line, " rc=");
+        n = put_hex(n, line, link.refclk_before);
+        line[n++] = '/';
+        n = put_hex(n, line, link.refclk_after);
+        n = put(n, line, " ao=");
+        n = put_hex(n, line, window_read(ao.context, 0xc));
+        n = put(n, line, " pdn=");
+        n = put_hex(n, line, window_read(pdn.context, 0xc));
         n = put(n, line, " hce=");
         n = put_hex(n, line, io.read32(io.context, 0x34));
         n = put(n, line, " hcs=");
         n = put_hex(n, line, io.read32(io.context, 0x30));
+        n = put(n, line, " su=");
+        n = put_dec(n, line, link.startup_count);
         line[n] = 0;
         lk_platform_note_long(4, line);
+        return error;
     }
-    if (error) return error;
     error = lk_ufs_open_inherited(&host, &io);
     if (error) return error;
     const unsigned char nop[6] = {0};
@@ -250,7 +269,9 @@ static int ufs_probe(void)
         n = put(n, line, " h=");
         n = put_dec(n, line, read_le32(dma + 40));
         line[n] = 0;
-        lk_platform_note_long(5, line);
+        /* Slot 3 held the pre-boot snapshot; the header is the payoff, so it
+         * replaces it. Slot 5 belongs to the key timeline. */
+        lk_platform_note_long(3, line);
         return 0;
     }
     return -4;

@@ -207,7 +207,13 @@ enum lk_memu_key lk_device_memu_poll(void)
     have_raw = 1;
     lk_u32 pressed = 0;
     if (have_gpio ? (last_gpio != 0) : (held(raw, HW_VOLUME_DOWN) != 0)) pressed |= LK_KEY_DOWN;
-    if (pmic_ok && !(status & 0x2)) pressed |= LK_KEY_UP;
-    if (pmic_ok && !(status & 0x1)) pressed |= LK_KEY_POWER;
+    /* Observed on RMX5060: TOPSTATUS sits at 0x1a and drops to 0x12 while a
+     * side key is held, i.e. bit3 clears (active low) and returns. bit1 stays
+     * high in both samples, so it is the other key and reads released. bit0 is
+     * clear even with no key touched, so it is not a key line at all; treating
+     * it as the power key would hold power down forever.
+     */
+    if (pmic_ok && !(status & 0x8)) pressed |= LK_KEY_UP;
+    if (pmic_ok && !(status & 0x2)) pressed |= LK_KEY_POWER;
     return lk_key_edges_update(&edges, pressed, now);
 }
