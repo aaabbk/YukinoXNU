@@ -20,7 +20,9 @@ def main():
     parser.add_argument("--kernel", type=Path, required=True)
     parser.add_argument("--vendor-boot", type=Path, required=True)
     parser.add_argument("--live-fdt", type=Path)
-    parser.add_argument("--ramdisk", type=Path, help="optional lk payload; defaults to an empty gzip cpio")
+    parser.add_argument("--ramdisk", type=Path, help="optional lk payload; omit for none")
+    parser.add_argument("--no-ramdisk", action="store_true",
+                        help="declare ramdisk_size = 0 like the stock partition")
     parser.add_argument("--partition-size", type=int, help="captured device boot partition size in bytes")
     parser.add_argument("--compression", choices=("gzip", "lz4", "none"), default="lz4")
     parser.add_argument("--pad", action="store_true",
@@ -38,6 +40,8 @@ def main():
         data = {"header": args.header.read_bytes(), "kernel": args.kernel.read_bytes(),
                 "vendor": args.vendor_boot.read_bytes()}
         live = args.live_fdt.read_bytes() if args.live_fdt else None
+        if args.ramdisk and args.no_ramdisk:
+            raise ValueError("--ramdisk and --no-ramdisk are exclusive")
         image, source = pack_v4(**data, live_fdt=live,
                                 ramdisk=args.ramdisk.read_bytes() if args.ramdisk else None,
                                 compression=args.compression,
@@ -54,7 +58,7 @@ def main():
             "kernel_compression": args.compression,
             "kernel_text_offset": 0,
             "live_fdt_sha256": hashlib.sha256(live).hexdigest() if live else None,
-            "ramdisk": "provided" if args.ramdisk else "empty-gzip-cpio",
+            "ramdisk": "provided" if args.ramdisk else "none",
             "partition_size": args.partition_size,
             "avb_signature": False,
             "device_acceptance": "not tested",

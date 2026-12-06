@@ -24,6 +24,12 @@ VENDOR_BOOT ?= inputs/realme-RE6022L1/vendor_boot.img
 LIVE_FDT ?= inputs/realme-RE6022L1/live.dtb
 BOOT_BASE ?= inputs/realme-RE6022L1/boot.base.img
 BOOT_PARTITION_SIZE := 67108864
+# The stock boot partition declares ramdisk_size = 0; the generic ramdisk lives
+# in init_boot. A tiny gzip cpio here would sit in front of the 63 MiB initrd
+# and tell the kernel's initramfs unpacker the wrong compression format.
+BOOT_NO_RAMDISK := 1
+# Flash the whole partition so a shorter image never leaves a stale tail.
+BOOT_PAD := 1
 DISPLAY_DPI := 560
 
 # The stock kernel slot is extracted from the captured boot partition and

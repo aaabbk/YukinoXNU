@@ -451,9 +451,12 @@ def pack_v4(header, kernel, vendor, live_fdt=None, ramdisk=None, compression="gz
         live = set(fdt_info(live_fdt)["compatible"])
         if not live or not any(live.intersection(entry["compatible"]) for entry in source["dtb"]["entries"]):
             raise ValueError("vendor DTB does not match live FDT compatible")
-    ramdisk = empty_ramdisk() if ramdisk is None else ramdisk
-    if not ramdisk or len(ramdisk) >= 1 << 32:
-        raise ValueError("non-empty bounded ramdisk required")
+    # An empty ramdisk is a real configuration, not a mistake: the stock MTK
+    # v4 boot partition carries ramdisk_size = 0 and keeps the generic ramdisk
+    # in init_boot. Anything non-empty is bounded so the header field fits.
+    ramdisk = b"" if ramdisk is None else ramdisk
+    if len(ramdisk) >= 1 << 32:
+        raise ValueError("ramdisk exceeds the header field")
     # Android enters the kernel at the vendor_boot kernel_addr, and the stock
     # Image declares text_offset 0 for exactly that reason. The lk Image is
     # linked for QEMU's loader, which wants 0x80000, so the copy that goes
