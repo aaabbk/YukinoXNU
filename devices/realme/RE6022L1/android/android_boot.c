@@ -49,6 +49,24 @@ void lk_android_chain_entry(void *fdt, void *source, lk_u64 bytes,
 void re6022l1_android_probe_notify(const struct lk_fdt *tree);
 void re6022l1_android_probe_run(void);
 
+/* 0 = leave the UFS controller exactly as the bootloader handed it over.
+ *
+ * This is required for the kernel, not a preference. The probe raises the link
+ * itself from HCE=0, reads the GPT and boot_a, and leaves the controller and
+ * the device in the state it negotiated. The kernel then runs its own
+ * ufshcd probe on top of that state and the device answers with a PHY adapter
+ * LINERESET, so the power mode change fails and no /dev/block ever appears:
+ *
+ *   Host UIC Error Code (PHY Adapter Layer): 80000010 ... LINERESET
+ *   pwr ctrl cmd 0x2 failed, host upmcrs:0x5
+ *   ufshcd_probe_hba: Failed setting power mode, err = 5  (link is broken)
+ *   init: partition(s) not found after polling timeout: boot_a, super, ...
+ *   Kernel panic - not syncing: Attempted to kill init!
+ *
+ * Set to 1 only to re-run the storage bring-up evidence, and expect Android to
+ * stop at the first-stage mount afterwards. */
+#define AB_PROBE_UFS 0
+
 /* vendor_boot boot_a kernel_addr, read from the captured header. */
 #define AB_LOAD 0x40000000ULL
 /* First free 2 MiB-aligned address past the largest Image this toolchain
@@ -174,9 +192,11 @@ int lk_platform_android_present(void)
     payload = (const unsigned char *)(lk_uptr)__android_image_start;
     payload_bytes = (lk_u64)(lk_uptr)__android_image_end -
                     (lk_u64)(lk_uptr)__android_image_start;
-    /* The storage probe is diagnostic only: the kernel that boots Android is
-     * in this image, so a UFS failure must not take the menu entry with it. */
+    /* The kernel that boots Android is in this image, so the storage path no
+     * longer gates the entry; see AB_PROBE_UFS for why it stays off. */
+#if AB_PROBE_UFS
     re6022l1_android_probe_run();
+#endif
     return payload_bytes && payload_format() != AB_FMT_NONE;
 }
 
