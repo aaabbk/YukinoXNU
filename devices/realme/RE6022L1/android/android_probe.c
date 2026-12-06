@@ -67,11 +67,15 @@ static int have_tree;
 static int probed;
 static char ufs_detail[160];   /* survives into the final summary line */
 static lk_u32 ufs_stage;       /* last step reached, for the summary line */
-/* Probe state kept where ufs_report can reach it without changing the probe's
- * own signatures. */
-static struct lk_ufs_host *report_host;
-static struct lk_dma_io *report_io;
-static struct lk_memory_range *report_reg;
+/* Probe state at file scope: the probe runs exactly once, ufs_report has to see
+ * the same objects on every exit path, and these structs are large enough that
+ * keeping them off the stack is worth it on its own. */
+static struct lk_ufs_host host;
+static struct lk_ufs_device device;
+static struct lk_block disk;
+static struct lk_memory_range reg;
+static struct lk_dma_io io;
+static int io_ready;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -170,12 +174,11 @@ static void window_write(void *context, lk_u32 offset, lk_u32 value)
  * 31 always-on syscon after. Blocks are written even on failure because the
  * post state is what names the refusing register.
  */
-static void ufs_report(int status, struct lk_ufs_host *host, struct lk_dma_io *io,
-                       struct lk_memory_range *reg)
+static void ufs_report(int status)
 {
-    if (reg && reg->base) {
-        blob(7, 0x44474552U, reg->base, 0x100U / 4U);
-        blob(30, 0x42474552U, reg->base + 0x100UL, 0x80U / 4U);
+    if (reg.base) {
+        blob(7, 0x44474552U, reg.base, 0x100U / 4U);
+        blob(30, 0x42474552U, reg.base + 0x100UL, 0x80U / 4U);
         blob(31, 0x43474552U, UFS_AO, 8U);
     }
     char line[200];
@@ -188,21 +191,19 @@ static void ufs_report(int status, struct lk_ufs_host *host, struct lk_dma_io *i
     }
     n = put(n, line, " htree=");
     line[n++] = (char)('0' + (have_tree ? 1 : 0));
-    if (io) {
+    if (io_ready) {
         n = put(n, line, " dma=");
-        n = put_hex(n, line, (lk_u32)io->physical);
+        n = put_hex(n, line, (lk_u32)io.physical);
         n = put(n, line, " hce=");
-        n = put_hex(n, line, io->read32(io->context, 0x34));
+        n = put_hex(n, line, io.read32(io.context, 0x34));
         n = put(n, line, " hcs=");
-        n = put_hex(n, line, io->read32(io->context, 0x30));
+        n = put_hex(n, line, io.read32(io.context, 0x30));
         n = put(n, line, " u50=");
-        n = put_hex(n, line, io->read32(io->context, 0x50));
+        n = put_hex(n, line, io.read32(io.context, 0x50));
         n = put(n, line, " u60=");
-        n = put_hex(n, line, io->read32(io->context, 0x60));
-    }
-    if (host) {
+        n = put_hex(n, line, io.read32(io.context, 0x60));
         n = put(n, line, " hst=");
-        n = put_dec(n, line, host->stage);
+        n = put_dec(n, line, host.stage);
     }
     n = put(n, line, " ir=");
     n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
@@ -219,21 +220,15 @@ static void ufs_report(int status, struct lk_ufs_host *host, struct lk_dma_io *i
 
 static int ufs_probe(void)
 {
-    struct lk_ufs_host host;
-    report_host = &host;
-    struct lk_ufs_device device;
-    struct lk_block disk;
-    struct lk_memory_range reg;
     ufs_stage = 1;
     if (!have_tree) return -2;
     ufs_stage = 2;
     if (mt6989_ufs_resources(&tree_copy, &reg)) return -2;
     ufs_base = reg.base;
-    report_reg = &reg;
     ufs_stage = 3;
     int claimed = claim_dma();
     if (claimed) return claimed;
-    struct lk_dma_io io = {0};
+    io = (struct lk_dma_io){0};
     io.read32 = mmio_read;
     io.write32 = mmio_write;
     io.time_us = now_us;
@@ -241,7 +236,7 @@ static int ufs_probe(void)
     io.memory = dma;
     io.physical = (lk_u64)(lk_uptr)dma;
     io.bytes = LK_UFS_DMA_BYTES;
-    report_io = &io;
+    io_ready = 1;
     /* Snapshot first: when the takeover is refused, these five words say
      * which precondition failed (capability, version, enable, HCS, doorbell)
      * without another boot. */
@@ -413,7 +408,7 @@ int lk_platform_android_present(void)
     if (probed) return 0;
     probed = 1;
     int status = ufs_probe();
-    ufs_report(status, report_host, report_io, report_reg);
+    ufs_report(status);
     if (status) {
         lk_puts("YukinoXNU: ufs probe failed stage=");
         lk_putdec(ufs_stage);
