@@ -228,6 +228,10 @@ ifneq ($(strip $(ANDROID_IMAGE_BUNDLE)),)
 # corot loader rejects gunzip outputs past roughly 15 MiB, and an embedded
 # payload would push LK over that line.
 endif
+# Suffix for the packed image names: the Android image and the XNU
+# bootstrap image are different products and must never overwrite each
+# other's report.
+BOOT_IMAGE_SUFFIX ?=
 ANDROID_KERNEL_PAYLOAD ?=
 ifneq ($(strip $(ANDROID_KERNEL_PAYLOAD)),)
 # RE6022L1 carries the stock kernel slot inside the loader itself, so starting
@@ -338,9 +342,12 @@ endif
 # there yet.
 $(XNU_UFS_PAYLOAD): $(XNU_KERNEL)
 	@test -n "$(XNU_CPU_COUNT)" || { echo 'Set the device XNU_CPU_COUNT'; exit 1; }
-	@test -n "$(XNU_UFS_ROOT_PARTITION)" || { echo 'Set a device-specific XNU_UFS_ROOT_PARTITION'; exit 1; }
+	# A root partition is optional while a board has no provisioned HFS root:
+	# advertising one the loader cannot back would let the kernel mount (or
+	# try to repair) whatever the partition actually holds. A bring-up image
+	# therefore packs no yukino-root-partition and the ADT stays read-only.
 	python3 build/pack-xnu.py --kernel "$(XNU_KERNEL)" \
-		--command-line "$(XNU_BOOT_ARGS) cpus=$(XNU_CPU_COUNT) yukino-root-partition=$(XNU_UFS_ROOT_PARTITION) $(XNU_STORAGE_FLAGS) $(XNU_TOUCH_FLAGS) $(XNU_POWER_FLAGS) $(XNU_WIFI_FLAGS) $(XNU_DESKTOP_FLAGS) $(XNU_UI_FLAGS)" \
+		--command-line "$(XNU_BOOT_ARGS) cpus=$(XNU_CPU_COUNT) $(if $(XNU_UFS_ROOT_PARTITION),yukino-root-partition=$(XNU_UFS_ROOT_PARTITION)) $(XNU_STORAGE_FLAGS) $(XNU_TOUCH_FLAGS) $(XNU_POWER_FLAGS) $(XNU_WIFI_FLAGS) $(XNU_DESKTOP_FLAGS) $(XNU_UI_FLAGS)" \
 		$(if $(XNU_PAYLOAD_COMPRESS),--compress "$(XNU_PAYLOAD_COMPRESS)") \
 		--output "$(XNU_UFS_PAYLOAD)" --report "$(XNU_UFS_PAYLOAD).json"
 
@@ -516,7 +523,7 @@ include build/tests.mk
 
 boot: all
 	@test -n "$(BOOT_HEADER)" || { echo 'Set BOOT_HEADER to the captured stock boot header'; exit 1; }
-	python3 build/pack-boot.py --header "$(BOOT_HEADER)" --kernel $(OUT)/lk.bin --output out/$(DEVICE)-boot.img $(if $(BOOT_KERNEL_COMPRESSION),--compression "$(BOOT_KERNEL_COMPRESSION)")
+	python3 build/pack-boot.py --header "$(BOOT_HEADER)" --kernel $(OUT)/lk.bin --output out/$(DEVICE)-boot$(BOOT_IMAGE_SUFFIX).img $(if $(BOOT_KERNEL_COMPRESSION),--compression "$(BOOT_KERNEL_COMPRESSION)")
 
 boot-v2: all
 	@test -n "$(BOOT_HEADER)" -a -n "$(VENDOR_BOOT)" || { echo 'boot-v2 skipped: no BOOT_HEADER/VENDOR_BOOT captured inputs'; exit 0; }
@@ -536,7 +543,7 @@ boot-v2: all
 		$(if $(ANDROID_INITRAMFS),--initramfs "$(ANDROID_INITRAMFS)") \
 		$(if $(BOOT_PARTITION_SIZE),--partition-size "$(BOOT_PARTITION_SIZE)") \
 		$(if $(BOOT_KERNEL_COMPRESSION),--compression "$(BOOT_KERNEL_COMPRESSION)") \
-		--output out/$(DEVICE)-lk-boot-v2.img --report out/$(DEVICE)-lk-boot-v2.json)
+		--output out/$(DEVICE)-lk-boot-v2$(BOOT_IMAGE_SUFFIX).img --report out/$(DEVICE)-lk-boot-v2$(BOOT_IMAGE_SUFFIX).json)
 
 boot-v4: all
 	@test -n "$(BOOT_HEADER)" -a -n "$(VENDOR_BOOT)" || { echo 'boot-v4 skipped: no BOOT_HEADER/VENDOR_BOOT captured inputs'; exit 0; }
@@ -547,7 +554,7 @@ boot-v4: all
 		$(if $(BOOT_PARTITION_SIZE),--partition-size "$(BOOT_PARTITION_SIZE)") \
 		$(if $(BOOT_KERNEL_COMPRESSION),--compression "$(BOOT_KERNEL_COMPRESSION)") \
 		$(if $(filter 1,$(BOOT_PAD)),--pad) \
-		--output out/$(DEVICE)-lk-boot-v4.img --report out/$(DEVICE)-lk-boot-v4.json)
+		--output out/$(DEVICE)-lk-boot-v4$(BOOT_IMAGE_SUFFIX).img --report out/$(DEVICE)-lk-boot-v4$(BOOT_IMAGE_SUFFIX).json)
 
 smoke: out/tests/simplefb_test out/tests/xnu_test
 	$(MAKE) DEVICE=qemu-virt DEVICE_CONFIG=devices/qemu-virt/device.mk OUT=$(QEMU_OUT) LK_XNU_BOOTSTRAP=0 DIAGNOSTIC=none LK_RNG_TEST=0 XNU_BUNDLE= all $(QEMU_OUT)/exception.bin $(QEMU_OUT)/smp.bin $(QEMU_OUT)/main-handoff.bin $(QEMU_OUT)/menu.bin $(QEMU_OUT)/xnu-flow.bin

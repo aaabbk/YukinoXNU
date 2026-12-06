@@ -122,6 +122,20 @@ jobs:
       - name: Build the source-only ARM64 kernel
         run: ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
 
+      - name: Pack the payload with this device's boot arguments
+        run: ./build.sh RE6022L1 release -j4 --target xnu-ufs-payload
+
+      # The bootstrap image carries the XNU payload instead of the Android
+      # kernel: both together would exceed the boot front the stock loader
+      # accepts. Android keeps booting from the loader job's own image, so this
+      # one is a separate product with a separate name.
+      - name: Build the bootstrap loader with the payload embedded
+        run: >-
+          ./build.sh RE6022L1 release -j4 --xnu-bootstrap
+          --xnu-bundle out/RE6022L1/xnu-ufs-root.bin
+          --set ANDROID_KERNEL_PAYLOAD= --set BOOT_IMAGE_SUFFIX=-xnu
+          --target all --target boot-v4
+
       - name: Show the kernel receipt
         run: |
           set -eu
@@ -144,5 +158,10 @@ jobs:
             out/RE6022L1/xnu/linux/payload.json
             out/RE6022L1/xnu/linux/build.json
             out/RE6022L1/xnu/linux/logs/loader-inspect.log
+            out/RE6022L1/xnu-ufs-root.bin
+            out/RE6022L1/xnu-ufs-root.bin.json
+            out/RE6022L1-lk-boot-v4-xnu.img
+            out/RE6022L1-lk-boot-v4-xnu.json
+            out/RE6022L1/*/lk.bin
           if-no-files-found: error
           retention-days: 14

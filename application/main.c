@@ -230,6 +230,22 @@ static void inspect_fdt(lk_u64 address)
         return;
     }
     lk_boot_status.memory_status = 0;
+    /* The loader owns its own image. An embedded XNU/Android payload lives
+     * inside it, and the payload source must be reserved RAM (lk_xnu_prepare
+     * refuses anything else), so publish the image as reserved before the plan
+     * is final. Without this the embedded path would either be rejected as
+     * "not reserved RAM" or, worse, XNU could be allocated over the loader
+     * that is still executing. */
+    {
+        lk_u64 image_base = (lk_u64)(lk_uptr)__image_start;
+        lk_u64 image_size = (lk_u64)(lk_uptr)__image_end - image_base;
+        if (lk_memory_add_range(memory_map.reserved, &memory_map.reserved_count,
+                                LK_MEMORY_MAX_RESERVED, image_base, image_size) ||
+            lk_memory_finalize(&memory_map)) {
+            lk_puts("YukinoXNU: loader image reservation failed\n");
+            lk_boot_status.memory_status = 1;
+        }
+    }
     if (lk_boot_status.initrd_start) {
         struct lk_memory_range probe =
             {lk_boot_status.initrd_start, 1};

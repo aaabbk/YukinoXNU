@@ -21,7 +21,20 @@ XNU_NATIVE_SUPPORTED := 1
 # refuses, so the profile declares a single-CPU handoff). Raising this without
 # the map would promise secondaries that cannot be started.
 XNU_CPU_COUNT := 1
-XNU_UFS_ROOT_PARTITION := userdata
+# First entry only: enough to bring the kernel, console, timer and GIC up and
+# to halt on a panic. The corot userland flags (ios-userland, root-rw, launchd,
+# sandbox) return once this board has a provisioned HFS root to exercise.
+XNU_BOOT_ARGS := -v serial=3 debug=0x8 keepsyms=1 -noprogress \
+    yukino-irq-test=1 yukino-no-rtc=1 yukino-panic-halt=1
+# No root partition yet: userdata still holds Android's F2FS data. The ADT is
+# published read-only and the kernel must not mount (or repair) that volume
+# until ios.sh has provisioned an HFS root there.
+XNU_UFS_ROOT_PARTITION :=
+# The bootstrap image is the ramoops-display build: that diagnostic is the one
+# that carries the display pipeline, which the XNU console adopts.
+# LK_XNU_BOOTSTRAP stays off by default: the normal image is the Android
+# one, and CI enables the bring-up profile explicitly with --xnu-bootstrap.
+XNU_BOOTSTRAP_DIAGNOSTIC := ramoops-display
 
 # Captured from the RMX5060 flash package (same bytes as the live boot_a dump).
 BOOT_HEADER ?= inputs/realme-RE6022L1/boot.header
