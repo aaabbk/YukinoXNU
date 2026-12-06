@@ -181,8 +181,10 @@ static void ufs_report(int status)
          * hold the reason (OCS byte, response code, sense). Slots 22/23 hold
          * the rolling trace, whose breadcrumbs have already served their
          * purpose by this point. */
-        blob(22, 0x45474552U, io.physical, 16);              /* REGE: UTRD */
-        blob(23, 0x46474552U, io.physical + 0x1200UL, 16);   /* REGF: response */
+        /* Slots 1/2, not 22/23: the rolling trace keeps writing 16..23 for the
+         * rest of the boot and would erase these before pstore is read. */
+        blob(1, 0x45474552U, io.physical, 16);              /* REGE: UTRD */
+        blob(2, 0x46474552U, io.physical + 0x1200UL, 16);   /* REGF: response */
     }
     if (reg.base) {
         blob(7, 0x44474552U, reg.base, 0x100U / 4U);
@@ -220,6 +222,12 @@ static void ufs_report(int status)
         n = put_dec(n, line, host.scsi_status);
         n = put(n, line, " rc=");
         n = put_dec(n, line, host.response_code);
+        n = put(n, line, " sk=");
+        n = put_dec(n, line, host.sense_key);
+        n = put(n, line, " asc=");
+        n = put_hex(n, line, host.asc);
+        line[n++] = '/';
+        n = put_hex(n, line, host.ascq);
     }
     n = put(n, line, " ir=");
     n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
@@ -376,28 +384,37 @@ static int ufs_probe(void)
         for (lk_u32 i = 0; i <= n && i < sizeof(ufs_detail); ++i) ufs_detail[i] = line[i];
         return error;
     }
+    /* Enumerate first, then talk to a LUN that actually exists. The previous
+     * order sent TEST UNIT READY to LUN 0 before asking which LUNs are
+     * enabled, and the device answered CHECK CONDITION with response code 1:
+     * a completed transport carrying a refused command, not a link fault.
+     */
     ufs_stage = 7;
-    const unsigned char nop[6] = {0};
-    error = lk_ufs_scsi_read(&host, 0, nop, 6, 0, 0);
-    if (error) return error;
-    ufs_stage = 8;
     struct lk_ufs_device_info info;
     error = lk_ufs_read_device_info(&host, &info);
     if (error) return error;
+    if (!info.enabled_luns) { ufs_stage = 8; return -6; }
     for (unsigned lun = 0; lun < 8; ++lun) {
         if (!(info.enabled_luns & (1U << lun))) continue;
-        if (lk_ufs_device_open(&host, lun, &device, &disk)) continue;
+        ufs_stage = 8;
+        const unsigned char tur[6] = {0};
+        error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
+        if (error) continue;
         ufs_stage = 9;
+        if (lk_ufs_device_open(&host, lun, &device, &disk)) continue;
+        ufs_stage = 10;
         struct lk_gpt_partition partition;
         if (lk_gpt_find(&disk, "boot_a", scratch, sizeof(scratch), &partition)) continue;
-        ufs_stage = 10;
+        ufs_stage = 11;
         error = lk_block_read_bytes(&disk, 0, 512, dma, scratch, sizeof(scratch));
         if (error) return error;
         static const char magic[8] = {'A', 'N', 'D', 'R', 'O', 'I', 'D', '!'};
         for (unsigned i = 0; i < 8; ++i)
             if (dma[i] != (unsigned char)magic[i]) return -5;
-        char line[64];
-        lk_u32 n = put(0, line, "ufs boot_a k=");
+        char line[96];
+        lk_u32 n = put(0, line, "ufs boot_a lun=");
+        n = put_dec(n, line, lun);
+        n = put(n, line, " k=");
         n = put_dec(n, line, read_le32(dma + 8));
         n = put(n, line, " r=");
         n = put_dec(n, line, read_le32(dma + 12));
