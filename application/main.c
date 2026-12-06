@@ -475,6 +475,10 @@ _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
     boot_ticks = lk_cpu_ticks();
     lk_platform_stage(5, "counter");
     lk_puts("YukinoXNU: platform=" LK_SOC_VENDOR " name=" LK_SOC_NAME "\n");
+    /* Printed, not only stored in pstore: after a flash the first question is
+     * always "is this the image I just built?", and a stamp the eye can read
+     * settles it without another round trip. */
+    lk_puts("YukinoXNU: build " __DATE__ " " __TIME__ "\n");
     lk_debug_event("entry.el", exception_level);
     lk_boot_status.magic = 0x4c4b424f4f543031ULL;
     lk_boot_status.stage = LK_STAGE_ENTERED;
