@@ -416,6 +416,11 @@ static int ufs_probe(void)
     error = lk_ufs_read_device_info(&host, &info);
     if (error) return error;
     ufs_enabled = info.enabled_luns;
+    /* Sense key 2 / ASC 4 / ASCQ 2 on every LUN means the logical units are
+     * still initialising after the reset the cold start performed. Linux sends
+     * START STOP UNIT with the ACTIVE power condition and keeps asking, so do
+     * the same once here and then give each LUN time. */
+    (void)lk_ufs_device_activate(&host);
     ufs_spec = info.spec_version;
     ufs_manufacturer = info.manufacturer;
     if (!info.enabled_luns) { ufs_stage = 8; return -6; }
@@ -426,8 +431,17 @@ static int ufs_probe(void)
         /* A device that has just been reset answers the first command with
          * UNIT ATTENTION (sense key 6, ASC 0x29) and clears it once reported,
          * so give every LUN two attempts before deciding it is unusable. */
-        error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
-        if (error) error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
+        error = -1;
+        for (unsigned wait = 0; wait < 10; ++wait) {
+            error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
+            if (!error) break;
+            /* Only a not-ready unit is worth waiting for; anything else is a
+             * real refusal and repeating it just burns the boot. */
+            if (!host.ready || host.sense_key != 2 || host.asc != 4) break;
+            lk_u64 pause = now_us(0);
+            const lk_u32 step_us = 50000;   /* 50 ms between readiness polls */
+            while (now_us(0) - pause < step_us) { __asm__ volatile("yield"); }
+        }
         if (error) { if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '1'; continue; }
         ufs_stage = 9;
         if (lk_ufs_device_open(&host, lun, &device, &disk)) {
