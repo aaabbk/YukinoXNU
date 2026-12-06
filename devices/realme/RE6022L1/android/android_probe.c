@@ -205,29 +205,28 @@ static void ufs_report(int status)
         if (status < 0) n = put(n, line, "-");
         n = put_dec(n, line, (lk_u32)(status < 0 ? -status : status));
     }
+    /* path and the host stage come first: the note slot truncates at 220 bytes
+     * and these two decide what the next step is. */
+    n = put(n, line, " path=");
+    if (ufs_path_len) { for (lk_u32 i = 0; i < ufs_path_len; ++i) line[n++] = ufs_path[i]; }
+    else line[n++] = '-';
     n = put(n, line, " htree=");
     line[n++] = (char)('0' + (have_tree ? 1 : 0));
     if (io_ready) {
-        n = put(n, line, " dma=");
-        n = put_hex(n, line, (lk_u32)io.physical);
+        n = put(n, line, " hst=");
+        n = put_dec(n, line, host.stage);
         n = put(n, line, " hce=");
         n = put_hex(n, line, io.read32(io.context, 0x34));
         n = put(n, line, " hcs=");
         n = put_hex(n, line, io.read32(io.context, 0x30));
-        n = put(n, line, " u50=");
-        n = put_hex(n, line, io.read32(io.context, 0x50));
-        n = put(n, line, " u60=");
-        n = put_hex(n, line, io.read32(io.context, 0x60));
-        n = put(n, line, " hst=");
-        n = put_dec(n, line, host.stage);
+        n = put(n, line, " dbw=");
+        n = put_dec(n, line, host.db_wait_us);
         n = put(n, line, " is=");
         n = put_hex(n, line, io.read32(io.context, 0x20));
         n = put(n, line, " ocs=");
         n = put_dec(n, line, host.ocs);
         n = put(n, line, " ss=");
         n = put_dec(n, line, host.scsi_status);
-        n = put(n, line, " rc=");
-        n = put_dec(n, line, host.response_code);
         n = put(n, line, " sk=");
         n = put_dec(n, line, host.sense_key);
         n = put(n, line, " asc=");
@@ -235,8 +234,6 @@ static void ufs_report(int status)
         line[n++] = '/';
         n = put_hex(n, line, host.ascq);
     }
-    n = put(n, line, " dbw=");
-    n = put_dec(n, line, host.db_wait_us);
     n = put(n, line, " ua=");
     n = put_dec(n, line, ufs_ua);
     n = put(n, line, " st=");
@@ -246,17 +243,8 @@ static void ufs_report(int status)
     n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
     n = put(n, line, " en=");
     n = put_hex(n, line, ufs_enabled);
-    n = put(n, line, " spec=");
-    n = put_hex(n, line, ufs_spec);
-    n = put(n, line, " mf=");
-    n = put_hex(n, line, ufs_manufacturer);
-    n = put(n, line, " path=");
-    if (ufs_path_len) { for (lk_u32 i = 0; i < ufs_path_len; ++i) line[n++] = ufs_path[i]; }
-    else line[n++] = '-';
-    n = put(n, line, " ir=");
-    n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
-    line[n++] = '-';
-    n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_end);
+    n = put(n, line, " dma=");
+    if (io_ready) n = put_hex(n, line, (lk_u32)io.physical);
     line[n] = 0;
     if (ufs_detail[0]) {
         /* Cold-probe detail is longer than one line allows; it lives in its own
