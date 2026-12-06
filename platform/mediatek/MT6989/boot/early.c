@@ -125,6 +125,20 @@ void lk_platform_puts(const char *text)
     }
 }
 
+/* Proof that the AP watchdog was actually stopped. Without this the loader can
+ * be reset mid-probe and the reason is invisible: the persistent note from the
+ * previous boot survives, so a stale dump looks like a fresh failure.
+ */
+static volatile lk_u32 wdt_before_word, wdt_after_word, wdt_stop_status;
+
+int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status)
+{
+    if (before) *before = wdt_before_word;
+    if (after) *after = wdt_after_word;
+    if (status) *status = wdt_stop_status;
+    return 0;
+}
+
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
                          lk_u32 capacity, lk_u32 *count)
 {
@@ -137,7 +151,15 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     /* The bootloader leaves the AP watchdog armed; clear it before any
      * long-running work, or the loader is reset after roughly ten seconds. */
     struct lk_memory_range watchdog;
-    if (!mt6989_watchdog_resource(tree, &watchdog)) {
+    /* The DT match is the preferred source, but a refused match must not leave
+     * the watchdog running: the block address is fixed (iomem reports
+     * 1c00b000-1c00bfff : 1c00b000.watchdog) and the stop path probes every
+     * access, so it fails safely on a board without this watchdog.
+     */
+    if (mt6989_watchdog_resource(tree, &watchdog)) {
+        watchdog = (struct lk_memory_range){0x1c00b000UL, 0x100UL};
+    }
+    {
         lk_u32 before = 0, after = 0;
 #if defined(LK_KEEP_WATCHDOG)
         /* Diagnostic build: leave the AP watchdog armed so the SoC resets
@@ -145,11 +167,16 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
          * power-key reset, which can drop DRAM contents. */
         (void)after;
         (void)lk_probe_read32((volatile void *)(lk_uptr)watchdog.base, &before);
+        wdt_before_word = before;
+        wdt_after_word = before;
+        wdt_stop_status = 0xffffffffU;   /* left armed on purpose */
         lk_puts("YukinoXNU: watchdog left armed for a warm reset\n");
         lk_puthex(before); lk_puts("\n");
 #else
-        (void)mt6989_watchdog_stop((volatile void *)(lk_uptr)watchdog.base,
-                                   watchdog.size, &before, &after);
+        wdt_stop_status = (lk_u32)mt6989_watchdog_stop(
+            (volatile void *)(lk_uptr)watchdog.base, watchdog.size, &before, &after);
+        wdt_before_word = before;
+        wdt_after_word = after;
 #endif
     }
     lk_device_framebuffer_mark(tree, 0, 0, 0x0000FF00U);

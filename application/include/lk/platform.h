@@ -28,6 +28,9 @@ _Noreturn void lk_platform_power_off(void);
 /* Warm reset: keeps persistent memory, so the boot log survives into the next
  * boot. Platforms without a reset primitive fall back to a halt. */
 _Noreturn void lk_platform_reboot(void);
+/* Words the platform observed when it handled the AP watchdog, so a reset that
+ * happens mid-probe can be explained from the next boot's persistent note. */
+int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
 #ifdef LK_DIAGNOSTIC_WATCHDOG
 /* Explicit diagnostic policy, separate from ordinary loader initialization. */
 void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree);

@@ -82,6 +82,7 @@ static char ufs_path[16];
 static lk_u32 ufs_path_len, ufs_enabled, ufs_spec, ufs_manufacturer;
 static int ufs_init_error;
 static lk_u32 ufs_ua, ufs_start;
+static lk_u64 ufs_part_first, ufs_part_blocks;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -234,6 +235,10 @@ static void ufs_report(int status)
         line[n++] = '/';
         n = put_hex(n, line, host.ascq);
     }
+    n = put(n, line, " part=");
+    n = put_hex(n, line, (lk_u32)ufs_part_first);
+    line[n++] = '+';
+    n = put_hex(n, line, (lk_u32)ufs_part_blocks);
     n = put(n, line, " ua=");
     n = put_dec(n, line, ufs_ua);
     n = put(n, line, " st=");
@@ -243,6 +248,16 @@ static void ufs_report(int status)
     n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
     n = put(n, line, " en=");
     n = put_hex(n, line, ufs_enabled);
+    {
+        lk_u32 wb = 0, wa = 0, ws = 0;
+        (void)lk_platform_watchdog_words(&wb, &wa, &ws);
+        n = put(n, line, " wdt=");
+        n = put_hex(n, line, wb);
+        line[n++] = '/';
+        n = put_hex(n, line, wa);
+        line[n++] = '/';
+        n = put_hex(n, line, ws);
+    }
     n = put(n, line, " dma=");
     if (io_ready) n = put_hex(n, line, (lk_u32)io.physical);
     line[n] = 0;
@@ -297,6 +312,10 @@ static int ufs_probe(void)
         n = put_hex(n, line, (lk_u32)io.physical);
         n = put(n, line, " dbw=");
     n = put_dec(n, line, host.db_wait_us);
+    n = put(n, line, " part=");
+    n = put_hex(n, line, (lk_u32)ufs_part_first);
+    line[n++] = '+';
+    n = put_hex(n, line, (lk_u32)ufs_part_blocks);
     n = put(n, line, " ua=");
     n = put_dec(n, line, ufs_ua);
     n = put(n, line, " st=");
@@ -306,6 +325,16 @@ static int ufs_probe(void)
     n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
     n = put(n, line, " en=");
     n = put_hex(n, line, ufs_enabled);
+    {
+        lk_u32 wb = 0, wa = 0, ws = 0;
+        (void)lk_platform_watchdog_words(&wb, &wa, &ws);
+        n = put(n, line, " wdt=");
+        n = put_hex(n, line, wb);
+        line[n++] = '/';
+        n = put_hex(n, line, wa);
+        line[n++] = '/';
+        n = put_hex(n, line, ws);
+    }
     n = put(n, line, " spec=");
     n = put_hex(n, line, ufs_spec);
     n = put(n, line, " mf=");
@@ -500,12 +529,19 @@ static int ufs_probe(void)
             continue;
         }
         ufs_stage = 11;
-        error = lk_block_read_bytes(&disk, 0, 512, dma, scratch, sizeof(scratch));
+        /* The offset is the partition's own first LBA: reading block 0 of the
+         * whole device returns the GPT header, not the Android boot header. */
+        ufs_part_first = partition.first;
+        ufs_part_blocks = partition.count;
+        error = lk_block_read_bytes(&disk, partition.first * disk.size, 512, dma, scratch,
+                                    sizeof(scratch));
         if (error) { if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '4'; return error; }
         if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '0';
         static const char magic[8] = {'A', 'N', 'D', 'R', 'O', 'I', 'D', '!'};
+        /* -8 is this probe's own "wrong content" code; -5 would read as
+         * LK_BLOCK_BUSY in the summary. */
         for (unsigned i = 0; i < 8; ++i)
-            if (dma[i] != (unsigned char)magic[i]) return -5;
+            if (dma[i] != (unsigned char)magic[i]) return -8;
         char line[96];
         lk_u32 n = put(0, line, "ufs boot_a lun=");
         n = put_dec(n, line, lun);
