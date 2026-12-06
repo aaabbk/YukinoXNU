@@ -132,7 +132,18 @@ static const char *inspect_image(const unsigned char *image, lk_u64 bytes,
         return "decoded payload is not an arm64 Image";
     if (read_le64(image + 8) != 0)
         return "Image wants a non-zero text_offset";
-    if ((read_le32v(image) & 0xfc000000ULL) != 0x14000000ULL)
+    /* The vendor kernel's own arch/arm64/kernel/head.S puts
+     *     efi_signature_nop          // "special NOP to identity as PE/COFF"
+     *     b   primary_entry          // the branch that actually starts Linux
+     * at the image start, and efi-header.S defines that macro as
+     *     ccmp x18, #0, #0xd, pl
+     * "so its opcode forms the magic MZ signature required by UEFI". code0 is
+     * therefore deliberately not a branch whenever CONFIG_EFI is on, and only
+     * the second word branches. The stock MT6989 loader does not check at all;
+     * accepting a branch in either of the first two words keeps the sanity test
+     * without rejecting this kernel. */
+    if ((read_le32v(image) & 0xfc000000ULL) != 0x14000000ULL &&
+        (read_le32v(image + 4) & 0xfc000000ULL) != 0x14000000ULL)
         return "Image entry is not a branch";
     lk_u64 size = read_le64(image + 16);
     if (size < bytes) return "Image size is smaller than its payload";
