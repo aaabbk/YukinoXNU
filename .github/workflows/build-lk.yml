@@ -125,6 +125,23 @@ jobs:
           path: xnu/upstream
           key: xnu-source-${{ hashFiles('xnu/source.json') }}
 
+      # The generated source tree, the object tree and the SDK are what make a
+      # second XNU build cheap: patch application, header export and every
+      # object otherwise start from zero on each run. The key hashes the
+      # inputs that change those artifacts, and the builder's own fingerprint
+      # still invalidates objects whose compile flags moved, so a stale cache
+      # can only cost work, never make a wrong kernel.
+      - name: Cache the XNU build tree
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/RE6022L1/xnu/linux/source
+            out/RE6022L1/xnu/linux/obj
+            out/RE6022L1/xnu/linux/sdk
+          key: xnu-build-${{ hashFiles('xnu/source.json', 'build/xnu-linux.json', 'build/xnu.mk', 'build/config.mk', 'build/xnu-linux.py', 'application/**', 'platform/common/xnu/**', 'platform/mediatek/MT6989/**', 'platform/mediatek/MT6985/**', 'devices/realme/RE6022L1/**') }}
+          restore-keys: |
+            xnu-build-
+
       - name: Build the source-only ARM64 kernel
         run: ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
 
