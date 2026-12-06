@@ -14,7 +14,10 @@ on:
       - "platform/mediatek/MT6985/display/**"
       - "platform/mediatek/MT6985/entropy/**"
       - "platform/common/xnu/**"
-      - "application/xnu/**"
+      # The whole loader side, not only the XNU glue: the payload decoders,
+      # the menu and the Android chainload live here, and a change that is
+      # not rebuilt is a change that is not tested.
+      - "application/**"
       - "xnu/**"
       - "build/**"
       - ".github/workflows/build-lk.yml"
@@ -25,7 +28,10 @@ on:
       - "platform/mediatek/MT6985/display/**"
       - "platform/mediatek/MT6985/entropy/**"
       - "platform/common/xnu/**"
-      - "application/xnu/**"
+      # The whole loader side, not only the XNU glue: the payload decoders,
+      # the menu and the Android chainload live here, and a change that is
+      # not rebuilt is a change that is not tested.
+      - "application/**"
       - "xnu/**"
       - "build/**"
       - ".github/workflows/build-lk.yml"
