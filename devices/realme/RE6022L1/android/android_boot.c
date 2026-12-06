@@ -301,6 +301,11 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
     lk_u64 produced = 0;
     lk_u64 image_size = 0;
     lk_u64 t0 = lk_cpu_ticks();
+    /* A range-coded 34 MiB Image takes about a second on the host and longer
+     * on the device. The AP watchdog was re-armed when this boot was
+     * committed, so reload it on both sides of the decode rather than hoping
+     * the frame that started it is recent enough. */
+    lk_platform_watchdog_pet();
     lk_decode_window_on(AB_WINDOW_BLOCKS);
     const unsigned char *stream = payload;
     lk_u64 stream_bytes = payload_bytes;
@@ -331,6 +336,7 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
         for (lk_u64 i = produced; i < image_size; ++i) tail[i - produced] = 0;
     }
     lk_decode_window_off();
+    lk_platform_watchdog_pet();
     lk_u64 t_decode = lk_cpu_ticks();
     if (boot_refusal)
         refused(boot_refusal);
