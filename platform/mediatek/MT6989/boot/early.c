@@ -4,7 +4,12 @@
  * at the first opportunity instead. A hang now stays hung, which is acceptable
  * because every diagnostic path writes to persistent memory before it runs.
  */
-#define LK_KEEP_WATCHDOG 0
+/* 1 = leave the AP watchdog armed at entry. The counter is reloaded by every
+ * frame the loader presents, so a path that keeps drawing survives and a path
+ * that blocks resets the SoC after roughly ten seconds. A warm reset keeps
+ * DRAM, which is the only way the persistent notes survive: a forced power-key
+ * reset can drop them. Once the menu owns the panel the counter is cleared. */
+#define LK_KEEP_WATCHDOG 1
 
 #include <lk/platform.h>
 #include <lk/hardware.h>
@@ -130,6 +135,25 @@ void lk_platform_puts(const char *text)
  * previous boot survives, so a stale dump looks like a fresh failure.
  */
 static volatile lk_u32 wdt_before_word, wdt_after_word, wdt_stop_status;
+/* Kept so the menu can either reload the counter or clear it once it is up. */
+static volatile void *wdt_block;
+static lk_u64 wdt_block_size;
+
+int lk_platform_watchdog_pet(void)
+{
+    if (!wdt_block) return -1;
+    return mt6989_watchdog_pet(wdt_block, wdt_block_size);
+}
+
+int lk_platform_watchdog_disarm(void)
+{
+    if (!wdt_block) return -1;
+    lk_u32 before = 0, after = 0;
+    int status = mt6989_watchdog_stop(wdt_block, wdt_block_size, &before, &after);
+    wdt_after_word = after;
+    wdt_stop_status = (lk_u32)status;
+    return status;
+}
 
 int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status)
 {
@@ -159,6 +183,8 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     if (mt6989_watchdog_resource(tree, &watchdog)) {
         watchdog = (struct lk_memory_range){0x1c00b000UL, 0x100UL};
     }
+    wdt_block = (volatile void *)(lk_uptr)watchdog.base;
+    wdt_block_size = watchdog.size;
     {
         lk_u32 before = 0, after = 0;
 #if LK_KEEP_WATCHDOG

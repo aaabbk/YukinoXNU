@@ -518,6 +518,21 @@ __attribute__((weak)) _Noreturn void lk_platform_power_off(void)
 /* Leaving the loader without cutting power is what makes the persistent log
  * readable: a warm reset keeps ramoops, a power cycle does not. The platform
  * overrides this with its watchdog reset; a platform without one halts. */
+__attribute__((weak)) int lk_platform_watchdog_pet(void)
+{
+    return -1;
+}
+
+__attribute__((weak)) int lk_platform_watchdog_disarm(void)
+{
+    return -1;
+}
+
+__attribute__((weak)) int lk_platform_display_last_present(void)
+{
+    return -1;
+}
+
 __attribute__((weak)) int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after,
                                                      lk_u32 *status)
 {

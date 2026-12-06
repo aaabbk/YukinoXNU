@@ -1,5 +1,6 @@
 #include <lk/memu.h>
 #include <lk/log.h>
+#include <lk/platform.h>
 #include <lk/simplefb.h>
 #include <lk/simplefb_draw.h>
 
@@ -31,8 +32,23 @@ _Noreturn void lk_memu_run(struct lk_memu *menu)
     lk_putdec((lk_u64)(lk_u32)(-input));
     lk_puts("\n");
     if (menu->prepare) menu->prepare(menu->prepare_context);
+    lk_platform_note(2, "menu draw");
     lk_puts("YukinoXNU: menu draw\n");
     draw_menu(menu);
+    /* The loader keeps the AP watchdog armed while it works, reloading it on
+     * every presented frame, so a stage that blocks resets the SoC instead of
+     * hanging until someone cuts the power (a warm reset keeps the persistent
+     * notes, a power cycle does not). The menu is the one place that is
+     * expected to wait indefinitely, so the counter goes down here -- but only
+     * after a frame was actually accepted, otherwise the reset is still the
+     * only way to learn that the panel never came up. */
+    if (lk_platform_display_last_present() == 0) {
+        /* No console output here: the menu owns the panel now, and a print
+         * would repaint the whole text grid over it. The outcome goes to the
+         * persistent note instead. */
+        int disarmed = lk_platform_watchdog_disarm();
+        lk_platform_note(2, disarmed ? "menu wdt armed" : "menu wdt off");
+    }
     if (input) {
         lk_puts("YukinoXNU: menu input unavailable on this device\n");
         for (;;) __asm__ volatile("wfe");

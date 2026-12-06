@@ -408,9 +408,22 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
     return 0;
 }
 
+/* Last submission result, so the menu can prove the panel is responding before
+ * it takes the watchdog down. -1 means no frame has been submitted yet. */
+static int last_present_status = -1;
+
+int lk_platform_display_last_present(void)
+{
+    return last_present_status;
+}
+
 int lk_device_framebuffer_present(void)
 {
     static lk_u32 attempts;
+    /* Every frame is also a liveness proof for the AP watchdog: a path that
+     * blocks before presenting is reset by the SoC instead of hanging until
+     * someone cuts the power, which is what loses the persistent notes. */
+    lk_platform_watchdog_pet();
     if (mirror_pixels && mirror_bytes) {
         /* Both OVL layers stay enabled, so the unselected buffer must carry the
          * same picture as the one the console draws into. */
@@ -452,6 +465,7 @@ int lk_device_framebuffer_present(void)
         note[n] = 0;
         lk_platform_note(9, note);
     }
+    last_present_status = status;
     if (status) {
         lk_log_write("YukinoXNU: display submission refused: ");
         lk_log_write(mt6985_display_refusal_name(scanout.refusal));

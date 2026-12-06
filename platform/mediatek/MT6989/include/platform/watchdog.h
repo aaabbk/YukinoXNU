@@ -15,3 +15,7 @@ int mt6989_watchdog_stop(volatile void *mapping, lk_u64 size,
 /* Software reset through the same block. The MTK watchdog takes a keyed value
  * in SWRST; the reset is warm, so ramoops still holds the previous log. */
 int mt6989_watchdog_reboot(volatile void *mapping, lk_u64 size);
+
+/* WDT_RESTART (0x08) with the 0x1971 key: reload the armed counter. Used as a
+ * liveness proof, so a path that stops producing frames still resets. */
+int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size);

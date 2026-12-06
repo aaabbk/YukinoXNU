@@ -33,12 +33,23 @@ int mt6989_watchdog_stop(volatile void *mapping, lk_u64 size,
 
 int mt6989_watchdog_reboot(volatile void *mapping, lk_u64 size)
 {
-    if (!mapping || ((lk_uptr)mapping & 3) || size < 0x10) return -1;
-    volatile lk_u32 *swrst = (volatile lk_u32 *)((lk_uptr)mapping + 0x0C);
-    /* MTK_WDT_SWRST: write the 0x1971 key. Probe first so a DEVAPC block
+    if (!mapping || ((lk_uptr)mapping & 3) || size < 0x18) return -1;
+    /* The node is compatible with "mediatek,mt6589-wdt", whose layout the
+     * device tree confirms: reboot-mode reads NONRST at 0x24, so this is the
+     * classic TOPRGU block, where WDT_SWRST is 0x14 (STATUS is 0x0C, and
+     * writing the key there resets nothing). Probe first so a DEVAPC block
      * reports failure instead of aborting the loader. */
+    volatile lk_u32 *swrst = (volatile lk_u32 *)((lk_uptr)mapping + 0x14);
     lk_u32 value = 0;
     if (lk_probe_read32(swrst, &value)) return -1;
     if (value == ~(lk_u32)0) return -1;
     return lk_probe_write32(swrst, 0x1971U);
+}
+
+int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size)
+{
+    if (!mapping || ((lk_uptr)mapping & 3) || size < 0x0c) return -1;
+    /* WDT_RESTART at 0x08: the same 0x1971 key reloads the counter without
+     * touching MODE or LENGTH. */
+    return lk_probe_write32((volatile lk_u32 *)((lk_uptr)mapping + 0x08), 0x1971U);
 }

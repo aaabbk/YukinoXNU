@@ -33,6 +33,15 @@ _Noreturn void lk_platform_power_off(void);
 /* Warm reset: keeps persistent memory, so the boot log survives into the next
  * boot. Platforms without a reset primitive fall back to a halt. */
 _Noreturn void lk_platform_reboot(void);
+/* Reload the platform watchdog counter. Called from the frame submission path:
+ * a loader that keeps presenting stays alive, one that blocks does not. */
+int lk_platform_watchdog_pet(void);
+/* Clear the counter once the menu owns the panel and nothing else can block. */
+int lk_platform_watchdog_disarm(void);
+/* Result of the last frame submission: 0 accepted, negative refused or never
+ * attempted. Lets the menu decide whether the panel is really under its
+ * control before it disarms the watchdog. */
+int lk_platform_display_last_present(void);
 /* Words the platform observed when it handled the AP watchdog, so a reset that
  * happens mid-probe can be explained from the next boot's persistent note. */
 int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
