@@ -80,6 +80,7 @@ static int io_ready;
  * 0 opened+GPT read, 1 TUR refused, 2 open refused, 3 no boot_a, 4 read failed. */
 static char ufs_path[16];
 static lk_u32 ufs_path_len, ufs_enabled, ufs_spec, ufs_manufacturer;
+static int ufs_init_error;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -233,6 +234,9 @@ static void ufs_report(int status)
         line[n++] = '/';
         n = put_hex(n, line, host.ascq);
     }
+    n = put(n, line, " init=");
+    if (ufs_init_error < 0) n = put(n, line, "-");
+    n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
     n = put(n, line, " en=");
     n = put_hex(n, line, ufs_enabled);
     n = put(n, line, " spec=");
@@ -296,7 +300,10 @@ static int ufs_probe(void)
         n = put_hex(n, line, io.read32(io.context, 0x2240));
         n = put(n, line, " dma=");
         n = put_hex(n, line, (lk_u32)io.physical);
-        n = put(n, line, " en=");
+        n = put(n, line, " init=");
+    if (ufs_init_error < 0) n = put(n, line, "-");
+    n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
+    n = put(n, line, " en=");
     n = put_hex(n, line, ufs_enabled);
     n = put(n, line, " spec=");
     n = put_hex(n, line, ufs_spec);
@@ -411,7 +418,20 @@ static int ufs_probe(void)
      * enabled, and the device answered CHECK CONDITION with response code 1:
      * a completed transport carrying a refused command, not a link fault.
      */
+    /* Official order (drivers/ufs/core/ufshcd.c): verify the device UTP layer
+     * with a NOP OUT before any SCSI command, then set fDeviceInit and poll it
+     * until the device clears it. Until that completes every logical unit
+     * answers NOT READY / ASC 0x04 / ASCQ 0x02, which is exactly what the last
+     * boot reported for all three LUNs. */
+    ufs_stage = 6;
+    error = -1;
+    for (unsigned attempt = 0; attempt < 3; ++attempt) {
+        error = lk_ufs_nop(&host);
+        /* ufshcd_verify_dev_init treats a timeout as "keep going". */
+        if (!error || error == LK_BLOCK_TIMEOUT) { error = 0; break; }
+    }
     ufs_stage = 7;
+    ufs_init_error = lk_ufs_device_init(&host);
     struct lk_ufs_device_info info;
     error = lk_ufs_read_device_info(&host, &info);
     if (error) return error;
