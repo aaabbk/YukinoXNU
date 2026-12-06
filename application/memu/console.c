@@ -90,6 +90,11 @@ _Noreturn void lk_memu_run(struct lk_memu *menu)
                     fb->column = fb->row = 0;
                 }
             }
+            /* The menu was the only place allowed to wait, so the counter was
+             * down. From here the loader is doing work again: put it back, so a
+             * handoff that never returns still resets into a readable log
+             * instead of freezing until someone cuts the power. */
+            lk_platform_watchdog_arm();
             entry->boot(entry->context);
             /* A returning kernel/handoff is a failure, never an automatic retry. */
             lk_puts("YukinoXNU: kernel handoff unexpectedly returned\n");

@@ -53,3 +53,16 @@ int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size)
      * touching MODE or LENGTH. */
     return lk_probe_write32((volatile lk_u32 *)((lk_uptr)mapping + 0x08), 0x1971U);
 }
+
+int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size)
+{
+    if (!mapping || ((lk_uptr)mapping & 3) || size < 0x0c) return -1;
+    volatile lk_u32 *mode = mapping;
+    lk_u32 value = 0;
+    if (lk_probe_read32(mode, &value)) return -1;
+    if (value == ~(lk_u32)0) return -1;
+    /* MODE bit0 with the 0x22 key in the top byte, then reload the counter so
+     * the countdown starts at this call and not at bootloader entry. */
+    if (lk_probe_write32(mode, (value | 1U) | 0x22000000U)) return -1;
+    return mt6989_watchdog_pet(mapping, size);
+}

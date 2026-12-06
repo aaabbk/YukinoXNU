@@ -145,6 +145,14 @@ int lk_platform_watchdog_pet(void)
     return mt6989_watchdog_pet(wdt_block, wdt_block_size);
 }
 
+int lk_platform_watchdog_arm(void)
+{
+    if (!wdt_block) return -1;
+    int status = mt6989_watchdog_arm(wdt_block, wdt_block_size);
+    wdt_stop_status = status ? 0xfffffffeU : 0;
+    return status;
+}
+
 int lk_platform_watchdog_disarm(void)
 {
     if (!wdt_block) return -1;

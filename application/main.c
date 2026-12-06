@@ -528,6 +528,11 @@ __attribute__((weak)) int lk_platform_watchdog_disarm(void)
     return -1;
 }
 
+__attribute__((weak)) int lk_platform_watchdog_arm(void)
+{
+    return -1;
+}
+
 __attribute__((weak)) int lk_platform_display_last_present(void)
 {
     return -1;

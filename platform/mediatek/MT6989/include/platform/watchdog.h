@@ -19,3 +19,8 @@ int mt6989_watchdog_reboot(volatile void *mapping, lk_u64 size);
 /* WDT_RESTART (0x08) with the 0x1971 key: reload the armed counter. Used as a
  * liveness proof, so a path that stops producing frames still resets. */
 int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size);
+
+/* Re-arm MODE bit0 and reload the counter: used when the loader hands the SoC
+ * to a kernel, so a handoff that never comes back still resets the SoC and
+ * leaves the persistent log behind. */
+int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size);

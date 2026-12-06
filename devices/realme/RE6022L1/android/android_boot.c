@@ -147,6 +147,9 @@ static _Noreturn void refused(const char *reason)
     lk_puts(reason);
     lk_puts("\n");
     lk_platform_note_long(7, reason);
+    /* A refusal is evidence, not a resting place: keep the counter armed so the
+     * SoC resets in about ten seconds and the note survives the warm reset. */
+    lk_platform_watchdog_arm();
     for (;;) __asm__ volatile("wfe");
 }
 
@@ -307,6 +310,10 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
     }
     lk_platform_note_long(7, note);
 
+    /* Last note before control leaves this loader: if the next boot's pstore
+     * holds "ab jump" and no kernel log, the handoff completed and the kernel
+     * died before it could print. */
+    lk_platform_note_long(7, "ab jump fdt=1 copy=1");
     lk_puts("YukinoXNU: Android entering stock kernel\n");
     lk_android_chain_entry((void *)(lk_uptr)tree->data, (void *)(lk_uptr)source,
                            image_size, (void *)(lk_uptr)AB_ENTRY,
