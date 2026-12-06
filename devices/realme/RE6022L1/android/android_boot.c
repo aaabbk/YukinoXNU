@@ -58,7 +58,7 @@ void re6022l1_android_probe_run(void);
 /* The chain stub parks here; android_chain.S branches to whatever the caller
  * passes, and this address is not mapped by the decode window. */
 #define AB_STUB 0x44800000ULL
-#define AB_STUB_MAX 64ULL
+#define AB_STUB_MAX 256ULL
 /* Blocks that cover 0x40000000..AB_STUB: the loader, the staging window and
  * the decoder's own stack, and nothing beyond. */
 #define AB_WINDOW_BLOCKS 36U

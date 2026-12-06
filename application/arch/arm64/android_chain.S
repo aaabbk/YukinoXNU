@@ -73,13 +73,33 @@ lk_android_chain_entry:
 .type lk_android_chain_stub, %function
 lk_android_chain_stub:
     msr daifset, #0xf
-    mov x10, x3
+    mov x10, x3          /* final entry */
+    mov x6, x3           /* destination start */
+    mov x5, x2           /* payload bytes */
     add x2, x2, #15
     and x2, x2, #-16
 1:  ldp x8, x9, [x1], #16
     stp x8, x9, [x3], #16
     sub x2, x2, #16
     cbnz x2, 1b
+    dsb sy
+    /* The loader executed and wrote across the destination before this copy,
+     * so the data cache can still hold its bytes as clean lines; a cached read
+     * after the kernel enables its MMU would then serve them instead of the
+     * Image just stored. Keep only what the destination range covers, discard
+     * the lines, and never write back (the copy above went straight to
+     * memory because the caches are off here). */
+    mrs x11, ctr_el0
+    ubfx x11, x11, #16, #4
+    mov x12, #4
+    lsl x12, x12, x11
+    sub x13, x12, #1
+    bic x14, x6, x13
+    add x15, x6, x5
+2:  dc ivac, x14
+    add x14, x14, x12
+    cmp x14, x15
+    b.lo 2b
     dsb sy
     ic iallu
     dsb sy
