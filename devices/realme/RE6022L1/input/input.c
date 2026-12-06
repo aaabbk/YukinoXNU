@@ -133,17 +133,25 @@ static void note_raw(lk_u32 slot, const char *tag, const lk_u16 raw[5],
     lk_platform_note_long(slot, line);
 }
 
+/* The menu is drawn after this returns, so a stage that blocks leaves the text
+ * log on screen as the only evidence. Each risky block below announces itself
+ * first: the last line the panel shows names the step that never came back. */
 int lk_device_memu_input_init(void)
 {
     lk_u32 enabled = 0;
     available = 0;
     have_raw = 0;
+    have_pmic = 0;
+    have_gpio = 0;
+    lk_puts("YukinoXNU: keys kp@1c00e000\n");
     if (lk_probe_read16((const volatile __UINT16_TYPE__ *)(lk_uptr)(KP_BASE + KP_EN), &enabled) ||
         !(enabled & 1)) {
         lk_puts("YukinoXNU: keypad unavailable en=");
         lk_puthex(enabled); lk_puts("\n");
         return -2;
     }
+    lk_puts("YukinoXNU: keys kp en=");
+    lk_puthex(enabled); lk_puts("\n");
     lk_u32 frequency = lk_cpu_counter_frequency();
     if (frequency < 1000 || frequency > 1000000000) return -2;
     tick_hz = frequency;
@@ -156,9 +164,21 @@ int lk_device_memu_input_init(void)
      * home, and a bit reads 0 while held. The keypad matrix only ever carries
      * volume-down on this product. */
     unsigned char id = 0;
-    if (!mt6989_pmif_open(&pmif) && !lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0xb, &id) &&
+    lk_puts("YukinoXNU: keys pmic@1cc04000\n");
+    int pmif_status = mt6989_pmif_open(&pmif);
+    lk_puts("YukinoXNU: keys pmif stage=");
+    lk_puthex((lk_u32)pmif.stage);
+    lk_puts(" id=");
+    lk_puthex(id);
+    if (!pmif_status && !lk_pmif_read8(&pmif, MT6989_PMIC_SLAVE, 0xb, &id) &&
         id == 0x63) have_pmic = 1;
+    lk_puts(" rd=");
+    lk_puthex(id);
+    lk_puts(" ok=");
+    lk_putdec((lk_u64)have_pmic);
+    lk_puts("\n");
     if (have_pmic && read_pmic(&last_status, &last_intc, &last_ints)) have_pmic = 0;
+    lk_puts("YukinoXNU: keys gpio@10005200\n");
     if (!read_mem(last_raw)) { have_raw = 1; }
     have_gpio = !read_volume_gpio(&last_gpio);
     available = 1;

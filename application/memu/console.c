@@ -27,7 +27,11 @@ static void draw_menu(struct lk_memu *menu)
 _Noreturn void lk_memu_run(struct lk_memu *menu)
 {
     int input = lk_device_memu_input_init();
+    lk_puts("YukinoXNU: keys done input=");
+    lk_putdec((lk_u64)(lk_u32)(-input));
+    lk_puts("\n");
     if (menu->prepare) menu->prepare(menu->prepare_context);
+    lk_puts("YukinoXNU: menu draw\n");
     draw_menu(menu);
     if (input) {
         lk_puts("YukinoXNU: menu input unavailable on this device\n");
