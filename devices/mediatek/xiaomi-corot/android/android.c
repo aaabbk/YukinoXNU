@@ -30,7 +30,7 @@
 extern char __image_start[] __attribute__((visibility("hidden")));
 extern char __image_end[] __attribute__((visibility("hidden")));
 void lk_android_chain_entry(void *fdt, void *source, lk_u64 bytes,
-                            void *entry)
+                            void *entry, void *stub)
     __attribute__((visibility("hidden")));
 extern char lk_android_chain_stub[] __attribute__((visibility("hidden")));
 extern char lk_android_chain_stub_end[] __attribute__((visibility("hidden")));
@@ -1510,6 +1510,7 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
     lk_puts("YukinoXNU: Android chain stub armed, copying image\n");
     lk_android_chain_entry((void *)(lk_uptr)fdt_begin,
                            (void *)(lk_uptr)ANDROID_IMAGE_TARGET,
-                           declared, (void *)(lk_uptr)entry);
+                           declared, (void *)(lk_uptr)entry,
+                           (void *)(lk_uptr)ANDROID_CHAIN_STUB);
     for (;;) ;
 }

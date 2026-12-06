@@ -254,14 +254,16 @@ def avbtool_resign(image, vbmeta_offset, trailer_offset, trailer_size, key_path,
 
 
 def lz4_legacy_payload(data):
-    """LZ4-legacy stream of literal-only blocks, 8 MiB per block.
+    """LZ4-legacy stream of literal-only blocks, 4 MiB per block.
 
     The stock bootloader decodes this exact container for its own kernel;
     literal-only blocks are the simplest stream a conforming LZ4 decoder
-    accepts, and the payload is already incompressible bundle data."""
+    accepts, and the payload is already incompressible bundle data. 4 MiB is
+    the block size the reference `lz4 -l` encoder emits, so a vendor decoder
+    that only ever met its own firmware never sees an unfamiliar block."""
     out = bytearray(struct.pack("<I", 0x184C2102))
-    for offset in range(0, len(data), 8 * 1024 * 1024):
-        block = data[offset:offset + 8 * 1024 * 1024]
+    for offset in range(0, len(data), 4 * 1024 * 1024):
+        block = data[offset:offset + 4 * 1024 * 1024]
         literals = len(block)
         sequence = bytearray()
         if literals < 15:

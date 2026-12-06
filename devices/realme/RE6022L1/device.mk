@@ -26,10 +26,14 @@ BOOT_BASE ?= inputs/realme-RE6022L1/boot.base.img
 BOOT_PARTITION_SIZE := 67108864
 DISPLAY_DPI := 560
 
-# The inherited UFS link is the gate for the Android chainload: read the boot
-# partition by GPT name before anything else can be loaded from storage.
+# The stock kernel slot is extracted from the captured boot partition and
+# linked into the loader, so the Android entry never depends on a storage read
+# at boot time. The probe below stays as evidence that the UFS chain and the
+# GPT still agree with what was captured.
+ANDROID_KERNEL_PAYLOAD := out/RE6022L1-android-kernel.lz4
 CONTROLLER_MODULES += ufs
 DEVICE_SOURCES += devices/realme/RE6022L1/android/android_probe.c
+DEVICE_SOURCES += devices/realme/RE6022L1/android/android_boot.c
 DEVICE_SOURCES += devices/realme/RE6022L1/power/power.c
 
 include devices/realme/RE6022L1/display/display.mk

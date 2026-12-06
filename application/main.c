@@ -533,6 +533,17 @@ __attribute__((weak)) _Noreturn void lk_platform_reboot(void)
     for (;;) __asm__ volatile("wfe");
 }
 
+/* A platform boot path writes to addresses the FDT never named, so the loader
+ * that owns the memory plan has to answer whether the plan covers them. */
+int lk_platform_range_usable(lk_u64 base, lk_u64 size)
+{
+    struct lk_memory_range range = {base, size};
+    if (!size || lk_boot_status.memory_status) return 0;
+    for (lk_u32 i = 0; i < memory_map.usable_count; ++i)
+        if (lk_memory_range_contains(&memory_map.usable[i], &range)) return 1;
+    return 0;
+}
+
 static void open_advanced(void *context)
 {
     struct lk_memu *menu = context;

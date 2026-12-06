@@ -228,6 +228,21 @@ ifneq ($(strip $(ANDROID_IMAGE_BUNDLE)),)
 # corot loader rejects gunzip outputs past roughly 15 MiB, and an embedded
 # payload would push LK over that line.
 endif
+ANDROID_KERNEL_PAYLOAD ?=
+ifneq ($(strip $(ANDROID_KERNEL_PAYLOAD)),)
+# RE6022L1 carries the stock kernel slot inside the loader itself, so starting
+# Android needs no storage read. The bytes are the vendor LZ4 legacy frame,
+# extracted from the captured boot partition; the loader decodes them at boot.
+OBJECTS += $(OUT)/android-kernel.o
+.PHONY: force-android-kernel
+$(OUT)/android-kernel.o: $(ANDROID_KERNEL_PAYLOAD) force-android-kernel | toolchain
+	@mkdir -p $(@D)
+	$(OBJCOPY) -I binary -O elf64-littleaarch64 -B aarch64 \
+		--rename-section .data=.android_image,alloc,load,readonly,data,contents "$<" "$@"
+$(ANDROID_KERNEL_PAYLOAD): $(BOOT_BASE) build/extract-boot-kernel.py build/lk.mk
+	@mkdir -p $(@D)
+	python3 build/extract-boot-kernel.py --image "$(BOOT_BASE)" --output "$@"
+endif
 DEPFILES := $(OBJECTS:.o=.d) $(OUT)/build/tests/exception_entry.c.d $(OUT)/build/tests/smp_entry.c.d $(OUT)/build/tests/main_handoff.c.d
 DEPFILES += $(OUT)/build/tests/menu_entry.c.d
 DEPFILES += $(OUT)/build/tests/xnu_entry.c.d $(OUT)/build/tests/xnu_payload.S.d

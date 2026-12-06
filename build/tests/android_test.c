@@ -16,9 +16,11 @@ void lk_putdec(lk_u64 value) { printf("%llu", (unsigned long long)value); }
 
 /* Host stand-in for the loader base the footprint check uses. */
 unsigned char test_image_base[64];
-void lk_android_chain_entry(void *fdt, void *entry)
+void lk_android_chain_entry(void *fdt, void *source, lk_u64 bytes,
+                            void *entry, void *stub)
 {
-    printf("chain-entry fdt=%p entry=%p\n", fdt, entry);
+    printf("chain-entry fdt=%p source=%p bytes=%llu entry=%p stub=%p\n",
+           fdt, source, (unsigned long long)bytes, entry, stub);
 }
 
 /* The concatenated initrd region as the stock loader would hand it over:

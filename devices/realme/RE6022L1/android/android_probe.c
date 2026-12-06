@@ -34,6 +34,9 @@
 /* Hidden: a default-visibility extern would land in .got, and the loader
  * forbids GOT entries because it never runs a dynamic relocator. */
 extern char __core_end[] __attribute__((visibility("hidden")));
+/* The embedded Android kernel rides past __core_end, so the scratch window has
+ * to clear the whole loaded image, not just the loader's own data. */
+extern char __image_end[] __attribute__((visibility("hidden")));
 static unsigned char *dma;
 static unsigned char scratch[8192] __attribute__((aligned(8)));
 
@@ -51,7 +54,7 @@ static int claim_dma(void)
     if (lk_boot_status.initrd_end > lk_boot_status.initrd_start)
         base = (lk_boot_status.initrd_end + alignment) & ~alignment;
     else
-        base = ((lk_u64)(lk_uptr)__core_end + alignment) & ~alignment;
+        base = ((lk_u64)(lk_uptr)__image_end + alignment) & ~alignment;
     lk_u64 end = base + LK_UFS_DMA_BYTES;
     if (end <= base) return -1;
     if (lk_boot_status.initrd_end > lk_boot_status.initrd_start &&
@@ -559,17 +562,20 @@ static int ufs_probe(void)
     return -4;
 }
 
-void lk_platform_android_notify(struct lk_fdt *tree)
+/* The Android handoff lives in android_boot.c; this file keeps the storage
+ * evidence that proves the chain is talking to the right partition. */
+void re6022l1_android_probe_notify(const struct lk_fdt *tree)
 {
     if (!tree) return;
     tree_copy = *tree;
     have_tree = 1;
 }
 
-/* Stage 1 only reports; nothing is bootable until this read is proven. */
-int lk_platform_android_present(void)
+/* Diagnostic only: the bootable kernel is embedded in this image, so a probe
+ * failure is recorded but must never take the menu entry down with it. */
+void re6022l1_android_probe_run(void)
 {
-    if (probed) return 0;
+    if (probed) return;
     probed = 1;
     int status = ufs_probe();
     ufs_report(status);
@@ -580,10 +586,4 @@ int lk_platform_android_present(void)
     } else {
         lk_puts("YukinoXNU: ufs read boot_a header ok\n");
     }
-    return 0;
-}
-
-const char *lk_platform_android_detail(void)
-{
-    return "ufs probe only";
 }

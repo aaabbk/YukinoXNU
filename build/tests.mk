@@ -296,6 +296,12 @@ out/tests/wifi_unified_test: build/tests/wifi_unified_test.c application/wifi/ru
 
 test: out/tests/wifi_unified_test
 
+out/tests/lz4_test: build/tests/lz4_test.c application/compress/lz4.c application/include/lk/lz4.h build/lk.mk
+	@mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined $(APP_INCLUDE_FLAGS) $(filter %.c,$^) -o $@
+
+test: out/tests/lz4_test
+
 out/tests/ext4_test: build/tests/ext4_test.c application/ext4/read.c application/include/lk/ext4.h application/include/lk/endian.h
 	@mkdir -p $(@D)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined $(APP_INCLUDE_FLAGS) $(filter %.c,$^) -o $@

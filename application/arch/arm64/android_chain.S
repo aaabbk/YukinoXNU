@@ -9,12 +9,15 @@
 .hidden lk_android_chain_entry
 .type lk_android_chain_entry, %function
 lk_android_chain_entry:
-    /* x0 = live FDT, x1 = Image source, x2 = bytes, x3 = final entry */
+    /* x0 = live FDT, x1 = Image source, x2 = bytes, x3 = final entry,
+     * x4 = where the caller placed the copy stub (0 keeps the historical
+     * 0x4C000000 slot). */
     msr daifset, #0xf
     mov x16, x3
     mov x17, x1
     mov x18, x2
     mov x20, x0
+    mov x21, x4
     /* The stock LK notifies ATF per CPU before the handover (0x29bc ->
      * 0x1bcd8: SMC 0x82000101 with x1 = cpu 0..6). Without it SPM keeps
      * supervising the AP in bootloader mode and hard-resets it moments
@@ -54,9 +57,11 @@ lk_android_chain_entry:
     mov x1, x17
     mov x2, x18
     mov x3, x16
+    mov x9, x21
+    cbnz x9, 9f
     movz x9, #0x0
     movk x9, #0x4c00, lsl #16
-    br x9
+9:  br x9
 
 /* Self-contained copy stub. Copied verbatim to ANDROID_CHAIN_STUB and run
  * with the MMU and caches off: it must not reference any LK code or data,

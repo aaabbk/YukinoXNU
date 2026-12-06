@@ -15,6 +15,11 @@ void lk_platform_note(lk_u32 slot, const char *text);
 void lk_platform_note_long(lk_u32 slot, const char *text);
 /* Optional rolling copy of the newest console lines in persistent memory. */
 void lk_platform_trace_line(const char *text);
+/* True when [base, base + size) lies inside one usable range of this boot's
+ * memory plan. Platforms that have no plan yet report 0, so a platform must
+ * not treat this as a hint: it is the gate before writing to an address the
+ * bootloader did not describe. */
+int lk_platform_range_usable(lk_u64 base, lk_u64 size);
 /* Additional firmware-owned regions derived from the current boot's FDT. */
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
                           lk_u32 capacity, lk_u32 *count);
