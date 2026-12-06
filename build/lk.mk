@@ -232,6 +232,10 @@ endif
 # bootstrap image are different products and must never overwrite each
 # other's report.
 BOOT_IMAGE_SUFFIX ?=
+# Container the extracted Android kernel rides in: "lz4" keeps the vendor
+# frame, "lzma" re-encodes the decoded Image inside a 28-byte YKAL header so
+# both payloads fit one image. The loader detects either at boot.
+ANDROID_KERNEL_FORMAT ?= lz4
 ANDROID_KERNEL_PAYLOAD ?=
 ifneq ($(strip $(ANDROID_KERNEL_PAYLOAD)),)
 # RE6022L1 carries the stock kernel slot inside the loader itself, so starting
@@ -245,7 +249,7 @@ $(OUT)/android-kernel.o: $(ANDROID_KERNEL_PAYLOAD) force-android-kernel | toolch
 		--rename-section .data=.android_image,alloc,load,readonly,data,contents "$<" "$@"
 $(ANDROID_KERNEL_PAYLOAD): $(BOOT_BASE) build/extract-boot-kernel.py build/lk.mk
 	@mkdir -p $(@D)
-	python3 build/extract-boot-kernel.py --image "$(BOOT_BASE)" --output "$@"
+	python3 build/extract-boot-kernel.py --image "$(BOOT_BASE)" --format "$(ANDROID_KERNEL_FORMAT)" --output "$@"
 endif
 DEPFILES := $(OBJECTS:.o=.d) $(OUT)/build/tests/exception_entry.c.d $(OUT)/build/tests/smp_entry.c.d $(OUT)/build/tests/main_handoff.c.d
 DEPFILES += $(OUT)/build/tests/menu_entry.c.d

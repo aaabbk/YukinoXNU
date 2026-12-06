@@ -25,6 +25,7 @@
  * BL31 or pstore lines. */
 
 #include <lk/boot.h>
+#include <lk/lzma.h>
 #include <lk/cpu.h>
 #include <lk/decode_window.h>
 #include <lk/fdt.h>
@@ -87,12 +88,14 @@ static const unsigned char *payload;
 static lk_u64 payload_bytes;
 static int payload_format_memo;
 
-enum { AB_FMT_NONE, AB_FMT_LZ4, AB_FMT_GZIP, AB_FMT_RAW };
+enum { AB_FMT_NONE, AB_FMT_LZ4, AB_FMT_GZIP, AB_FMT_LZMA, AB_FMT_RAW };
 
-/* Why the handoff refused, printed once the MMU is back off: a console write
- * with the window mapped would fault, because the framebuffer lives outside
- * the identity map. */
-static const char *boot_refusal;
+/* Compressed payload container, byte-compatible with the corot chainloader:
+ * "YKAL", text_offset (LE64), declared Image size (LE64), stream bytes
+ * (LE64), then a plain LZMA1 alone stream. The header is 28 bytes. LZMA is
+ * the only codec that fits both payloads inside the decompressed size this
+ * loader has already proven (the stock Image alone is 34 MiB). */
+#define AB_PAYLOAD_HEADER 28
 
 static lk_u64 read_le64(const unsigned char *p)
 {
@@ -107,6 +110,27 @@ static lk_u64 read_le32v(const unsigned char *p)
            (lk_u64)p[3] << 24;
 }
 
+static int payload_header(const unsigned char **stream, lk_u64 *bytes)
+{
+    if (!payload || payload_bytes < AB_PAYLOAD_HEADER) return -1;
+    if (payload[0] != 'Y' || payload[1] != 'K' || payload[2] != 'A' ||
+        payload[3] != 'L') return -1;
+    if (read_le64(payload + 4) != 0) return -1;
+    lk_u64 declared = read_le64(payload + 12);
+    lk_u64 stream_bytes = read_le64(payload + 20);
+    if (!declared || declared > AB_STAGE_CAP) return -1;
+    if (stream_bytes < 14 || stream_bytes > payload_bytes - AB_PAYLOAD_HEADER)
+        return -1;
+    *stream = payload + AB_PAYLOAD_HEADER;
+    *bytes = stream_bytes;
+    return 0;
+}
+
+/* Why the handoff refused, printed once the MMU is back off: a console write
+ * with the window mapped would fault, because the framebuffer lives outside
+ * the identity map. */
+static const char *boot_refusal;
+
 static int payload_format(void)
 {
     if (payload_format_memo) return payload_format_memo;
@@ -115,6 +139,10 @@ static int payload_format(void)
         payload[0] == 0x02 && payload[1] == 0x21 &&
         payload[2] == 0x4c && payload[3] == 0x18)
         format = AB_FMT_LZ4;
+    else if (payload && payload_bytes >= AB_PAYLOAD_HEADER &&
+             payload[0] == 'Y' && payload[1] == 'K' && payload[2] == 'A' &&
+             payload[3] == 'L')
+        format = AB_FMT_LZMA;
     else if (payload && payload_bytes >= 3 &&
              payload[0] == 0x1f && payload[1] == 0x8b && payload[2] == 8)
         format = AB_FMT_GZIP;
@@ -129,6 +157,7 @@ static const char *format_name(int format)
 {
     if (format == AB_FMT_LZ4) return "lz4";
     if (format == AB_FMT_GZIP) return "gzip";
+    if (format == AB_FMT_LZMA) return "lzma";
     if (format == AB_FMT_RAW) return "raw";
     return "none";
 }
@@ -273,11 +302,20 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
     lk_u64 image_size = 0;
     lk_u64 t0 = lk_cpu_ticks();
     lk_decode_window_on(AB_WINDOW_BLOCKS);
-    int error = format == AB_FMT_LZ4
-        ? lk_lz4_legacy_decode(payload, payload_bytes,
-                               (void *)(lk_uptr)AB_STAGE, AB_STAGE_CAP, &produced)
-        : lk_gzip_inflate(payload, payload_bytes,
-                          (void *)(lk_uptr)AB_STAGE, AB_STAGE_CAP, &produced);
+    const unsigned char *stream = payload;
+    lk_u64 stream_bytes = payload_bytes;
+    int error = 0;
+    if (format == AB_FMT_LZMA && payload_header(&stream, &stream_bytes))
+        error = -1;
+    else if (format == AB_FMT_LZ4)
+        error = lk_lz4_legacy_decode(stream, stream_bytes,
+                                     (void *)(lk_uptr)AB_STAGE, AB_STAGE_CAP, &produced);
+    else if (format == AB_FMT_LZMA)
+        error = lk_lzma_alone_decode(stream, stream_bytes,
+                                     (void *)(lk_uptr)AB_STAGE, AB_STAGE_CAP, &produced);
+    else
+        error = lk_gzip_inflate(stream, stream_bytes,
+                                (void *)(lk_uptr)AB_STAGE, AB_STAGE_CAP, &produced);
     if (error) {
         boot_refusal = error == -2 ? "payload magic mismatch"
                                    : "payload decode failed";

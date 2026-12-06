@@ -727,13 +727,19 @@ static _Noreturn void main_continue(void)
         struct lk_memory_range source = lk_xnu_embedded_payload();
         int embedded = source.size != 0;
         if (!embedded) source = initrd;
-        /* The packed initrd may carry the YUKXNU01 container gzip-compressed.
-         * ISIZE in the trailer states the byte count before any decode work;
-         * the inflated copy lands in a claimed window inside the cached
-         * decode map, so it passes the reserved-RAM checks below like any
-         * other payload. A failed inflate leaves the payload empty, which the
-         * prepare step then reports as missing. */
-        if (!embedded && source.size >= 18) {
+        /* The XNU container may be gzip-compressed, either as the packed
+         * initrd or as the embedded .xnu_payload section. ISIZE in the trailer
+         * states the byte count before any decode work; the inflated copy
+         * lands in a claimed window inside the cached decode map, so it passes
+         * the reserved-RAM checks below like any other payload. A failed
+         * inflate leaves the payload empty, which the prepare step then
+         * reports as missing.
+         *
+         * Compressing the embedded copy is what lets one image carry both the
+         * Android Image and XNU: the Mach-O shrinks from 11.2 MiB to 4.3 MiB,
+         * and the loader's kernel slot stays below the sizes this bootloader
+         * has already been proven to accept. */
+        if (source.size >= 18) {
             const unsigned char *stream =
                 (const unsigned char *)(lk_uptr)source.base;
             if (stream[0] == 0x1f && stream[1] == 0x8b && stream[2] == 8) {

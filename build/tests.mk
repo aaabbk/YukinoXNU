@@ -302,6 +302,15 @@ out/tests/lz4_test: build/tests/lz4_test.c application/compress/lz4.c applicatio
 
 test: out/tests/lz4_test
 
+# The Android payload is LZMA1 in a 28-byte YKAL container; the decoder must
+# reproduce xz byte-for-byte and refuse every malformed stream. Sanitizers are
+# omitted on purpose: this host's ASan runtime aborts before main on aarch64.
+out/tests/lzma_test: build/tests/lzma_test.c application/compress/lzma.c application/include/lk/lzma.h build/lk.mk
+	@mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -g $(APP_INCLUDE_FLAGS) $(filter %.c,$^) -o $@
+
+test: out/tests/lzma_test
+
 out/tests/ext4_test: build/tests/ext4_test.c application/ext4/read.c application/include/lk/ext4.h application/include/lk/endian.h
 	@mkdir -p $(@D)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined $(APP_INCLUDE_FLAGS) $(filter %.c,$^) -o $@

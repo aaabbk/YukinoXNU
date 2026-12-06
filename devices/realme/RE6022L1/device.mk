@@ -54,7 +54,18 @@ DISPLAY_DPI := 560
 # linked into the loader, so the Android entry never depends on a storage read
 # at boot time. The probe below stays as evidence that the UFS chain and the
 # GPT still agree with what was captured.
-ANDROID_KERNEL_PAYLOAD := out/RE6022L1-android-kernel.lz4
+#
+# LZMA instead of the vendor LZ4 frame: the Image decodes to 34.1 MiB, and the
+# vendor frame (16.5 MiB) plus the XNU payload (11.1 MiB) plus the loader no
+# longer fit one image. Re-encoding the *decoded* Image gives 9.9 MiB, so both
+# entries ride in one kernel slot of ~14.8 MiB, below the 17.0 MiB slot this
+# bootloader already loads today. The cost is the cached decode window, which
+# is where the range coder runs fast.
+ANDROID_KERNEL_FORMAT := lzma
+ANDROID_KERNEL_PAYLOAD := out/RE6022L1-android-kernel.lzma
+# XNU's Mach-O (11.1 MiB) shrinks to 4.3 MiB gzip; the loader inflates it in
+# the same decode window before lk_xnu_prepare sees it.
+XNU_PAYLOAD_COMPRESS := gzip
 CONTROLLER_MODULES += ufs
 DEVICE_SOURCES += devices/realme/RE6022L1/android/android_probe.c
 DEVICE_SOURCES += devices/realme/RE6022L1/android/android_boot.c

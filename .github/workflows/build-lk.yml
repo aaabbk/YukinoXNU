@@ -125,19 +125,20 @@ jobs:
       - name: Pack the payload with this device's boot arguments
         run: ./build.sh RE6022L1 release -j4 --target xnu-ufs-payload
 
-      # The bootstrap image carries the XNU payload instead of the Android
-      # kernel: both together would exceed the boot front the stock loader
-      # accepts. Android keeps booting from the loader job's own image, so this
-      # one is a separate product with a separate name.
+      # One image, both entries: the Android Image is LZMA in a YKAL container
+      # (10.4 MB) and the XNU payload is gzip (4.5 MB), so the kernel slot stays
+      # at ~15.5 MB, below the 17.8 MB slot this bootloader already loads. No
+      # storage read is needed for either, which is what keeps Android's
+      # ufshcd handoff exactly as it is today.
       # debug (LK_DEBUG=1) on purpose: it is the only variant that enables the
       # XNU trace sidecar (application/main.c gates the trace config on
       # LK_XNU_BOOTSTRAP && LK_DEBUG), and the first entry into a new kernel is
       # exactly when that trace is the only output left.
-      - name: Build the bootstrap loader with the payload embedded
+      - name: Build the combined loader with both payloads embedded
         run: >-
           ./build.sh RE6022L1 debug -j4 --xnu-bootstrap
           --xnu-bundle out/RE6022L1/xnu-ufs-root.bin
-          --set ANDROID_KERNEL_PAYLOAD= --set BOOT_IMAGE_SUFFIX=-xnu
+          --set BOOT_IMAGE_SUFFIX=-xnu
           --target all --target boot-v4
 
       - name: Show the kernel receipt
