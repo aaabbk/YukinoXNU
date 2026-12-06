@@ -163,6 +163,20 @@ void lk_ufs_decode_sense(struct lk_ufs_host *h,const unsigned char *data,unsigne
     }else return;
     h->sense_valid=1;
 }
+/* ufshcd waits for a pending doorbell to clear before reusing a slot; a single
+ * read turns a controller that is merely a little late into a hard BUSY, which
+ * is what stopped the boot_a header read after a run of successful commands. */
+#define DOORBELL_CLEAR_US 2000U
+static int doorbell_clear(struct lk_ufs_host *h)
+{
+    lk_u64 start=h->io.time_us(h->io.context);
+    for(;;){
+        if(!rd(h,0x58) && !rd(h,0x78))return 0;
+        lk_u64 waited=h->io.time_us(h->io.context)-start;
+        if(waited>=DOORBELL_CLEAR_US){h->db_wait_us=(lk_u32)waited;return LK_BLOCK_BUSY;}
+    }
+}
+
 static int transfer(struct lk_ufs_host *h,unsigned char lun,const unsigned char *cdb,unsigned cdb_len,
                      void *out,lk_u32 count,int management,const unsigned char *query,int data_out)
 {
@@ -174,7 +188,8 @@ static int transfer(struct lk_ufs_host *h,unsigned char lun,const unsigned char 
     h->opcode=cdb_len ? cdb[0]:0;h->lun=lun;
     lk_ufs_decode_sense(h,0,0);
     unsigned char *mem=h->io.memory,*req=mem+UCD,*rsp=mem+RESPONSE;
-    if(rd(h,0x58) || rd(h,0x78)){h->ready=0;return LK_BLOCK_BUSY;}
+    {int busy=doorbell_clear(h);
+     if(busy){h->ready=0;return busy;}}
     memset(mem,0,32);memset(req,0,1024);
     req[0]=management==1 ? 0:query_command ? 0x16:1;req[1]=count ? (data_out ? 0x20:0x40):0;req[2]=lun;req[3]=0; /* task tag equals the owned transfer slot (slot 0). */
     for(unsigned i=0;i<4;++i)req[12+i]=(unsigned char)(count>>(24-i*8));

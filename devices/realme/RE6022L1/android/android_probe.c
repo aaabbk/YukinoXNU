@@ -235,6 +235,8 @@ static void ufs_report(int status)
         line[n++] = '/';
         n = put_hex(n, line, host.ascq);
     }
+    n = put(n, line, " dbw=");
+    n = put_dec(n, line, host.db_wait_us);
     n = put(n, line, " ua=");
     n = put_dec(n, line, ufs_ua);
     n = put(n, line, " st=");
@@ -305,7 +307,9 @@ static int ufs_probe(void)
         n = put_hex(n, line, io.read32(io.context, 0x2240));
         n = put(n, line, " dma=");
         n = put_hex(n, line, (lk_u32)io.physical);
-        n = put(n, line, " ua=");
+        n = put(n, line, " dbw=");
+    n = put_dec(n, line, host.db_wait_us);
+    n = put(n, line, " ua=");
     n = put_dec(n, line, ufs_ua);
     n = put(n, line, " st=");
     n = put_dec(n, line, ufs_start);

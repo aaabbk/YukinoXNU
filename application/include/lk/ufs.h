@@ -9,6 +9,8 @@ struct lk_ufs_host {
     struct lk_dma_io io;
     struct lk_ufs_snapshot snapshot;
     lk_u32 timeout_us, stage, ocs, scsi_status, response, query_status;
+    /* Microseconds spent waiting for a pending doorbell to clear. */
+    lk_u32 db_wait_us;
     unsigned char tag, sense_key, asc, ascq;
     unsigned char response_code, opcode, lun, sense_format, sense_valid, sense_length, sense_from_request;
     unsigned char sense[18];
