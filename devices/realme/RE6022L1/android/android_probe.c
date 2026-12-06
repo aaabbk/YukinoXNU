@@ -81,6 +81,7 @@ static int io_ready;
 static char ufs_path[16];
 static lk_u32 ufs_path_len, ufs_enabled, ufs_spec, ufs_manufacturer;
 static int ufs_init_error;
+static lk_u32 ufs_ua, ufs_start;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -234,6 +235,10 @@ static void ufs_report(int status)
         line[n++] = '/';
         n = put_hex(n, line, host.ascq);
     }
+    n = put(n, line, " ua=");
+    n = put_dec(n, line, ufs_ua);
+    n = put(n, line, " st=");
+    n = put_dec(n, line, ufs_start);
     n = put(n, line, " init=");
     if (ufs_init_error < 0) n = put(n, line, "-");
     n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
@@ -300,7 +305,11 @@ static int ufs_probe(void)
         n = put_hex(n, line, io.read32(io.context, 0x2240));
         n = put(n, line, " dma=");
         n = put_hex(n, line, (lk_u32)io.physical);
-        n = put(n, line, " init=");
+        n = put(n, line, " ua=");
+    n = put_dec(n, line, ufs_ua);
+    n = put(n, line, " st=");
+    n = put_dec(n, line, ufs_start);
+    n = put(n, line, " init=");
     if (ufs_init_error < 0) n = put(n, line, "-");
     n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
     n = put(n, line, " en=");
@@ -448,24 +457,44 @@ static int ufs_probe(void)
         if (!(info.enabled_luns & (1U << lun))) continue;
         ufs_stage = 8;
         const unsigned char tur[6] = {0};
-        /* A device that has just been reset answers the first command with
-         * UNIT ATTENTION (sense key 6, ASC 0x29) and clears it once reported,
-         * so give every LUN two attempts before deciding it is unusable. */
+        /* Retry policy taken from drivers/scsi/scsi_error.c
+         * scsi_check_sense():
+         *   key 2 / ASC 4 / ASCQ 1 -> NEEDS_RETRY (becoming ready)
+         *   key 2 / ASC 4 / ASCQ 2 -> device not started; the midlayer wakes
+         *                             the error handler to start it
+         *   key 6 (UNIT ATTENTION) -> reported as SUCCESS and reissued once by
+         *                             the completion path, not looped on
+         * Anything else is a real refusal and repeating it only burns boot
+         * time, so the loop stops there.
+         */
         error = -1;
-        for (unsigned wait = 0; wait < 10; ++wait) {
+        unsigned ua_retries = 0, start_retries = 0;
+        for (unsigned wait = 0; wait < 12; ++wait) {
             error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
             if (!error) break;
-            /* Two conditions are worth retrying, and both are transient:
-             *   key 2/ASC 4  - logical unit still initialising, and
-             *   key 6        - UNIT ATTENTION, which a device raises once
-             *                  after a reset (ASC 0x29) and clears when read.
-             * Anything else is a real refusal; repeating it wastes the boot. */
             if (!host.ready) break;
-            if (host.sense_key != 2 && host.sense_key != 6) break;
-            lk_u64 pause = now_us(0);
-            const lk_u32 step_us = 50000;   /* 50 ms between readiness polls */
-            while (now_us(0) - pause < step_us) { __asm__ volatile("yield"); }
+            if (host.sense_key == 6) {
+                /* One reissue consumes the latched condition. */
+                if (ua_retries++) break;
+                continue;
+            }
+            if (host.sense_key == 2 && host.asc == 4) {
+                if (host.ascq == 2) {
+                    /* Not started: start it, as the error handler would. */
+                    if (start_retries >= 2) break;
+                    ++start_retries;
+                    (void)lk_ufs_device_activate(&host);
+                } else if (host.ascq != 1) {
+                    break;
+                }
+                lk_u64 pause = now_us(0);
+                while (now_us(0) - pause < 100000) { __asm__ volatile("yield"); }
+                continue;
+            }
+            break;
         }
+        ufs_ua += ua_retries;
+        ufs_start += start_retries;
         if (error) { if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '1'; continue; }
         ufs_stage = 9;
         if (lk_ufs_device_open(&host, lun, &device, &disk)) {
