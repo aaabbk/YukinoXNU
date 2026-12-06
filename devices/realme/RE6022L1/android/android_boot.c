@@ -313,7 +313,7 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
     /* Last note before control leaves this loader: if the next boot's pstore
      * holds "ab jump" and no kernel log, the handoff completed and the kernel
      * died before it could print. */
-    lk_platform_note_long(7, "ab jump fdt=1 copy=1");
+    lk_platform_note_long(7, "ab smc c2000115 entry fdt");
     lk_puts("YukinoXNU: Android entering stock kernel\n");
     lk_android_chain_entry((void *)(lk_uptr)tree->data, (void *)(lk_uptr)source,
                            image_size, (void *)(lk_uptr)AB_ENTRY,
