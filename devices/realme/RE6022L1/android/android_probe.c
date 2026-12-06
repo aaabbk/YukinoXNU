@@ -114,25 +114,38 @@ static lk_u64 now_us(void *context)
     return lk_cpu_ticks_to_us(lk_cpu_ticks(), lk_cpu_counter_frequency());
 }
 
-static lk_u32 put(lk_u32 n, char *out, const char *text)
+/* Every caller builds its diagnostic line in a fixed local array and then
+ * hands it to a note slot that truncates at 220 bytes. The field list grew past
+ * one of those arrays once already: a 216-byte line went into char[200] and
+ * overwrote the saved return address, which is why the loader jumped into the
+ * middle of its own note text. The writers therefore take the destination
+ * capacity and stop writing instead of trusting the field list to stay short.
+ * The last 24 bytes stay free for the separators the callers append by hand
+ * and for the terminator. */
+#define PUT_RESERVE 24U
+
+static lk_u32 put(lk_u32 n, char *out, lk_u32 capacity, const char *text)
 {
-    while (*text) out[n++] = *text++;
+    while (*text && n + PUT_RESERVE < capacity) out[n++] = *text++;
     return n;
 }
 
-static lk_u32 put_dec(lk_u32 n, char *out, lk_u32 value)
+static lk_u32 put_dec(lk_u32 n, char *out, lk_u32 capacity, lk_u32 value)
 {
     char tmp[10];
     lk_u32 digits = 0;
+    if (n + PUT_RESERVE >= capacity) return n;
     do { tmp[digits++] = (char)('0' + value % 10U); value /= 10U; } while (value);
-    while (digits) out[n++] = tmp[--digits];
+    while (digits && n + PUT_RESERVE < capacity) out[n++] = tmp[--digits];
     return n;
 }
 
-static lk_u32 put_hex(lk_u32 n, char *out, lk_u32 value)
+static lk_u32 put_hex(lk_u32 n, char *out, lk_u32 capacity, lk_u32 value)
 {
     const char digits[] = "0123456789abcdef";
-    for (int shift = 28; shift >= 0; shift -= 4) out[n++] = digits[(value >> shift) & 15];
+    if (n + PUT_RESERVE >= capacity) return n;
+    for (int shift = 28; shift >= 0 && n + PUT_RESERVE < capacity; shift -= 4)
+        out[n++] = digits[(value >> shift) & 15];
     return n;
 }
 
@@ -201,68 +214,68 @@ static void ufs_report(int status)
         blob(30, 0x42474552U, reg.base + 0x100UL, 0x80U / 4U);
         blob(31, 0x43474552U, UFS_AO, 8U);
     }
-    char line[200];
-    lk_u32 n = put(0, line, status ? "ufs fail stage=" : "ufs ok stage=");
-    n = put_dec(n, line, ufs_stage);
+    char line[256];
+    lk_u32 n = put(0, line, sizeof(line), status ? "ufs fail stage=" : "ufs ok stage=");
+    n = put_dec(n, line, sizeof(line), ufs_stage);
     if (status) {
-        n = put(n, line, " ref=");
-        if (status < 0) n = put(n, line, "-");
-        n = put_dec(n, line, (lk_u32)(status < 0 ? -status : status));
+        n = put(n, line, sizeof(line), " ref=");
+        if (status < 0) n = put(n, line, sizeof(line), "-");
+        n = put_dec(n, line, sizeof(line), (lk_u32)(status < 0 ? -status : status));
     }
     /* path and the host stage come first: the note slot truncates at 220 bytes
      * and these two decide what the next step is. */
-    n = put(n, line, " path=");
+    n = put(n, line, sizeof(line), " path=");
     if (ufs_path_len) { for (lk_u32 i = 0; i < ufs_path_len; ++i) line[n++] = ufs_path[i]; }
     else line[n++] = '-';
-    n = put(n, line, " htree=");
+    n = put(n, line, sizeof(line), " htree=");
     line[n++] = (char)('0' + (have_tree ? 1 : 0));
     if (io_ready) {
-        n = put(n, line, " hst=");
-        n = put_dec(n, line, host.stage);
-        n = put(n, line, " hce=");
-        n = put_hex(n, line, io.read32(io.context, 0x34));
-        n = put(n, line, " hcs=");
-        n = put_hex(n, line, io.read32(io.context, 0x30));
-        n = put(n, line, " dbw=");
-        n = put_dec(n, line, host.db_wait_us);
-        n = put(n, line, " is=");
-        n = put_hex(n, line, io.read32(io.context, 0x20));
-        n = put(n, line, " ocs=");
-        n = put_dec(n, line, host.ocs);
-        n = put(n, line, " ss=");
-        n = put_dec(n, line, host.scsi_status);
-        n = put(n, line, " sk=");
-        n = put_dec(n, line, host.sense_key);
-        n = put(n, line, " asc=");
-        n = put_hex(n, line, host.asc);
+        n = put(n, line, sizeof(line), " hst=");
+        n = put_dec(n, line, sizeof(line), host.stage);
+        n = put(n, line, sizeof(line), " hce=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x34));
+        n = put(n, line, sizeof(line), " hcs=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x30));
+        n = put(n, line, sizeof(line), " dbw=");
+        n = put_dec(n, line, sizeof(line), host.db_wait_us);
+        n = put(n, line, sizeof(line), " is=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x20));
+        n = put(n, line, sizeof(line), " ocs=");
+        n = put_dec(n, line, sizeof(line), host.ocs);
+        n = put(n, line, sizeof(line), " ss=");
+        n = put_dec(n, line, sizeof(line), host.scsi_status);
+        n = put(n, line, sizeof(line), " sk=");
+        n = put_dec(n, line, sizeof(line), host.sense_key);
+        n = put(n, line, sizeof(line), " asc=");
+        n = put_hex(n, line, sizeof(line), host.asc);
         line[n++] = '/';
-        n = put_hex(n, line, host.ascq);
+        n = put_hex(n, line, sizeof(line), host.ascq);
     }
-    n = put(n, line, " part=");
-    n = put_hex(n, line, (lk_u32)ufs_part_first);
+    n = put(n, line, sizeof(line), " part=");
+    n = put_hex(n, line, sizeof(line), (lk_u32)ufs_part_first);
     line[n++] = '+';
-    n = put_hex(n, line, (lk_u32)ufs_part_blocks);
-    n = put(n, line, " ua=");
-    n = put_dec(n, line, ufs_ua);
-    n = put(n, line, " st=");
-    n = put_dec(n, line, ufs_start);
-    n = put(n, line, " init=");
-    if (ufs_init_error < 0) n = put(n, line, "-");
-    n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
-    n = put(n, line, " en=");
-    n = put_hex(n, line, ufs_enabled);
+    n = put_hex(n, line, sizeof(line), (lk_u32)ufs_part_blocks);
+    n = put(n, line, sizeof(line), " ua=");
+    n = put_dec(n, line, sizeof(line), ufs_ua);
+    n = put(n, line, sizeof(line), " st=");
+    n = put_dec(n, line, sizeof(line), ufs_start);
+    n = put(n, line, sizeof(line), " init=");
+    if (ufs_init_error < 0) n = put(n, line, sizeof(line), "-");
+    n = put_dec(n, line, sizeof(line), (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
+    n = put(n, line, sizeof(line), " en=");
+    n = put_hex(n, line, sizeof(line), ufs_enabled);
     {
         lk_u32 wb = 0, wa = 0, ws = 0;
         (void)lk_platform_watchdog_words(&wb, &wa, &ws);
-        n = put(n, line, " wdt=");
-        n = put_hex(n, line, wb);
+        n = put(n, line, sizeof(line), " wdt=");
+        n = put_hex(n, line, sizeof(line), wb);
         line[n++] = '/';
-        n = put_hex(n, line, wa);
+        n = put_hex(n, line, sizeof(line), wa);
         line[n++] = '/';
-        n = put_hex(n, line, ws);
+        n = put_hex(n, line, sizeof(line), ws);
     }
-    n = put(n, line, " dma=");
-    if (io_ready) n = put_hex(n, line, (lk_u32)io.physical);
+    n = put(n, line, sizeof(line), " dma=");
+    if (io_ready) n = put_hex(n, line, sizeof(line), (lk_u32)io.physical);
     line[n] = 0;
     if (ufs_detail[0]) {
         /* Cold-probe detail is longer than one line allows; it lives in its own
@@ -298,59 +311,59 @@ static int ufs_probe(void)
     struct lk_ufs_snapshot snap;
     if (!lk_ufs_snapshot(&io, &snap)) {
         char line[64];
-        lk_u32 n = put(0, line, "ufs r ");
-        n = put_hex(n, line, snap.cap);    line[n++] = ' ';
-        n = put_hex(n, line, snap.version); line[n++] = ' ';
-        n = put_hex(n, line, snap.enable);  line[n++] = ' ';
-        n = put_hex(n, line, snap.status);  line[n++] = ' ';
-        n = put_hex(n, line, snap.doorbell);
+        lk_u32 n = put(0, line, sizeof(line), "ufs r ");
+        n = put_hex(n, line, sizeof(line), snap.cap);    line[n++] = ' ';
+        n = put_hex(n, line, sizeof(line), snap.version); line[n++] = ' ';
+        n = put_hex(n, line, sizeof(line), snap.enable);  line[n++] = ' ';
+        n = put_hex(n, line, sizeof(line), snap.status);  line[n++] = ' ';
+        n = put_hex(n, line, sizeof(line), snap.doorbell);
         /* MT6985 decides "legacy queue vs vendor MCQ" from 0x28 bit 0, and the
          * IP generation from 0x2240. MT6989 has no such helper yet, so record
          * both words and decide from the value instead of assuming. */
-        n = put(n, line, " q=");
-        n = put_hex(n, line, io.read32(io.context, 0x28));
-        n = put(n, line, " ip=");
-        n = put_hex(n, line, io.read32(io.context, 0x2240));
-        n = put(n, line, " dma=");
-        n = put_hex(n, line, (lk_u32)io.physical);
-        n = put(n, line, " dbw=");
-    n = put_dec(n, line, host.db_wait_us);
-    n = put(n, line, " part=");
-    n = put_hex(n, line, (lk_u32)ufs_part_first);
+        n = put(n, line, sizeof(line), " q=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x28));
+        n = put(n, line, sizeof(line), " ip=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x2240));
+        n = put(n, line, sizeof(line), " dma=");
+        n = put_hex(n, line, sizeof(line), (lk_u32)io.physical);
+        n = put(n, line, sizeof(line), " dbw=");
+    n = put_dec(n, line, sizeof(line), host.db_wait_us);
+    n = put(n, line, sizeof(line), " part=");
+    n = put_hex(n, line, sizeof(line), (lk_u32)ufs_part_first);
     line[n++] = '+';
-    n = put_hex(n, line, (lk_u32)ufs_part_blocks);
-    n = put(n, line, " ua=");
-    n = put_dec(n, line, ufs_ua);
-    n = put(n, line, " st=");
-    n = put_dec(n, line, ufs_start);
-    n = put(n, line, " init=");
-    if (ufs_init_error < 0) n = put(n, line, "-");
-    n = put_dec(n, line, (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
-    n = put(n, line, " en=");
-    n = put_hex(n, line, ufs_enabled);
+    n = put_hex(n, line, sizeof(line), (lk_u32)ufs_part_blocks);
+    n = put(n, line, sizeof(line), " ua=");
+    n = put_dec(n, line, sizeof(line), ufs_ua);
+    n = put(n, line, sizeof(line), " st=");
+    n = put_dec(n, line, sizeof(line), ufs_start);
+    n = put(n, line, sizeof(line), " init=");
+    if (ufs_init_error < 0) n = put(n, line, sizeof(line), "-");
+    n = put_dec(n, line, sizeof(line), (lk_u32)(ufs_init_error < 0 ? -ufs_init_error : ufs_init_error));
+    n = put(n, line, sizeof(line), " en=");
+    n = put_hex(n, line, sizeof(line), ufs_enabled);
     {
         lk_u32 wb = 0, wa = 0, ws = 0;
         (void)lk_platform_watchdog_words(&wb, &wa, &ws);
-        n = put(n, line, " wdt=");
-        n = put_hex(n, line, wb);
+        n = put(n, line, sizeof(line), " wdt=");
+        n = put_hex(n, line, sizeof(line), wb);
         line[n++] = '/';
-        n = put_hex(n, line, wa);
+        n = put_hex(n, line, sizeof(line), wa);
         line[n++] = '/';
-        n = put_hex(n, line, ws);
+        n = put_hex(n, line, sizeof(line), ws);
     }
-    n = put(n, line, " spec=");
-    n = put_hex(n, line, ufs_spec);
-    n = put(n, line, " mf=");
-    n = put_hex(n, line, ufs_manufacturer);
-    n = put(n, line, " path=");
+    n = put(n, line, sizeof(line), " spec=");
+    n = put_hex(n, line, sizeof(line), ufs_spec);
+    n = put(n, line, sizeof(line), " mf=");
+    n = put_hex(n, line, sizeof(line), ufs_manufacturer);
+    n = put(n, line, sizeof(line), " path=");
     if (ufs_path_len) { for (lk_u32 i = 0; i < ufs_path_len; ++i) line[n++] = ufs_path[i]; }
     else line[n++] = '-';
-    n = put(n, line, " ir=");
-        n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
+    n = put(n, line, sizeof(line), " ir=");
+        n = put_hex(n, line, sizeof(line), (lk_u32)lk_boot_status.initrd_start);
         line[n++] = '-';
-        n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_end);
-        n = put(n, line, " ce=");
-        n = put_hex(n, line, (lk_u32)(lk_uptr)__core_end);
+        n = put_hex(n, line, sizeof(line), (lk_u32)lk_boot_status.initrd_end);
+        n = put(n, line, sizeof(line), " ce=");
+        n = put_hex(n, line, sizeof(line), (lk_u32)(lk_uptr)__core_end);
         line[n] = 0;
         lk_platform_note_long(3, line);
     }
@@ -386,29 +399,29 @@ static int ufs_probe(void)
     blob(30, 0x42474552U, reg.base + 0x100UL, 0x80U / 4U); /* REGB */
     blob(31, 0x43474552U, UFS_AO, 8U);                     /* REGC */
     if (error) {
-        char line[200];
-        lk_u32 n = put(0, line, "ufs cold fail st=");
-        n = put_dec(n, line, link.stage);
-        n = put(n, line, " e=-");
-        n = put_dec(n, line, (lk_u32)(error < 0 ? -error : error));
-        n = put(n, line, " fw=");
-        n = put_dec(n, line, link.firmware_command);
+        char line[256];
+        lk_u32 n = put(0, line, sizeof(line), "ufs cold fail st=");
+        n = put_dec(n, line, sizeof(line), link.stage);
+        n = put(n, line, sizeof(line), " e=-");
+        n = put_dec(n, line, sizeof(line), (lk_u32)(error < 0 ? -error : error));
+        n = put(n, line, sizeof(line), " fw=");
+        n = put_dec(n, line, sizeof(line), link.firmware_command);
         line[n++] = ':';
-        n = put_hex(n, line, (lk_u32)link.firmware_result);
-        n = put(n, line, " rc=");
-        n = put_hex(n, line, link.refclk_before);
+        n = put_hex(n, line, sizeof(line), (lk_u32)link.firmware_result);
+        n = put(n, line, sizeof(line), " rc=");
+        n = put_hex(n, line, sizeof(line), link.refclk_before);
         line[n++] = '/';
-        n = put_hex(n, line, link.refclk_after);
-        n = put(n, line, " ao=");
-        n = put_hex(n, line, window_read(ao.context, 0xc));
-        n = put(n, line, " pdn=");
-        n = put_hex(n, line, window_read(pdn.context, 0xc));
-        n = put(n, line, " hce=");
-        n = put_hex(n, line, io.read32(io.context, 0x34));
-        n = put(n, line, " hcs=");
-        n = put_hex(n, line, io.read32(io.context, 0x30));
-        n = put(n, line, " su=");
-        n = put_dec(n, line, link.startup_count);
+        n = put_hex(n, line, sizeof(line), link.refclk_after);
+        n = put(n, line, sizeof(line), " ao=");
+        n = put_hex(n, line, sizeof(line), window_read(ao.context, 0xc));
+        n = put(n, line, sizeof(line), " pdn=");
+        n = put_hex(n, line, sizeof(line), window_read(pdn.context, 0xc));
+        n = put(n, line, sizeof(line), " hce=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x34));
+        n = put(n, line, sizeof(line), " hcs=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x30));
+        n = put(n, line, sizeof(line), " su=");
+        n = put_dec(n, line, sizeof(line), link.startup_count);
         line[n] = 0;
         /* Keep it for the caller's summary: the previous build wrote the same
          * slot twice and the failure description was lost. */
@@ -423,25 +436,25 @@ static int ufs_probe(void)
          * means the UTRL base/run-stop readback disagreed, 3 means a queue
          * was still busy, 2 means the controller state itself was rejected. */
         blob(7, 0x44474552U, reg.base, 0x100U / 4U);   /* REGD: HCI low after */
-        char line[200];
-        lk_u32 n = put(0, line, "ufs open st=");
-        n = put_dec(n, line, host.stage);
-        n = put(n, line, " dma=");
-        n = put_hex(n, line, (lk_u32)io.physical);
-        n = put(n, line, " u50=");
-        n = put_hex(n, line, io.read32(io.context, 0x50));
-        n = put(n, line, " u54=");
-        n = put_hex(n, line, io.read32(io.context, 0x54));
-        n = put(n, line, " u60=");
-        n = put_hex(n, line, io.read32(io.context, 0x60));
-        n = put(n, line, " i58=");
-        n = put_hex(n, line, io.read32(io.context, 0x58));
-        n = put(n, line, " i78=");
-        n = put_hex(n, line, io.read32(io.context, 0x78));
-        n = put(n, line, " hce=");
-        n = put_hex(n, line, io.read32(io.context, 0x34));
-        n = put(n, line, " hcs=");
-        n = put_hex(n, line, io.read32(io.context, 0x30));
+        char line[256];
+        lk_u32 n = put(0, line, sizeof(line), "ufs open st=");
+        n = put_dec(n, line, sizeof(line), host.stage);
+        n = put(n, line, sizeof(line), " dma=");
+        n = put_hex(n, line, sizeof(line), (lk_u32)io.physical);
+        n = put(n, line, sizeof(line), " u50=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x50));
+        n = put(n, line, sizeof(line), " u54=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x54));
+        n = put(n, line, sizeof(line), " u60=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x60));
+        n = put(n, line, sizeof(line), " i58=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x58));
+        n = put(n, line, sizeof(line), " i78=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x78));
+        n = put(n, line, sizeof(line), " hce=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x34));
+        n = put(n, line, sizeof(line), " hcs=");
+        n = put_hex(n, line, sizeof(line), io.read32(io.context, 0x30));
         line[n] = 0;
         for (lk_u32 i = 0; i <= n && i < sizeof(ufs_detail); ++i) ufs_detail[i] = line[i];
         return error;
@@ -546,14 +559,14 @@ static int ufs_probe(void)
         for (unsigned i = 0; i < 8; ++i)
             if (dma[i] != (unsigned char)magic[i]) return -8;
         char line[96];
-        lk_u32 n = put(0, line, "ufs boot_a lun=");
-        n = put_dec(n, line, lun);
-        n = put(n, line, " k=");
-        n = put_dec(n, line, read_le32(dma + 8));
-        n = put(n, line, " r=");
-        n = put_dec(n, line, read_le32(dma + 12));
-        n = put(n, line, " h=");
-        n = put_dec(n, line, read_le32(dma + 40));
+        lk_u32 n = put(0, line, sizeof(line), "ufs boot_a lun=");
+        n = put_dec(n, line, sizeof(line), lun);
+        n = put(n, line, sizeof(line), " k=");
+        n = put_dec(n, line, sizeof(line), read_le32(dma + 8));
+        n = put(n, line, sizeof(line), " r=");
+        n = put_dec(n, line, sizeof(line), read_le32(dma + 12));
+        n = put(n, line, sizeof(line), " h=");
+        n = put_dec(n, line, sizeof(line), read_le32(dma + 40));
         line[n] = 0;
         /* Keep the header next to the snapshot instead of replacing it. */
         lk_platform_note_long(9, line);
