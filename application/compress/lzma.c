@@ -233,18 +233,10 @@ int lk_lzma_alone_decode(const unsigned char *stream, lk_u64 stream_len,
         s->code = (s->code << 8) | (unsigned)lzma_in_byte(s);
     if (s->in_overrun) return -1;
 
-    /* Inflating 48 MiB with the MMU and D-cache off takes a while, so report
-     * every 4 MiB. Without it a long decode is indistinguishable from a hang. */
-    lk_u64 progress = 0;
+    /* No progress printing here: this is a codec, not a chainloader. The
+     * caller owns the console and can report around the call, which also
+     * keeps the module free of the device's LK_DEBUG plumbing. */
     for (;;) {
-        if (s->out_len >= progress) {
-            progress = s->out_len + 0x400000ULL;
-#ifdef LK_DEBUG
-            lk_puts("YukinoXNU: Android decode ");
-            lk_putdec(s->out_len);
-            lk_puts("\n");
-#endif
-        }
         if (s->in_overrun) return -1;
         if (s->out_full) break; /* cap reached: caller checks the count */
         unsigned pos_state =
