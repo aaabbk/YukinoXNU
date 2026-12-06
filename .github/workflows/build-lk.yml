@@ -129,9 +129,13 @@ jobs:
       # kernel: both together would exceed the boot front the stock loader
       # accepts. Android keeps booting from the loader job's own image, so this
       # one is a separate product with a separate name.
+      # debug (LK_DEBUG=1) on purpose: it is the only variant that enables the
+      # XNU trace sidecar (application/main.c gates the trace config on
+      # LK_XNU_BOOTSTRAP && LK_DEBUG), and the first entry into a new kernel is
+      # exactly when that trace is the only output left.
       - name: Build the bootstrap loader with the payload embedded
         run: >-
-          ./build.sh RE6022L1 release -j4 --xnu-bootstrap
+          ./build.sh RE6022L1 debug -j4 --xnu-bootstrap
           --xnu-bundle out/RE6022L1/xnu-ufs-root.bin
           --set ANDROID_KERNEL_PAYLOAD= --set BOOT_IMAGE_SUFFIX=-xnu
           --target all --target boot-v4
