@@ -161,7 +161,7 @@ int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *rang
     }
     {
         lk_u32 before = 0, after = 0;
-#if defined(LK_KEEP_WATCHDOG)
+#if LK_KEEP_WATCHDOG
         /* Diagnostic build: leave the AP watchdog armed so the SoC resets
          * itself (warm reset keeps ramoops) instead of waiting for a forced
          * power-key reset, which can drop DRAM contents. */
@@ -209,7 +209,7 @@ void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree)
     (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(resource.base + 0x24), &last);
     lk_puts("YukinoXNU: AP watchdog last_status="); lk_puthex(last);
     lk_puts(" mode="); lk_puthex(mode); lk_puts("\n");
-#ifndef LK_KEEP_WATCHDOG
+#if !LK_KEEP_WATCHDOG
     lk_u32 after = 0;
     (void)mt6989_watchdog_stop((volatile void *)(lk_uptr)resource.base,
                                resource.size, &mode, &after);
