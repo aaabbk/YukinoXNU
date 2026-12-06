@@ -419,11 +419,14 @@ def make_options(source, jobs):
                "TARGET_CONFIGS": "RELEASE ARM64 VMAPPLE", "VERBOSE": "YES", "RC_DARWIN_KERNEL_VERSION": "22.6.0"}
     # Upstream tracks command-line flags, including for assembly. Changing our
     # wrappers/profile must invalidate objects just like changing the compiler.
+    config = native_configuration(str(selected_device()))
     options["OTHER_CFLAGS"] = ("-DYUKINO_BUILD_ABI_HASH=" + build_fingerprint()[:16] +
                               " -I" + str(ROOT / "application/include") +
                               " -I" + str(ROOT / "platform/common/include") +
                               "".join(" -I" + str(ROOT / item) for item in
-                                      native_configuration(str(selected_device()))["PLATFORM_INCLUDES"].split()) +
+                                      config["PLATFORM_INCLUDES"].split()) +
+                              "".join(" " + flag for flag in
+                                      config.get("XNU_PLATFORM_FLAGS", "").split()) +
                               " -I" + str(source / "iokit/Kernel/arm/yukino_hid"))
     warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict"
     options["WARNFLAGS_STD"] = "-Wall -Wextra -Werror " + " ".join("-Wno-" + name for name in warnings.split())

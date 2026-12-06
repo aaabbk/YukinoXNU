@@ -14,6 +14,7 @@ int mt6989_ufs_resources(const struct lk_fdt *tree, struct lk_memory_range *rang
  * MT6985: dts/live.dts has syscon@112b8000 "mediatek,mt6989-ufscfg_ao" and
  * syscon@112bb000 "mediatek,mt6989-ufscfg_pdn". The cold-probe sequence below
  * is therefore shared with the MT6985 port instead of duplicated. */
+int mt6985_ufs_legacy_mode(const struct lk_dma_io *, lk_u32 *);
 int mt6985_ufs_prepare(const struct lk_dma_io *, const struct lk_dma_io *,
                        const struct lk_dma_io *, struct lk_ufs_link_state *, int);
 int mt6985_ufs_power(const struct lk_dma_io *, struct lk_ufs_power_state *, unsigned);

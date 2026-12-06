@@ -17,6 +17,7 @@
 #include <lk/smp.h>
 #include <lk/secure_rng.h>
 #include <lk/fdt.h>
+#include <platform/xnu.h>
 #include <platform/watchdog.h>
 #include <lk/log.h>
 #include <lk/device.h>
@@ -274,13 +275,24 @@ void lk_platform_xnu_profile(struct lk_xnu_profile *profile)
     *profile = (struct lk_xnu_profile){0};
     profile->model = "YukinoXNU MT6989";
     profile->compatible = "mediatek,mt6989";
-    profile->unavailable = "MT6989 XNU: not built in this M1 image";
+    profile->resources = mt6989_xnu_resources;
+#ifdef LK_XNU_BOOTSTRAP
+    /* First bring-up runs on one CPU: the MT6989 PSCI affinity map is not
+     * verified yet (lk_platform_smp_config refuses above), so declaring SMP
+     * would promise secondaries that nobody can start. The single-CPU handoff
+     * still makes LK confirm every other PE is OFF before the jump.
+     */
+    profile->single_cpu = 1;
+    profile->psci_method = LK_PSCI_SMC;
+    profile->sparse_memory = 1;
+    profile->describe = mt6989_xnu_describe;
+    profile->trace_io = mt6989_xnu_trace_io;
+    profile->unavailable = 0;
+#else
+    profile->unavailable = "MT6989 XNU: select the native bring-up build";
+#endif
 }
 
-int lk_platform_secure_rng_config(const struct lk_fdt *tree, struct lk_secure_rng_config *cfg)
-{
-    (void)tree;
-    if (cfg) *cfg = (struct lk_secure_rng_config){0};
-    /* M1 has no ADT consumer yet; leave the SMC source disabled. */
-    return -1;
-}
+/* The secure-RNG config comes from platform/mediatek/MT6985/entropy/entropy.c
+ * (included by platform.mk): MT6989's live DT carries the same "arm,sec-rng"
+ * node, so the parser and the 0x026a SiP call are shared, not duplicated. */

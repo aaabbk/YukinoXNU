@@ -1,6 +1,8 @@
-# realme Neo7 (RMX5060 / RE6022L1, MT6989): M1 loader-only bring-up.
-# XNU stays off until the UFS/PMIF/display bring-up is ported; this product
-# exists to compile and pack a bootable LK with the captured stock inputs.
+# realme Neo7 (RMX5060 / RE6022L1, MT6989): loader bring-up plus the XNU port.
+# The loader side is proven (menu, input, display handoff, Android chainload).
+# The XNU side is being ported from the MT6985 model: the kernel now builds for
+# this device, and the boot entry stays gated until the bring-up profile is
+# wired, so a normal image never advertises a kernel it cannot start.
 SOC_VENDOR := mediatek
 SOC := MT6989
 # The Miuix boot menu is the product's own interface: with the flag unset the
@@ -14,8 +16,11 @@ include $(PLATFORM_CONFIG)
 
 DIAGNOSTIC ?= ramoops-display
 DEVICE_DIAGNOSTICS := ramoops ramoops-display
-XNU_NATIVE_SUPPORTED := 0
-XNU_CPU_COUNT := 8
+XNU_NATIVE_SUPPORTED := 1
+# One CPU until the MT6989 PSCI affinity map is verified (lk_platform_smp_config
+# refuses, so the profile declares a single-CPU handoff). Raising this without
+# the map would promise secondaries that cannot be started.
+XNU_CPU_COUNT := 1
 XNU_UFS_ROOT_PARTITION := userdata
 
 # Captured from the RMX5060 flash package (same bytes as the live boot_a dump).

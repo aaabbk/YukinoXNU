@@ -7,14 +7,27 @@
 
 static int firmware_source;
 
+static int entropy_protocol(const void *value, unsigned size)
+{
+    /* One SMCCC protocol, two names: "mediatek,mt6985-sec-rng" is what the
+     * corot ADT has always published, "yukino,arm-sec-rng" names the same
+     * "arm,sec-rng" DT contract neutrally and is what MT6989 publishes. Both
+     * carry the identical method-fid/argument pair, so accepting either does
+     * not widen what the loader may ask the firmware to do.
+     */
+    return (size == sizeof("mediatek,mt6985-sec-rng") &&
+            !memcmp(value, "mediatek,mt6985-sec-rng", size)) ||
+           (size == sizeof("yukino,arm-sec-rng") &&
+            !memcmp(value, "yukino,arm-sec-rng", size));
+}
+
 void yukino_random_init(void)
 {
     DTEntry node; const void *value; unsigned size;
     lk_secure_rng_configure(NULL);
     if (SecureDTLookupEntry(NULL, "/yukino-entropy", &node) != kSuccess) return;
     if (SecureDTGetProperty(node, "compatible", &value, &size) != kSuccess ||
-        size != sizeof("mediatek,mt6985-sec-rng") ||
-        memcmp(value, "mediatek,mt6985-sec-rng", size))
+        !entropy_protocol(value, size))
         panic("YukinoXNU: unsupported firmware entropy protocol");
     struct lk_secure_rng_config cfg;
     if (SecureDTGetProperty(node, "method-fid", &value, &size) != kSuccess || size != 4)

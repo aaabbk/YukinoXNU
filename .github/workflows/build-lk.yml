@@ -2,7 +2,9 @@ name: build-lk
 
 # Cross-builds the loader for one product on an x86_64 runner (the pinned Arm
 # GNU toolchain only ships for x86_64 Linux and macOS; the aarch64 dev box
-# cannot run it). No device is touched: this only produces a boot image.
+# cannot run it). The XNU job compiles the source-only ARM64 kernel with the
+# same rule: its cctools/mig/LLVM package recipe also requires Linux x86_64.
+# No device is touched: this only produces a boot image and a kernel.
 
 on:
   push:
@@ -10,6 +12,10 @@ on:
       - "devices/realme/**"
       - "platform/mediatek/MT6989/**"
       - "platform/mediatek/MT6985/display/**"
+      - "platform/mediatek/MT6985/entropy/**"
+      - "platform/common/xnu/**"
+      - "application/xnu/**"
+      - "xnu/**"
       - "build/**"
       - ".github/workflows/build-lk.yml"
   pull_request:
@@ -17,6 +23,10 @@ on:
       - "devices/realme/**"
       - "platform/mediatek/MT6989/**"
       - "platform/mediatek/MT6985/display/**"
+      - "platform/mediatek/MT6985/entropy/**"
+      - "platform/common/xnu/**"
+      - "application/xnu/**"
+      - "xnu/**"
       - "build/**"
       - ".github/workflows/build-lk.yml"
   workflow_dispatch:
@@ -73,5 +83,64 @@ jobs:
             out/RE6022L1-lk-boot-v2.json
             out/RE6022L1-lk-boot-v4.img
             out/RE6022L1-lk-boot-v4.json
+          if-no-files-found: error
+          retention-days: 14
+
+  xnu:
+    name: Build RE6022L1 XNU kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison flex m4 perl patch dpkg-dev build-essential
+
+      - name: Cache the XNU Linux package recipe
+        uses: actions/cache@v4
+        with:
+          path: build/tools
+          key: xnu-linux-tools-${{ hashFiles('build/xnu-linux.json') }}
+
+      - name: Cache the pinned XNU checkout
+        uses: actions/cache@v4
+        with:
+          path: xnu/upstream
+          key: xnu-source-${{ hashFiles('xnu/source.json') }}
+
+      - name: Build the source-only ARM64 kernel
+        run: ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
+
+      - name: Show the kernel receipt
+        run: |
+          set -eu
+          ls -l out/RE6022L1/xnu/linux/kernel out/RE6022L1/xnu/linux/payload.bin
+          python3 - <<'PY'
+          import json
+          d = json.load(open("out/RE6022L1/xnu/linux/build.json"))
+          print(json.dumps({k: d[k] for k in ("success", "device_config", "hardware_boot_verified",
+                                             "build_fingerprint", "compiler")}, indent=2))
+          print(json.dumps(d["artifacts"], indent=2))
+          PY
+
+      - name: Upload the kernel and payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: RE6022L1-xnu-${{ github.sha }}
+          path: |
+            out/RE6022L1/xnu/linux/kernel
+            out/RE6022L1/xnu/linux/payload.bin
+            out/RE6022L1/xnu/linux/payload.json
+            out/RE6022L1/xnu/linux/build.json
+            out/RE6022L1/xnu/linux/logs/loader-inspect.log
           if-no-files-found: error
           retention-days: 14

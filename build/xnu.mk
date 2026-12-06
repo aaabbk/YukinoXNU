@@ -6,6 +6,8 @@ XNU_BOOT_ARGS ?= -v serial=3 debug=0x8 keepsyms=1 -noprogress yukino-irq-test=1 
 
 
 # Shared native XNU source set. Hardware adapters are supplied by device/SoC.
+# Nothing here may name a SoC: the per-SoC glue (including its headers) belongs
+# to platform/<vendor>/<soc>/xnu/xnu.mk, which appends to XNU_PLATFORM_SOURCES.
 XNU_COMMON_SOURCES := \
     application/block/io.c \
     application/block/gpt.c \
@@ -36,7 +38,6 @@ XNU_COMMON_SOURCES := \
     application/include/lk/xnu_console.h \
     application/xnu/kernel_sample.c \
     application/xnu/kernel_task_sample.c \
-    platform/mediatek/MT6985/include/platform/gpio.h \
     application/include/lk/wifi_runtime.h \
     application/include/lk/wifi_ios.h \
     application/include/lk/wifi_scan.h \
@@ -49,12 +50,9 @@ XNU_COMMON_SOURCES := \
     application/include/lk/xnu_wifi.h \
     application/include/lk/power.h \
     application/include/lk/xnu_power.h \
-    platform/mediatek/MT6985/include/platform/xnu_pmif.h \
     application/include/lk/xnu_buttons.h \
     application/include/lk/buttons.h \
-    platform/mediatek/MT6985/include/platform/spi.h \
     platform/common/include/goodix.h \
-    platform/mediatek/MT6985/include/platform/pmif.h \
     application/include/lk/xnu_touch.h \
     application/xnu/kernel_platform.cpp \
     application/xnu/kernel_cpu.cpp \
