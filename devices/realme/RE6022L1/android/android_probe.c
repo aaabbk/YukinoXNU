@@ -66,6 +66,12 @@ static struct lk_fdt tree_copy;
 static int have_tree;
 static int probed;
 static char ufs_detail[160];   /* survives into the final summary line */
+static lk_u32 ufs_stage;       /* last step reached, for the summary line */
+/* Probe state kept where ufs_report can reach it without changing the probe's
+ * own signatures. */
+static struct lk_ufs_host *report_host;
+static struct lk_dma_io *report_io;
+static struct lk_memory_range *report_reg;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -158,14 +164,73 @@ static void window_write(void *context, lk_u32 offset, lk_u32 value)
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
+
+/* One place that records the outcome, so no early return can skip the report.
+ * Slots: 4 summary, 7 host block after, 30 host block above 0x100 after,
+ * 31 always-on syscon after. Blocks are written even on failure because the
+ * post state is what names the refusing register.
+ */
+static void ufs_report(int status, struct lk_ufs_host *host, struct lk_dma_io *io,
+                       struct lk_memory_range *reg)
+{
+    if (reg && reg->base) {
+        blob(7, 0x44474552U, reg->base, 0x100U / 4U);
+        blob(30, 0x42474552U, reg->base + 0x100UL, 0x80U / 4U);
+        blob(31, 0x43474552U, UFS_AO, 8U);
+    }
+    char line[200];
+    lk_u32 n = put(0, line, status ? "ufs fail stage=" : "ufs ok stage=");
+    n = put_dec(n, line, ufs_stage);
+    if (status) {
+        n = put(n, line, " ref=");
+        if (status < 0) n = put(n, line, "-");
+        n = put_dec(n, line, (lk_u32)(status < 0 ? -status : status));
+    }
+    n = put(n, line, " htree=");
+    line[n++] = (char)('0' + (have_tree ? 1 : 0));
+    if (io) {
+        n = put(n, line, " dma=");
+        n = put_hex(n, line, (lk_u32)io->physical);
+        n = put(n, line, " hce=");
+        n = put_hex(n, line, io->read32(io->context, 0x34));
+        n = put(n, line, " hcs=");
+        n = put_hex(n, line, io->read32(io->context, 0x30));
+        n = put(n, line, " u50=");
+        n = put_hex(n, line, io->read32(io->context, 0x50));
+        n = put(n, line, " u60=");
+        n = put_hex(n, line, io->read32(io->context, 0x60));
+    }
+    if (host) {
+        n = put(n, line, " hst=");
+        n = put_dec(n, line, host->stage);
+    }
+    n = put(n, line, " ir=");
+    n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
+    line[n++] = '-';
+    n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_end);
+    line[n] = 0;
+    if (ufs_detail[0]) {
+        /* Cold-probe detail is longer than one line allows; it lives in its own
+         * slot so both survive. */
+        lk_platform_note_long(8, ufs_detail);
+    }
+    lk_platform_note_long(4, line);
+}
+
 static int ufs_probe(void)
 {
     struct lk_ufs_host host;
+    report_host = &host;
     struct lk_ufs_device device;
     struct lk_block disk;
     struct lk_memory_range reg;
-    if (!have_tree || mt6989_ufs_resources(&tree_copy, &reg)) return -2;
+    ufs_stage = 1;
+    if (!have_tree) return -2;
+    ufs_stage = 2;
+    if (mt6989_ufs_resources(&tree_copy, &reg)) return -2;
     ufs_base = reg.base;
+    report_reg = &reg;
+    ufs_stage = 3;
     int claimed = claim_dma();
     if (claimed) return claimed;
     struct lk_dma_io io = {0};
@@ -176,9 +241,11 @@ static int ufs_probe(void)
     io.memory = dma;
     io.physical = (lk_u64)(lk_uptr)dma;
     io.bytes = LK_UFS_DMA_BYTES;
+    report_io = &io;
     /* Snapshot first: when the takeover is refused, these five words say
      * which precondition failed (capability, version, enable, HCS, doorbell)
      * without another boot. */
+    ufs_stage = 4;
     struct lk_ufs_snapshot snap;
     if (!lk_ufs_snapshot(&io, &snap)) {
         char line[64];
@@ -197,6 +264,12 @@ static int ufs_probe(void)
         n = put_hex(n, line, io.read32(io.context, 0x2240));
         n = put(n, line, " dma=");
         n = put_hex(n, line, (lk_u32)io.physical);
+        n = put(n, line, " ir=");
+        n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
+        line[n++] = '-';
+        n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_end);
+        n = put(n, line, " ce=");
+        n = put_hex(n, line, (lk_u32)(lk_uptr)__core_end);
         line[n] = 0;
         lk_platform_note_long(3, line);
     }
@@ -223,6 +296,7 @@ static int ufs_probe(void)
      * (firmware power, clock gates, refclk, host reset, link startup) and
      * record every observable it produced, so a failure names the exact step
      * instead of costing another boot. */
+    ufs_stage = 5;
     struct lk_ufs_link_state link;
     int error = mt6985_ufs_prepare(&io, &ao, &pdn, &link, LK_UFS_COLD);
     /* Post-attempt windows: REGB is the high half of the host block (refclk and
@@ -260,6 +334,7 @@ static int ufs_probe(void)
         for (lk_u32 i = 0; i <= n && i < sizeof(ufs_detail); ++i) ufs_detail[i] = line[i];
         return error;
     }
+    ufs_stage = 6;
     error = lk_ufs_open_inherited(&host, &io);
     if (error) {
         /* The cold sequence got this far, so the refusal is in the queue
@@ -290,17 +365,21 @@ static int ufs_probe(void)
         for (lk_u32 i = 0; i <= n && i < sizeof(ufs_detail); ++i) ufs_detail[i] = line[i];
         return error;
     }
+    ufs_stage = 7;
     const unsigned char nop[6] = {0};
     error = lk_ufs_scsi_read(&host, 0, nop, 6, 0, 0);
     if (error) return error;
+    ufs_stage = 8;
     struct lk_ufs_device_info info;
     error = lk_ufs_read_device_info(&host, &info);
     if (error) return error;
     for (unsigned lun = 0; lun < 8; ++lun) {
         if (!(info.enabled_luns & (1U << lun))) continue;
         if (lk_ufs_device_open(&host, lun, &device, &disk)) continue;
+        ufs_stage = 9;
         struct lk_gpt_partition partition;
         if (lk_gpt_find(&disk, "boot_a", scratch, sizeof(scratch), &partition)) continue;
+        ufs_stage = 10;
         error = lk_block_read_bytes(&disk, 0, 512, dma, scratch, sizeof(scratch));
         if (error) return error;
         static const char magic[8] = {'A', 'N', 'D', 'R', 'O', 'I', 'D', '!'};
@@ -314,9 +393,8 @@ static int ufs_probe(void)
         n = put(n, line, " h=");
         n = put_dec(n, line, read_le32(dma + 40));
         line[n] = 0;
-        /* Slot 3 held the pre-boot snapshot; the header is the payoff, so it
-         * replaces it. Slot 5 belongs to the key timeline. */
-        lk_platform_note_long(3, line);
+        /* Keep the header next to the snapshot instead of replacing it. */
+        lk_platform_note_long(9, line);
         return 0;
     }
     return -4;
@@ -334,20 +412,12 @@ int lk_platform_android_present(void)
 {
     if (probed) return 0;
     probed = 1;
-    if (!have_tree) {
-        lk_platform_note_long(4, "ufs no fdt");
-        return 0;
-    }
     int status = ufs_probe();
+    ufs_report(status, report_host, report_io, report_reg);
     if (status) {
-        char line[200];
-        lk_u32 n = put(0, line, "ufs fail ref=");
-        if (status < 0) n = put(n, line, "-");
-        n = put_dec(n, line, (lk_u32)(status < 0 ? -status : status));
-        if (ufs_detail[0]) { line[n++] = ' '; n = put(n, line, ufs_detail); }
-        line[n] = 0;
-        lk_platform_note_long(4, line);
-        lk_puts("YukinoXNU: "); lk_puts(line); lk_puts("\n");
+        lk_puts("YukinoXNU: ufs probe failed stage=");
+        lk_putdec(ufs_stage);
+        lk_puts("\n");
     } else {
         lk_puts("YukinoXNU: ufs read boot_a header ok\n");
     }
