@@ -4,7 +4,6 @@ PLATFORM_SOURCES += platform/mediatek/MT6989/xnu/xnu.c
 XNU_PLATFORM_SOURCES += platform/mediatek/MT6989/xnu/xnu_storage.c \
     platform/mediatek/MT6989/xnu/xnu_console.c \
     platform/mediatek/MT6985/display/display.c \
-    platform/mediatek/MT6989/display/display_resources.c \
     platform/mediatek/MT6985/include/platform/display.h \
     platform/mediatek/MT6985/storage/ufs.c
 # display.c carries the MT6989 register recipe behind this switch: it selects

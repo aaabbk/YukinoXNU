@@ -50,3 +50,4 @@ DEVICE_SOURCES += devices/realme/RE6022L1/power/power.c
 include devices/realme/RE6022L1/display/display.mk
 include devices/realme/RE6022L1/input/input.mk
 include devices/realme/RE6022L1/memory/memory.mk
+include devices/realme/RE6022L1/xnu/xnu.mk
