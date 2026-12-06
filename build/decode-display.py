@@ -60,6 +60,8 @@ BLOCKS = {
     0x42474552: ("UFS HCI 0x100", {}),
     0x43474552: ("ufscfg_ao after", {}),
     0x44474552: ("UFS HCI 0x000 after", {}),
+    0x45474552: ("UFS UTRD (request)", {}),
+    0x46474552: ("UFS response UPIU", {}),
 }
 
 TEXT = ("YXNU:cap ", "YXNU:verdict", "YXNU:full", "YXNU:nomutex",

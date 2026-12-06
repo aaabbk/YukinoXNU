@@ -176,6 +176,14 @@ static void window_write(void *context, lk_u32 offset, lk_u32 value)
  */
 static void ufs_report(int status)
 {
+    if (io_ready && status) {
+        /* The transport failed, so the request descriptor and the response UPIU
+         * hold the reason (OCS byte, response code, sense). Slots 22/23 hold
+         * the rolling trace, whose breadcrumbs have already served their
+         * purpose by this point. */
+        blob(22, 0x45474552U, io.physical, 16);              /* REGE: UTRD */
+        blob(23, 0x46474552U, io.physical + 0x1200UL, 16);   /* REGF: response */
+    }
     if (reg.base) {
         blob(7, 0x44474552U, reg.base, 0x100U / 4U);
         blob(30, 0x42474552U, reg.base + 0x100UL, 0x80U / 4U);
@@ -204,6 +212,14 @@ static void ufs_report(int status)
         n = put_hex(n, line, io.read32(io.context, 0x60));
         n = put(n, line, " hst=");
         n = put_dec(n, line, host.stage);
+        n = put(n, line, " is=");
+        n = put_hex(n, line, io.read32(io.context, 0x20));
+        n = put(n, line, " ocs=");
+        n = put_dec(n, line, host.ocs);
+        n = put(n, line, " ss=");
+        n = put_dec(n, line, host.scsi_status);
+        n = put(n, line, " rc=");
+        n = put_dec(n, line, host.response_code);
     }
     n = put(n, line, " ir=");
     n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
