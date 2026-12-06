@@ -256,9 +256,28 @@ void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree)
 void lk_platform_hardware_layout(struct lk_hardware_layout *layout)
 {
     if (!layout) return;
-    /* No verified MT6989 EMI/DSU layout yet: the inventory probe reports
-     * unknown instead of reading guessed addresses. RAM comes from the FDT. */
-    *layout = (struct lk_hardware_layout){0};
+    /* MT6989 publishes the same EMI v2 topology as MT6985, and the live device
+     * tree is the evidence:
+     *
+     *   emicen@10219000  reg = <0 0x10219000 0 0x1000  0 0x1021d000 0 0x1000>
+     *                    ch_cnt = <0x04>  rk_cnt = <0x02>
+     *   emichn@10235000  reg = <0 0x10235000 ... 0 0x10245000 ...
+     *                             0 0x10255000 ... 0 0x10265000 ...>
+     *
+     * Two controllers, two channels each, CONA at offset zero of every channel
+     * window; that is exactly what application/cpu/hardware.c expects and what
+     * the shared lk_emi_v2_capacity() decodes. The CPU kind stays unknown: DSU
+     * identification is not needed for the RAM inventory, and the SMP map is
+     * still unverified, so nothing here may promise secondary CPUs.
+     */
+    *layout = (struct lk_hardware_layout){
+        .dram_kind = LK_HW_DRAM_MTK_EMI_V2,
+        .emi_count = 2,
+        .emi = {
+            {.central = 0x10219000, .channels = {0x10235000, 0x10245000}},
+            {.central = 0x1021d000, .channels = {0x10255000, 0x10265000}},
+        },
+    };
 }
 
 int lk_platform_smp_config(lk_u32 hardware_pes, struct lk_smp_config *config)

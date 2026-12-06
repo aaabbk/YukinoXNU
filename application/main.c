@@ -805,6 +805,25 @@ static _Noreturn void main_continue(void)
 #endif
         unsigned char seed[LK_ENTROPY_SEED_SIZE];
         int seed_status = source.size ? lk_entropy_seed(seed) : -1;
+        /* Physical RAM inventory: the EMI decode is the preferred source, but
+         * a platform that has not published a verified EMI layout must not
+         * make the handoff impossible. The FDT memory nodes are the
+         * bootloader's own description of installed RAM, so their total is a
+         * definition, not a guess; it is reported separately so a wrong value
+         * is visible in the log instead of silent. */
+        lk_u64 actual_ram = hardware.dram_status ? 0 : hardware.dram.bytes;
+        if (!actual_ram) {
+            lk_u64 total = 0;
+            for (lk_u32 i = 0; i < memory_map.bank_count; ++i)
+                total += memory_map.banks[i].size;
+            if (total) {
+                actual_ram = total;
+                lk_puts("YukinoXNU: RAM from FDT=");
+                lk_putdec(total / (1024 * 1024));
+                lk_puts(" MiB\n");
+                lk_debug_event("hardware.dram.fdt", total);
+            }
+        }
 #if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
         const struct lk_xnu_trace_config trace = {
             .callback = (lk_uptr)xnu_early_trace,
@@ -813,7 +832,7 @@ static _Noreturn void main_continue(void)
         };
 #endif
         const struct lk_xnu_environment env = {
-            .actual_ram = hardware.dram_status ? 0 : hardware.dram.bytes,
+            .actual_ram = actual_ram,
 #ifdef LK_XNU_ROOT_PARTITION
             .root_partition=LK_XNU_ROOT_PARTITION,
 #endif
