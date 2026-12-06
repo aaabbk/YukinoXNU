@@ -102,8 +102,10 @@ jobs:
       - name: Install native build dependencies
         run: |
           sudo apt-get update
+          # uuid-dev: xnu's SETUP/config links with -luuid. The reference
+          # host is a full Ubuntu install; a bare runner is not.
           sudo apt-get install -y --no-install-recommends \
-            bison flex m4 perl patch dpkg-dev build-essential
+            bison flex m4 perl patch dpkg-dev build-essential uuid-dev
 
       - name: Cache the XNU Linux package recipe
         uses: actions/cache@v4
