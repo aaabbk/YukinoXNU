@@ -53,6 +53,13 @@ BLOCKS = {
     0x33474552: ("RDMA0@14014000", RDMA),
     0x35474552: ("OVL0+f00", OVL_HI),
     0x36474552: ("DSI0+d00", DSI_CMDQ),
+    0x37474552: ("UFS HCI 0x000", {}),
+    0x38474552: ("UFS ufscfg_ao", {}),
+    0x39474552: ("UFS ufscfg_pdn", {}),
+    0x41474552: ("GPIO data-in", {}),
+    0x42474552: ("UFS HCI 0x100", {}),
+    0x43474552: ("ufscfg_ao after", {}),
+    0x44474552: ("UFS HCI 0x000 after", {}),
 }
 
 TEXT = ("YXNU:cap ", "YXNU:verdict", "YXNU:full", "YXNU:nomutex",

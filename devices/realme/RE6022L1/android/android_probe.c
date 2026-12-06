@@ -247,7 +247,35 @@ static int ufs_probe(void)
         return error;
     }
     error = lk_ufs_open_inherited(&host, &io);
-    if (error) return error;
+    if (error) {
+        /* The cold sequence got this far, so the refusal is in the queue
+         * setup. Record the handoff registers and the host stage: stage 4
+         * means the UTRL base/run-stop readback disagreed, 3 means a queue
+         * was still busy, 2 means the controller state itself was rejected. */
+        blob(7, 0x44474552U, reg.base, 0x100U / 4U);   /* REGD: HCI low after */
+        char line[200];
+        lk_u32 n = put(0, line, "ufs open st=");
+        n = put_dec(n, line, host.stage);
+        n = put(n, line, " dma=");
+        n = put_hex(n, line, (lk_u32)io.physical);
+        n = put(n, line, " u50=");
+        n = put_hex(n, line, io.read32(io.context, 0x50));
+        n = put(n, line, " u54=");
+        n = put_hex(n, line, io.read32(io.context, 0x54));
+        n = put(n, line, " u60=");
+        n = put_hex(n, line, io.read32(io.context, 0x60));
+        n = put(n, line, " i58=");
+        n = put_hex(n, line, io.read32(io.context, 0x58));
+        n = put(n, line, " i78=");
+        n = put_hex(n, line, io.read32(io.context, 0x78));
+        n = put(n, line, " hce=");
+        n = put_hex(n, line, io.read32(io.context, 0x34));
+        n = put(n, line, " hcs=");
+        n = put_hex(n, line, io.read32(io.context, 0x30));
+        line[n] = 0;
+        for (lk_u32 i = 0; i <= n && i < sizeof(ufs_detail); ++i) ufs_detail[i] = line[i];
+        return error;
+    }
     const unsigned char nop[6] = {0};
     error = lk_ufs_scsi_read(&host, 0, nop, 6, 0, 0);
     if (error) return error;
