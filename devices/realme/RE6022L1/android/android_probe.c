@@ -76,6 +76,10 @@ static struct lk_block disk;
 static struct lk_memory_range reg;
 static struct lk_dma_io io;
 static int io_ready;
+/* Per-LUN outcome trace: one digit per enabled LUN, in LUN order.
+ * 0 opened+GPT read, 1 TUR refused, 2 open refused, 3 no boot_a, 4 read failed. */
+static char ufs_path[16];
+static lk_u32 ufs_path_len, ufs_enabled, ufs_spec, ufs_manufacturer;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -229,6 +233,15 @@ static void ufs_report(int status)
         line[n++] = '/';
         n = put_hex(n, line, host.ascq);
     }
+    n = put(n, line, " en=");
+    n = put_hex(n, line, ufs_enabled);
+    n = put(n, line, " spec=");
+    n = put_hex(n, line, ufs_spec);
+    n = put(n, line, " mf=");
+    n = put_hex(n, line, ufs_manufacturer);
+    n = put(n, line, " path=");
+    if (ufs_path_len) { for (lk_u32 i = 0; i < ufs_path_len; ++i) line[n++] = ufs_path[i]; }
+    else line[n++] = '-';
     n = put(n, line, " ir=");
     n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
     line[n++] = '-';
@@ -283,7 +296,16 @@ static int ufs_probe(void)
         n = put_hex(n, line, io.read32(io.context, 0x2240));
         n = put(n, line, " dma=");
         n = put_hex(n, line, (lk_u32)io.physical);
-        n = put(n, line, " ir=");
+        n = put(n, line, " en=");
+    n = put_hex(n, line, ufs_enabled);
+    n = put(n, line, " spec=");
+    n = put_hex(n, line, ufs_spec);
+    n = put(n, line, " mf=");
+    n = put_hex(n, line, ufs_manufacturer);
+    n = put(n, line, " path=");
+    if (ufs_path_len) { for (lk_u32 i = 0; i < ufs_path_len; ++i) line[n++] = ufs_path[i]; }
+    else line[n++] = '-';
+    n = put(n, line, " ir=");
         n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_start);
         line[n++] = '-';
         n = put_hex(n, line, (lk_u32)lk_boot_status.initrd_end);
@@ -393,21 +415,35 @@ static int ufs_probe(void)
     struct lk_ufs_device_info info;
     error = lk_ufs_read_device_info(&host, &info);
     if (error) return error;
+    ufs_enabled = info.enabled_luns;
+    ufs_spec = info.spec_version;
+    ufs_manufacturer = info.manufacturer;
     if (!info.enabled_luns) { ufs_stage = 8; return -6; }
     for (unsigned lun = 0; lun < 8; ++lun) {
         if (!(info.enabled_luns & (1U << lun))) continue;
         ufs_stage = 8;
         const unsigned char tur[6] = {0};
+        /* A device that has just been reset answers the first command with
+         * UNIT ATTENTION (sense key 6, ASC 0x29) and clears it once reported,
+         * so give every LUN two attempts before deciding it is unusable. */
         error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
-        if (error) continue;
+        if (error) error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
+        if (error) { if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '1'; continue; }
         ufs_stage = 9;
-        if (lk_ufs_device_open(&host, lun, &device, &disk)) continue;
+        if (lk_ufs_device_open(&host, lun, &device, &disk)) {
+            if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '2';
+            continue;
+        }
         ufs_stage = 10;
         struct lk_gpt_partition partition;
-        if (lk_gpt_find(&disk, "boot_a", scratch, sizeof(scratch), &partition)) continue;
+        if (lk_gpt_find(&disk, "boot_a", scratch, sizeof(scratch), &partition)) {
+            if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '3';
+            continue;
+        }
         ufs_stage = 11;
         error = lk_block_read_bytes(&disk, 0, 512, dma, scratch, sizeof(scratch));
-        if (error) return error;
+        if (error) { if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '4'; return error; }
+        if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '0';
         static const char magic[8] = {'A', 'N', 'D', 'R', 'O', 'I', 'D', '!'};
         for (unsigned i = 0; i < 8; ++i)
             if (dma[i] != (unsigned char)magic[i]) return -5;
