@@ -240,12 +240,26 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
         if (!one) { blocked(boot, LK_XNU_UNSUPPORTED, "XNU bring-up requires cpus=1"); return; }
     }
     lk_u64 tail = LK_XNU_METADATA_SIZE + ((payload.ramdisk_size + LK_XNU_PAGE_SIZE - 1) & ~(LK_XNU_PAGE_SIZE - 1));
-    if(!env || !env->actual_ram){blocked(boot,LK_XNU_HANDOFF_MISSING,"Hardware RAM size unavailable");return;}
+    if(!env){blocked(boot,LK_XNU_HANDOFF_MISSING,"XNU handoff environment missing");return;}
     if(!env->random_seed){blocked(boot,LK_XNU_HANDOFF_MISSING,"XNU hardware random seed unavailable");return;}
     lk_u64 dram_base=map->banks[0].base;
     for(lk_u32 i=1;i<map->bank_count;++i)if(map->banks[i].base<dram_base)dram_base=map->banks[i].base;
-    if(env->actual_ram>~(lk_u64)0-dram_base){blocked(boot,LK_XNU_INVALID,"Hardware RAM size overflow");return;}
-    lk_u64 hardware_end=dram_base+env->actual_ram;
+    /* The hardware inventory sizes memSizeActual, but it is not a licence to
+     * refuse the handoff. When a platform cannot decode its DRAM controller,
+     * the memory map is still the bootloader's own description of RAM: derive
+     * the same bound from the highest described bank. A board that has neither
+     * has no usable memory description at all, and that is the only case worth
+     * refusing. */
+    lk_u64 actual_ram = env->actual_ram;
+    if (!actual_ram) {
+        for (lk_u32 i = 0; i < map->bank_count; ++i) {
+            lk_u64 end = map->banks[i].base + map->banks[i].size;
+            if (end > dram_base && end - dram_base > actual_ram) actual_ram = end - dram_base;
+        }
+    }
+    if(!actual_ram){blocked(boot,LK_XNU_HANDOFF_MISSING,"Hardware RAM size unavailable");return;}
+    if(actual_ram>~(lk_u64)0-dram_base){blocked(boot,LK_XNU_INVALID,"Hardware RAM size overflow");return;}
+    lk_u64 hardware_end=dram_base+actual_ram;
     lk_u64 base, window = 0;
     lk_u64 minimum_window = (image.size + tail + 16 * 1024 * 1024 + LK_XNU_BASE_ALIGN - 1) & ~(LK_XNU_BASE_ALIGN - 1);
     if (lk_memory_find(map, minimum_window, LK_XNU_BASE_ALIGN, LK_XNU_BASE_ALIGN, hardware_end, &base)) {
@@ -284,7 +298,7 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
     }
     struct lk_xnu_args_input args_input = {
         .virtual_base = boot->virtual_base, .physical_base = base, .memory_size = window,
-        .actual_memory_size = env->actual_ram, .top_of_kernel_data = base + boot->allocation_size,
+        .actual_memory_size = actual_ram, .top_of_kernel_data = base + boot->allocation_size,
         .adt_base = boot->adt, .adt_size = boot->adt_size, .command_line = payload.command_line,
         /* XNU's native vc console consumes Boot_Video directly. */
         .framebuffer = env->framebuffer,
