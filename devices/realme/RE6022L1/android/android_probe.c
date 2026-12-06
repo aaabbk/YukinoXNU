@@ -455,9 +455,13 @@ static int ufs_probe(void)
         for (unsigned wait = 0; wait < 10; ++wait) {
             error = lk_ufs_scsi_read(&host, (unsigned char)lun, tur, 6, 0, 0);
             if (!error) break;
-            /* Only a not-ready unit is worth waiting for; anything else is a
-             * real refusal and repeating it just burns the boot. */
-            if (!host.ready || host.sense_key != 2 || host.asc != 4) break;
+            /* Two conditions are worth retrying, and both are transient:
+             *   key 2/ASC 4  - logical unit still initialising, and
+             *   key 6        - UNIT ATTENTION, which a device raises once
+             *                  after a reset (ASC 0x29) and clears when read.
+             * Anything else is a real refusal; repeating it wastes the boot. */
+            if (!host.ready) break;
+            if (host.sense_key != 2 && host.sense_key != 6) break;
             lk_u64 pause = now_us(0);
             const lk_u32 step_us = 50000;   /* 50 ms between readiness polls */
             while (now_us(0) - pause < step_us) { __asm__ volatile("yield"); }
