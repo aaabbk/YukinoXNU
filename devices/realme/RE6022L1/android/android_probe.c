@@ -39,7 +39,19 @@ static unsigned char scratch[8192] __attribute__((aligned(8)));
 
 static int claim_dma(void)
 {
-    lk_u64 base = ((lk_u64)(lk_uptr)__core_end + 0x1fffffULL) & ~0x1fffffULL;
+    /* The staging window must not overlap anything the bootloader still owns.
+     * Placing it right after this image was wrong: the initrd (63 MiB on this
+     * product) starts immediately past the loader, so the overlap test refused
+     * the window on every boot and the probe never ran. Put it past the initrd
+     * instead, which is free RAM by construction, and fall back to the image
+     * tail only when no initrd was located.
+     */
+    const lk_u64 alignment = 0x1fffffULL;
+    lk_u64 base;
+    if (lk_boot_status.initrd_end > lk_boot_status.initrd_start)
+        base = (lk_boot_status.initrd_end + alignment) & ~alignment;
+    else
+        base = ((lk_u64)(lk_uptr)__core_end + alignment) & ~alignment;
     lk_u64 end = base + LK_UFS_DMA_BYTES;
     if (end <= base) return -1;
     if (lk_boot_status.initrd_end > lk_boot_status.initrd_start &&
@@ -183,6 +195,8 @@ static int ufs_probe(void)
         n = put_hex(n, line, io.read32(io.context, 0x28));
         n = put(n, line, " ip=");
         n = put_hex(n, line, io.read32(io.context, 0x2240));
+        n = put(n, line, " dma=");
+        n = put_hex(n, line, (lk_u32)io.physical);
         line[n] = 0;
         lk_platform_note_long(3, line);
     }
