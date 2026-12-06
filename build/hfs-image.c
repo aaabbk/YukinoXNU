@@ -53,9 +53,17 @@ static io_func *image_open(const char *path)
 {
     int fd=open(path, O_RDWR|O_NOFOLLOW);
     struct stat info;
-    if (fd < 0 || flock(fd, LOCK_EX|LOCK_NB) || fstat(fd, &info) ||
-        !S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_size < 1024*1024 ||
-        (uint64_t)info.st_size > SIZE_MAX) die("invalid or busy destination image");
+    if (fd < 0) die("cannot open destination image");
+    /* An exclusive lock keeps a second writer out, but not every filesystem
+     * implements flock: FUSE mounts return ENOSYS, NFS returns ENOLCK. Only a
+     * lock that is genuinely held by someone else is a refusal; "this
+     * filesystem has no locks" is not. The image is a freshly created regular
+     * file, and the remaining checks still pin it to one regular file. */
+    if (flock(fd, LOCK_EX|LOCK_NB) && (errno == EWOULDBLOCK || errno == EAGAIN))
+        die("invalid or busy destination image");
+    if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_nlink != 1 ||
+        info.st_size < 1024*1024 || (uint64_t)info.st_size > SIZE_MAX)
+        die("invalid or busy destination image");
     struct image_mapping *m=malloc(sizeof(*m));
     io_func *io=malloc(sizeof(*io));
     if (!m || !io) die("allocation failed");
