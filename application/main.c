@@ -239,10 +239,15 @@ static void inspect_fdt(lk_u64 address)
     {
         lk_u64 image_base = (lk_u64)(lk_uptr)__image_start;
         lk_u64 image_size = (lk_u64)(lk_uptr)__image_end - image_base;
-        if (lk_memory_add_range(memory_map.reserved, &memory_map.reserved_count,
-                                LK_MEMORY_MAX_RESERVED, image_base, image_size) ||
-            lk_memory_finalize(&memory_map)) {
-            lk_puts("YukinoXNU: loader image reservation failed\n");
+        int add = lk_memory_add_range(memory_map.reserved, &memory_map.reserved_count,
+                                      LK_MEMORY_MAX_RESERVED, image_base, image_size);
+        int fin = add ? add : lk_memory_finalize(&memory_map);
+        if (add || fin) {
+            lk_puts("YukinoXNU: loader image reservation failed add=");
+            lk_putdec((unsigned)(add < 0 ? -add : add));
+            lk_puts(" finalize=");
+            lk_putdec((unsigned)(fin < 0 ? -fin : fin));
+            lk_puts("\n");
             lk_boot_status.memory_status = 1;
         }
     }
@@ -314,17 +319,35 @@ static void inspect_fdt(lk_u64 address)
             if (!framebuffer_status) {
                 /* Native scanout is discovered after the initial memory plan.
                  * Exclude its entire canvas before any XNU allocation. */
-                if (lk_memory_add_range(memory_map.reserved, &memory_map.reserved_count,
-                        LK_MEMORY_MAX_RESERVED, framebuffer.base, framebuffer.size) ||
-                    lk_memory_finalize(&memory_map)) {
+                int add = lk_memory_add_range(memory_map.reserved,
+                        &memory_map.reserved_count, LK_MEMORY_MAX_RESERVED,
+                        framebuffer.base, framebuffer.size);
+                int fin = add ? add : lk_memory_finalize(&memory_map);
+                if (add || fin) {
                     lk_boot_status.memory_status = 1;
-                    lk_puts("YukinoXNU: framebuffer reservation failed; XNU loading disabled\n");
+                    lk_puts("YukinoXNU: framebuffer reservation failed add=");
+                    lk_putdec((unsigned)(add < 0 ? -add : add));
+                    lk_puts(" finalize=");
+                    lk_putdec((unsigned)(fin < 0 ? -fin : fin));
+                    lk_puts("\n");
                 }
                 native_present_needed = 1;
             }
         }
     }
 #endif
+    /* One line that answers the only question a refusal can raise: did the
+     * plan come out empty, or is a specific window missing? Counts are enough;
+     * the loader must not depend on a second boot to explain itself. */
+    lk_puts("YukinoXNU: memory banks=");
+    lk_putdec(memory_map.bank_count);
+    lk_puts(" reserved=");
+    lk_putdec(memory_map.reserved_count);
+    lk_puts(" usable=");
+    lk_putdec(memory_map.usable_count);
+    lk_puts(" status=");
+    lk_putdec((unsigned)(lk_boot_status.memory_status ? 1 : 0));
+    lk_puts("\n");
     phase_ticks = trace_phase("boot.platform_us", phase_ticks);
     if (!framebuffer_status) {
         lk_u32 scale = LK_FONT_DEFAULT_SCALE;
