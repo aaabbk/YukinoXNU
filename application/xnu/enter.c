@@ -20,7 +20,14 @@ _Noreturn void lk_xnu_enter(void *context)
     if (lk_read_le64((const unsigned char *)(lk_uptr)boot->args + LK_XNU_TRACE_OFFSET) == LK_XNU_TRACE_MAGIC) {
         lk_puts("YukinoXNU: XNU entry="); lk_puthex(boot->entry);
         lk_puts(" args="); lk_puthex(boot->args);
-        lk_puts(" RAM_window_MiB="); lk_putdec(boot->memory_size >> 20); lk_puts("\n");
+        lk_puts(" RAM_window_MiB="); lk_putdec(boot->memory_size >> 20);
+        /* 1 = mapped (tracing survives the MMU), 2 = physical only (it does
+         * not). Printed before the jump because after it there may be no next
+         * line at all. */
+        lk_puts(" trace=");
+        lk_putdec((unsigned)lk_read_le64(
+            (const unsigned char *)(lk_uptr)boot->args + LK_XNU_TRACE_OFFSET + 24));
+        lk_puts("\n");
         (void)lk_log_persist_attach(0, 0);
     }
     lk_puts("YukinoXNU: entering XNU\n");
