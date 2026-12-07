@@ -24,3 +24,25 @@ int abs(int value)
 {
     return value < 0 ? -value : value;
 }
+
+long labs(long value)
+{
+    return value < 0 ? -value : value;
+}
+
+/* The loader's own string routines are freestanding declarations, but the
+ * encoder also needs strchr for its alphanumeric segment path. */
+char *strchr(const char *text, int character)
+{
+    for (;; ++text) {
+        if (*text == (char)character) return (char *)text;
+        if (!*text) return 0;
+    }
+}
+
+__SIZE_TYPE__ strlen(const char *text)
+{
+    const char *end = text;
+    while (*end) ++end;
+    return (__SIZE_TYPE__)(end - text);
+}
