@@ -47,6 +47,43 @@ static struct lk_memu boot_menu;
 static struct lk_memu_entry boot_entries[3];
 static struct lk_memu_entry advanced_entries[6];
 #if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
+/* The capsule cannot use the loader's note helper: only the core image is
+ * mapped after the handoff. It can, however, write the pstore slot directly
+ * while the MMU is still off, because then every address is physical and the
+ * slot page is plain DRAM. With translation on, the slot is not mapped and a
+ * blind store would fault inside the fault handler, so it is skipped. */
+static void trace_note(lk_u64 stage, lk_u64 a, lk_u64 b, lk_u64 c)
+{
+    lk_u64 sctlr;
+    __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+    if (sctlr & 1) return;
+    char text[96];
+    const char *digits = "0123456789abcdef";
+    const char *head = "trace stage=";
+    lk_u32 at = 0;
+    while (head[at]) { text[at] = head[at]; ++at; }
+    text[at++] = digits[(stage >> 4) & 15];
+    text[at++] = digits[stage & 15];
+    const lk_u64 values[3] = {a, b, c};
+    for (lk_u32 v = 0; v < 3; ++v) {
+        text[at++] = ' ';
+        text[at++] = (char)('a' + v);
+        text[at++] = '=';
+        lk_u32 width = (values[v] >> 32) ? ((values[v] >> 48) ? 16 : 12) : 8;
+        for (lk_u32 i = 0; i < width; ++i)
+            text[at++] = digits[(values[v] >> ((width - 1 - i) * 4)) & 15];
+    }
+    volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x480b0000UL + 28UL * 0x1000UL);
+    volatile unsigned char *data = (volatile unsigned char *)header + 12;
+    lk_u32 length = 0;
+    for (lk_u32 i = 0; i < at; ++i) data[length++] = (unsigned char)text[i];
+    data[length++] = '\n';
+    header[2] = length;
+    header[1] = 0;
+    header[0] = 0x43474244U;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
 /* One value per line, and only as many digits as the value actually needs:
  * a 16-digit triple wraps on an 84-column panel and cannot be read back
  * reliably, which is the only thing this line exists for. */
@@ -75,15 +112,12 @@ static void xnu_early_trace(lk_u64 stage, lk_u64 esr, lk_u64 elr, lk_u64 far)
     line[sizeof("YukinoXNU: stage=")-1] = "0123456789abcdef"[(stage >> 4) & 15];
     line[sizeof("YukinoXNU: stage=")] = "0123456789abcdef"[stage & 15];
     lk_simplefb_puts(line, &framebuffer_console);
-    if ((stage >= 0xfb && stage <= 0xfd) || (stage >= 0xe0 && stage <= 0xe3) || stage==0x42) {
+    if ((stage >= 0xfb && stage <= 0xfd) || (stage >= 0xe0 && stage <= 0xe3) || stage==0x42 ||
+        stage == 0xff) {
         trace_number('a', esr);
         trace_number('b', elr);
         trace_number('c', far);
-    }
-    if (stage == 0xff) {
-        trace_number('a', esr);
-        trace_number('b', elr);
-        trace_number('c', far);
+        trace_note(stage, esr, elr, far);
     }
 }
 #endif
