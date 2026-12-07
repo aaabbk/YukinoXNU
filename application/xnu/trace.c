@@ -59,7 +59,11 @@ int lk_xnu_trace_build(void *output, const struct lk_xnu_trace_config *c,
     }
     put64(data, LK_XNU_TRACE_MAGIC); put64(data + 8, c->callback);
     put64(data + 16, stack); put64(data + 32, 3);
+    /* Physical-only tracing is retired before the MMU; mapped tracing is the
+     * opposite: it exists to survive the transition, so it is announced here
+     * and the kernel keeps the callback instead of clearing it. */
     if(c->physical_only){put64(data+24,LK_XNU_TRACE_PHYSICAL);put64(data+32,0);}
+    else put64(data+24,LK_XNU_TRACE_MAPPED);
     memcpy(output, data, sizeof(data));
     return 0;
 }

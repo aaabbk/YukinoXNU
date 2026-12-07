@@ -10,6 +10,10 @@
 #define LK_XNU_TRACE_SIZE 104
 /* Physical callbacks only, retired before any MMU-enabled instruction. */
 #define LK_XNU_TRACE_PHYSICAL 2
+/* Callbacks stay live across the MMU transition because the capsule, the
+ * framebuffer and the display registers are identity mapped before it. This is
+ * what lets the first post-transition mark and any transition fault report. */
+#define LK_XNU_TRACE_MAPPED 1
 
 #ifndef __ASSEMBLER__
 #include <lk/memory_map.h>
