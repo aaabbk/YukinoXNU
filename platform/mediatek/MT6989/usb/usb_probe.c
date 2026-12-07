@@ -23,59 +23,40 @@
 #define USB3MAC(x)    (USB_MAC + 0x1400UL + (x))
 #define IPPC(x)       (USB_IPPC + (x))
 
-struct entry {
-    const char *name;
-    lk_u32 address;
-};
-
-/* Clock and power state first: if these do not read back as real silicon,
- * every later register is meaningless and the bring-up has to start at the
- * clock gates instead of the controller. */
-static const struct entry ippc_registers[] = {
-    {"pw_ctrl0", IPPC(0x00)},
-    {"pw_ctrl2", IPPC(0x08)},
-    {"pw_sts1", IPPC(0x10)},
-    {"pw_sts2", IPPC(0x14)},
-    {"u3_ctrl", IPPC(0x30)},
-    {"u2_ctrl", IPPC(0x50)},
-    {"hw_id", IPPC(0xa0)},
-    {"hw_sub_id", IPPC(0xa4)},
-};
-
-/* Capability and configuration of the controller itself. */
-static const struct entry mac_registers[] = {
-    {"cap_ep0ffsz", DEV(0x0c04)},
-    {"cap_epinfo", DEV(0x0c10)},
-    {"misc_ctrl", DEV(0x0c84)},
-    {"device_conf", EPCTL(0x00)},
-    {"power_mgmt", USB2(0x04)},
-    {"usb3_config", USB3MAC(0x1c)},
-};
-
-static void read_block(const struct entry *entries, lk_u32 count)
+/* Names are passed at the call site and never stored in a table: an array of
+ * string pointers would need R_AARCH64_ABS64 relocations, and this image is
+ * position independent by construction (build/check-image.py refuses them). */
+static void show2(const char *first, lk_u32 first_address,
+                  const char *second, lk_u32 second_address)
 {
-    lk_u32 index = 0;
-    while (index < count) {
-        lk_u32 value = 0;
-        const struct entry *entry = &entries[index++];
-        lk_puts(entry->name);
-        if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)entry->address, &value)) {
-            lk_puts("=FAULT");
-        } else {
-            lk_puts("="); lk_puthex(value);
-        }
-        /* Two registers per line: the QR log carries 180 characters a frame
-         * and a boot should not spend its budget on whitespace. */
-        if (index % 2 == 0 || index == count) lk_puts("\n");
-        else lk_puts(" ");
+    lk_u32 value = 0;
+    lk_puts(first);
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)first_address, &value)) {
+        lk_puts("=FAULT");
+    } else {
+        lk_puts("="); lk_puthex(value);
     }
+    lk_puts(" ");
+    lk_puts(second);
+    value = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)second_address, &value)) {
+        lk_puts("=FAULT");
+    } else {
+        lk_puts("="); lk_puthex(value);
+    }
+    lk_puts("\n");
 }
 
 void lk_platform_usb_probe(void)
 {
+    /* Clock and power state first: if these do not read back as real silicon,
+     * every later register is meaningless and the bring-up has to start at
+     * the clock gates instead of the controller. */
     lk_puts("YukinoXNU: usb ippc\n");
-    read_block(ippc_registers,
-               (lk_u32)(sizeof(ippc_registers) / sizeof(ippc_registers[0])));
+    show2("pw_ctrl0", IPPC(0x00), "pw_ctrl2", IPPC(0x08));
+    show2("pw_sts1", IPPC(0x10), "pw_sts2", IPPC(0x14));
+    show2("u3_ctrl", IPPC(0x30), "u2_ctrl", IPPC(0x50));
+    show2("hw_id", IPPC(0xa0), "hw_sub_id", IPPC(0xa4));
 
     /* The MAC registers live behind the device power domain. Reading them
      * while IPPC still reports SSUSB_IP_DEV_PDN (bit 0 of PW_CTRL2) means
@@ -101,6 +82,7 @@ void lk_platform_usb_probe(void)
         return;
     }
     lk_puts("YukinoXNU: usb mac\n");
-    read_block(mac_registers,
-               (lk_u32)(sizeof(mac_registers) / sizeof(mac_registers[0])));
+    show2("cap_ep0ffsz", DEV(0x0c04), "cap_epinfo", DEV(0x0c10));
+    show2("misc_ctrl", DEV(0x0c84), "device_conf", EPCTL(0x00));
+    show2("power_mgmt", USB2(0x04), "usb3_config", USB3MAC(0x1c));
 }
