@@ -24,6 +24,15 @@ _Noreturn void lk_xnu_enter(void *context)
         /* 1 = mapped (tracing survives the MMU), 2 = physical only (it does
          * not). Printed before the jump because after it there may be no next
          * line at all. */
+        /* The numbers XNU derives its bootstrap pagetable base from. Printed
+         * before the jump because a bad physical_base shifts every mapping and
+         * the only symptom is silence at the MMU transition. */
+        /* Offsets are pinned by the static asserts in xnu_abi.h: virtual_base
+         * 8, physical_base 16, top_of_kernel_data 32. */
+        const unsigned char *args = (const unsigned char *)(lk_uptr)boot->args;
+        lk_puts(" vb="); lk_puthex(lk_read_le64(args + 8));
+        lk_puts(" base="); lk_puthex(lk_read_le64(args + 16));
+        lk_puts(" top="); lk_puthex(lk_read_le64(args + 32));
         lk_puts(" trace=");
         lk_putdec((unsigned)lk_read_le64(
             (const unsigned char *)(lk_uptr)boot->args + LK_XNU_TRACE_OFFSET + 24));
