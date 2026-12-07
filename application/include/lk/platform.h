@@ -23,6 +23,19 @@ int lk_platform_range_usable(lk_u64 base, lk_u64 size);
 /* Additional firmware-owned regions derived from the current boot's FDT. */
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
                           lk_u32 capacity, lk_u32 *count);
+/* Fixed addresses this product writes at boot, independent of what the
+ * bootloader's memory description says is free. The loader must exclude them
+ * from the plan before any later claimant looks for space, because the XNU
+ * allocator is a lowest-fit walk: an unclaimed staging window sitting just
+ * above this image is the first thing it takes.
+ * Returns the number of ranges written, or a negative status when the product
+ * has nothing to declare. */
+int lk_platform_staging_reserve(struct lk_memory_range *ranges, lk_u32 capacity);
+/* True when the loader itself owns every byte of [base, base + size): real
+ * DRAM, and no reservation inside it other than a staging window declared
+ * above. This is the gate for writing to a fixed address that the plan
+ * deliberately excludes from usable RAM. */
+int lk_platform_range_owned(lk_u64 base, lk_u64 size);
 /* Optional platform boot targets. Weak defaults are provided by main.c so a
  * platform without Android support still builds; a platform with a stock
  * Android image overrides them with strong definitions. */

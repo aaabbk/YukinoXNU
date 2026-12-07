@@ -31,6 +31,10 @@ extern char __core_end[] __attribute__((visibility("hidden")));
 
 volatile struct lk_boot_status lk_boot_status;
 static struct lk_memory_map memory_map;
+/* Fixed windows this loader keeps for itself, in the order a product declared
+ * them. A reserved range that is one of these is not a foreign owner. */
+static struct lk_memory_range staging_windows[4];
+static lk_u32 staging_count;
 static struct lk_fdt boot_tree;
 static struct lk_fb_console framebuffer_console;
 static struct lk_fb_glyph_cache glyph_cache __attribute__((section(".scratch"), aligned(8)));
@@ -250,6 +254,34 @@ static void inspect_fdt(lk_u64 address)
             lk_putdec((unsigned)(fin < 0 ? -fin : fin));
             lk_puts("\n");
             lk_boot_status.memory_status = 1;
+        }
+    }
+    /* Addresses this product writes at fixed offsets are not free RAM just
+     * because the bootloader never mentioned them. Publish them here, before
+     * any later claimant walks the map: lk_xnu_prepare takes the lowest fitting
+     * range, so a staging window left unclaimed above this image is consumed by
+     * the first XNU allocation that needs the space, and the chainload that
+     * follows is then refused as "not usable RAM" with no hint why. */
+    {
+        struct lk_memory_range fixed[4];
+        int count = lk_platform_staging_reserve(fixed, 4);
+        for (int i = 0; count > 0 && i < count; ++i) {
+            int add = lk_memory_add_range(memory_map.reserved, &memory_map.reserved_count,
+                                          LK_MEMORY_MAX_RESERVED, fixed[i].base, fixed[i].size);
+            int fin = add ? add : lk_memory_finalize(&memory_map);
+            if (add || fin) {
+                lk_puts("YukinoXNU: staging reservation failed base=");
+                lk_puthex(fixed[i].base);
+                lk_puts(" add=");
+                lk_putdec((unsigned)(add < 0 ? -add : add));
+                lk_puts(" finalize=");
+                lk_putdec((unsigned)(fin < 0 ? -fin : fin));
+                lk_puts("\n");
+                lk_boot_status.memory_status = 1;
+                break;
+            }
+            if (staging_count < sizeof(staging_windows) / sizeof(staging_windows[0]))
+                staging_windows[staging_count++] = fixed[i];
         }
     }
     if (lk_boot_status.initrd_start) {
@@ -599,12 +631,77 @@ __attribute__((weak)) _Noreturn void lk_platform_reboot(void)
 
 /* A platform boot path writes to addresses the FDT never named, so the loader
  * that owns the memory plan has to answer whether the plan covers them. */
+__attribute__((weak)) int lk_platform_staging_reserve(struct lk_memory_range *ranges,
+                                                       lk_u32 capacity)
+{
+    (void)ranges;
+    (void)capacity;
+    return -1;
+}
+
+/* True when [base, base + size) is real DRAM that nothing but this loader has
+ * reserved. The chainload writes at compile-time addresses, so it cannot ask
+ * the allocator for them; what it can prove is that no foreign owner sits
+ * there. The window is declared reserved at plan time, so it is deliberately
+ * outside every usable range - which is exactly why "is it usable" alone is
+ * the wrong question for it. */
+int lk_platform_range_owned(lk_u64 base, lk_u64 size)
+{
+    struct lk_memory_range range = {base, size};
+    if (!size || lk_boot_status.memory_status || !staging_count) return 0;
+    int inside = 0;
+    for (lk_u32 i = 0; i < memory_map.bank_count; ++i)
+        if (lk_memory_range_contains(&memory_map.banks[i], &range)) { inside = 1; break; }
+    if (!inside) return 0;
+    for (lk_u32 i = 0; i < memory_map.reserved_count; ++i) {
+        lk_u64 end = base + size;
+        lk_u64 stop = memory_map.reserved[i].base + memory_map.reserved[i].size;
+        if (memory_map.reserved[i].base >= end || stop <= base) continue;
+        int ours = 0;
+        for (lk_u32 j = 0; j < staging_count; ++j)
+            /* Either the reservation is our window, or finalization merged it
+             * with the neighbouring block; both leave our bytes ours. */
+            if (lk_memory_range_contains(&staging_windows[j], &memory_map.reserved[i]) ||
+                lk_memory_range_contains(&memory_map.reserved[i], &staging_windows[j]))
+                ours = 1;
+        if (!ours) return 0;
+    }
+    return 1;
+}
+
 int lk_platform_range_usable(lk_u64 base, lk_u64 size)
 {
     struct lk_memory_range range = {base, size};
-    if (!size || lk_boot_status.memory_status) return 0;
+    if (!size || lk_boot_status.memory_status) {
+        lk_puts("YukinoXNU: range "); lk_puthex(base); lk_puts("+");
+        lk_puthex(size); lk_puts(" refused: plan status=");
+        lk_putdec((unsigned)(lk_boot_status.memory_status ? 1 : 0)); lk_puts("\n");
+        return 0;
+    }
     for (lk_u32 i = 0; i < memory_map.usable_count; ++i)
         if (lk_memory_range_contains(&memory_map.usable[i], &range)) return 1;
+    /* A bare "not usable" costs a whole boot to localise. Name the intervals
+     * that survive around the window and every reservation that cuts it; this
+     * only runs after a refusal, never on the accepting path. */
+    lk_puts("YukinoXNU: range "); lk_puthex(base); lk_puts("+");
+    lk_puthex(size); lk_puts(" split");
+    for (lk_u32 i = 0; i < memory_map.usable_count; ++i) {
+        lk_u64 end = base + size;
+        lk_u64 stop = memory_map.usable[i].base + memory_map.usable[i].size;
+        if (memory_map.usable[i].base < end && stop > base) {
+            lk_puts(" u="); lk_puthex(memory_map.usable[i].base);
+            lk_puts("+"); lk_puthex(memory_map.usable[i].size);
+        }
+    }
+    for (lk_u32 i = 0; i < memory_map.reserved_count; ++i) {
+        lk_u64 end = base + size;
+        lk_u64 stop = memory_map.reserved[i].base + memory_map.reserved[i].size;
+        if (memory_map.reserved[i].base < end && stop > base) {
+            lk_puts(" r="); lk_puthex(memory_map.reserved[i].base);
+            lk_puts("+"); lk_puthex(memory_map.reserved[i].size);
+        }
+    }
+    lk_puts("\n");
     return 0;
 }
 

@@ -22,7 +22,13 @@
  * 0x48080000 (and everything above it: pstore, minirdump, BL31 at 0x48800000,
  * crypto_hw) and mblock-15 framebuffer far above. The staging window ends
  * below 0x48000000 on purpose, so the cached decode window never touches the
- * BL31 or pstore lines. */
+ * BL31 or pstore lines.
+ *
+ * The window is also declared to the memory plan before anything else can
+ * claim it (lk_platform_staging_reserve): the XNU allocator takes the lowest
+ * fitting range, which is exactly where this window sits. Leaving it free is
+ * what made the kernel claim land across 0x42400000 and split the window, so
+ * the boot was refused with "staging window is not usable RAM". */
 
 #include <lk/boot.h>
 #include <lk/lzma.h>
@@ -236,6 +242,25 @@ const char *lk_platform_android_detail(void)
     return 0;
 }
 
+/* The chainload stages the decoded Image at AB_STAGE and parks its copy stub
+ * at AB_STUB, both at compile-time addresses the FDT never mentions. Declaring
+ * them lets the plan exclude them before XNU's lowest-fit allocator looks for
+ * RAM: without this the kernel claim lands immediately above this image and
+ * eats the bottom of the staging window, which then fails the "usable RAM"
+ * gate at boot time with no trace of the thief. */
+int lk_platform_staging_reserve(struct lk_memory_range *ranges, lk_u32 capacity)
+{
+    if (!ranges || capacity < 2) return -1;
+    /* Only when there is something to stage: a product built without an
+     * Android payload must not lose 36 MiB of the plan to a window nobody
+     * uses. The section bounds are link-time, so this works before
+     * lk_platform_android_present() has parsed anything. */
+    if ((lk_uptr)__android_image_end <= (lk_uptr)__android_image_start) return -1;
+    ranges[0] = (struct lk_memory_range){AB_STAGE, AB_STAGE_CAP};
+    ranges[1] = (struct lk_memory_range){AB_STUB, AB_STUB_MAX};
+    return 2;
+}
+
 _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
 {
     const struct lk_fdt *tree = fdt;
@@ -276,10 +301,15 @@ _Noreturn void lk_platform_android_boot(void *fdt, int recovery)
     if (stage_end > initrd_start && AB_STAGE < initrd_start)
         refused("Android boot refused; staging window reaches the initrd");
     /* The staging window is a fixed bet on where this product's RAM sits; the
-     * memory plan is the evidence that the bet is still true. */
-    if (!lk_platform_range_usable(AB_STAGE, AB_STAGE_CAP))
+     * memory plan is the evidence that the bet is still true. It is also
+     * reserved by this product at plan time, so it is expected to be outside
+     * every usable range: "usable" means nobody claimed it, "owned" means the
+     * only claim on it is ours. */
+    if (!lk_platform_range_usable(AB_STAGE, AB_STAGE_CAP) &&
+        !lk_platform_range_owned(AB_STAGE, AB_STAGE_CAP))
         refused("Android boot refused; staging window is not usable RAM");
-    if (!lk_platform_range_usable(AB_STUB, AB_STUB_MAX))
+    if (!lk_platform_range_usable(AB_STUB, AB_STUB_MAX) &&
+        !lk_platform_range_owned(AB_STUB, AB_STUB_MAX))
         refused("Android boot refused; stub slot is not usable RAM");
 
     lk_puts("YukinoXNU: Android payload=");
