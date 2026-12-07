@@ -635,6 +635,9 @@ __attribute__((weak)) _Noreturn void lk_platform_reboot(void)
 __attribute__((weak)) void lk_platform_usb_probe(void)
 {
 }
+__attribute__((weak)) void lk_platform_usb_bringup(void)
+{
+}
 #endif
 
 __attribute__((weak)) int lk_platform_staging_reserve(struct lk_memory_range *ranges,
@@ -808,8 +811,12 @@ static _Noreturn void main_continue(void)
     report_hardware();
 #ifdef LK_DIAGNOSTIC_USB
     /* Before anything claims memory or touches a clock: what the bootloader
-     * left in the USB controller is the evidence the next step depends on. */
+     * left in the USB controller is the evidence the next step depends on.
+     * The bring-up follows immediately: on this board the bootloader hands
+     * over a powered-down port, so "just read it" and "just power it" are one
+     * experiment, and one flash. */
     lk_platform_usb_probe();
+    lk_platform_usb_bringup();
 #endif
     if (smp_result.requested) lk_smp_report(&smp_result);
 #ifdef LK_PLATFORM_SECURE_RNG

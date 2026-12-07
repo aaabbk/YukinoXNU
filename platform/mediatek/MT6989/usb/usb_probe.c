@@ -23,6 +23,61 @@
 #define USB3MAC(x)    (USB_MAC + 0x1400UL + (x))
 #define IPPC(x)       (USB_IPPC + (x))
 
+#define IPPC_PW_CTRL2       IPPC(0x08)
+#define IPPC_PW_STS1        IPPC(0x10)
+#define IPPC_PW_STS2        IPPC(0x14)
+#define IPPC_U2_CTRL        IPPC(0x50)
+#define IPPC_HW_ID          IPPC(0xa0)
+#define USB2_POWER_MGMT     USB2(0x04)
+
+/* mtu3_hw_regs.h bit positions. */
+#define SSUSB_IP_DEV_PDN            (1U << 0)   /* PW_CTRL2 */
+#define SSUSB_U2_PORT_DIS           (1U << 0)   /* U2_CTRL */
+#define SSUSB_U2_PORT_PDN           (1U << 1)
+#define SSUSB_U2_PORT_HOST          (1U << 2)
+#define SSUSB_U2_PORT_VBUSVALID     (1U << 9)
+#define SSUSB_SYSPLL_STABLE         (1U << 0)   /* PW_STS1 */
+#define SSUSB_REF_RST_B_STS         (1U << 8)
+#define SSUSB_SYS125_RST_B_STS      (1U << 10)
+#define SSUSB_U2_MAC_SYS_RST_B_STS  (1U << 0)   /* PW_STS2 */
+#define SOFT_CONN                   (1U << 6)   /* USB2 POWER_MANAGEMENT */
+#define SUSPENDM_ENABLE             (1U << 0)
+
+#define PW_STS1_READY (SSUSB_SYSPLL_STABLE | SSUSB_REF_RST_B_STS | SSUSB_SYS125_RST_B_STS)
+
+static lk_u32 put_text(char *out, lk_u32 at, const char *text)
+{
+    while (*text) out[at++] = *text++;
+    return at;
+}
+
+static lk_u32 put_hex8(char *out, lk_u32 at, lk_u32 value)
+{
+    for (lk_u32 i = 0; i < 8; ++i) {
+        lk_u32 digit = (value >> (28 - 4 * i)) & 15;
+        out[at++] = (char)(digit < 10 ? '0' + digit : 'a' + digit - 10);
+    }
+    return at;
+}
+
+/* Sticky slot: the ramoops console is rewritten by the next boot, and booting
+ * Android replaces it outright, so a verdict that only lives in the console is
+ * gone exactly when it is wanted. Three values per line is the useful shape
+ * here; the note is never longer than a slot. */
+static void note_three(lk_u32 slot, const char *label,
+                       const char *name0, lk_u32 value0,
+                       const char *name1, lk_u32 value1,
+                       const char *name2, lk_u32 value2)
+{
+    char text[128];
+    lk_u32 at = put_text(text, 0, label);
+    at = put_text(text, at, name0); at = put_text(text, at, "=0x"); at = put_hex8(text, at, value0);
+    at = put_text(text, at, name1); at = put_text(text, at, "=0x"); at = put_hex8(text, at, value1);
+    at = put_text(text, at, name2); at = put_text(text, at, "=0x"); at = put_hex8(text, at, value2);
+    text[at] = 0;
+    lk_platform_note_long(slot, text);
+}
+
 /* Names are passed at the call site and never stored in a table: an array of
  * string pointers would need R_AARCH64_ABS64 relocations, and this image is
  * position independent by construction (build/check-image.py refuses them). */
@@ -47,76 +102,117 @@ static void show2(const char *first, lk_u32 first_address,
     lk_puts("\n");
 }
 
-static void record_summary(lk_u32 control, lk_u32 status, lk_u32 id);
-
 void lk_platform_usb_probe(void)
 {
     /* Clock and power state first: if these do not read back as real silicon,
      * every later register is meaningless and the bring-up has to start at
      * the clock gates instead of the controller. */
     lk_puts("YukinoXNU: usb ippc\n");
-    show2("pw_ctrl0", IPPC(0x00), "pw_ctrl2", IPPC(0x08));
-    show2("pw_sts1", IPPC(0x10), "pw_sts2", IPPC(0x14));
-    show2("u3_ctrl", IPPC(0x30), "u2_ctrl", IPPC(0x50));
-    show2("hw_id", IPPC(0xa0), "hw_sub_id", IPPC(0xa4));
+    show2("pw_ctrl0", IPPC(0x00), "pw_ctrl2", IPPC_PW_CTRL2);
+    show2("pw_sts1", IPPC_PW_STS1, "pw_sts2", IPPC_PW_STS2);
+    show2("u3_ctrl", IPPC(0x30), "u2_ctrl", IPPC_U2_CTRL);
+    show2("hw_id", IPPC_HW_ID, "hw_sub_id", IPPC(0xa4));
 
     /* The MAC registers live behind the device power domain. Reading them
-     * while IPPC still reports SSUSB_IP_DEV_PDN (bit 0 of PW_CTRL2) means
-     * reading an unclocked block: the bus can return a DECERR or, worse, hang
-     * the interconnect. The bootloader leaves this bit set when it jumps with
-     * USB down, so consult it before the second half of the inventory. */
+     * while IPPC still reports SSUSB_IP_DEV_PDN means reading an unclocked
+     * block: the bus can return a DECERR or, worse, hang the interconnect. */
     lk_u32 control = 0, status = 0;
-    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC(0x08), &control)) {
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_CTRL2, &control)) {
         lk_puts("YukinoXNU: usb mac skipped: ippc unreadable\n");
         return;
     }
-    if (control & 1U) {
+    if (control & SSUSB_IP_DEV_PDN) {
         lk_puts("YukinoXNU: usb mac skipped: device power down set\n");
-        record_summary(control, 0, 0);
+        note_three(26, "usb", " pw_ctrl2", control, " pw_sts2", 0, " hw_id", 0);
         return;
     }
-    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC(0x14), &status)) {
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_STS2, &status)) {
         lk_puts("YukinoXNU: usb mac skipped: pw_sts2 unreadable\n");
-        record_summary(control, 0, 0);
+        note_three(26, "usb", " pw_ctrl2", control, " pw_sts2", 0, " hw_id", 0);
         return;
     }
-    /* SSUSB_U2_MAC_SYS_RST_B_STS: the U2 MAC is out of reset (bit 0). */
-    if (!(status & 1U)) {
+    if (!(status & SSUSB_U2_MAC_SYS_RST_B_STS)) {
         lk_puts("YukinoXNU: usb mac skipped: u2 mac still in reset\n");
-        record_summary(control, status, 0);
+        note_three(26, "usb", " pw_ctrl2", control, " pw_sts2", status, " hw_id", 0);
         return;
     }
     lk_puts("YukinoXNU: usb mac\n");
     show2("cap_ep0ffsz", DEV(0x0c04), "cap_epinfo", DEV(0x0c10));
     show2("misc_ctrl", DEV(0x0c84), "device_conf", EPCTL(0x00));
-    show2("power_mgmt", USB2(0x04), "usb3_config", USB3MAC(0x1c));
+    show2("power_mgmt", USB2_POWER_MGMT, "usb3_config", USB3MAC(0x1c));
     lk_u32 id = 0;
-    if (!lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC(0xa0), &id))
-        record_summary(control, status, id);
+    if (!lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_HW_ID, &id))
+        note_three(26, "usb", " pw_ctrl2", control, " pw_sts2", status, " hw_id", id);
 }
 
-/* The console ring is the only place a boot log lives, and booting Android
- * replaces the pstore console. Keep the three values the next decision depends
- * on in a sticky slot so they can be read back after the phone has booted
- * anything at all. */
-static void record_summary(lk_u32 control, lk_u32 status, lk_u32 id)
+static int wait_bit(lk_u32 address, lk_u32 mask, lk_u32 want, lk_u32 rounds)
 {
-    char text[80];
-    lk_u32 at = 0;
-    const char *head = "usb pw_ctrl2=0x";
-    const lk_u32 values[3] = {control, status, id};
-    const char *labels[2] = {" pw_sts2=0x", " hw_id=0x"};
-    for (lk_u32 i = 0; head[i]; ++i) text[at++] = head[i];
-    for (lk_u32 v = 0; v < 3; ++v) {
-        for (lk_u32 i = 0; i < 8; ++i) {
-            lk_u32 digit = (values[v] >> (28 - 4 * i)) & 15;
-            text[at++] = (char)(digit < 10 ? '0' + digit : 'a' + digit - 10);
-        }
-        if (v < 2) {
-            const char *label = labels[v];
-            for (lk_u32 i = 0; label[i]; ++i) text[at++] = label[i];
-        }
+    for (lk_u32 round = 0; round < rounds; ++round) {
+        lk_u32 value = 0;
+        if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)address, &value)) return -1;
+        if ((value & mask) == want) return 0;
+        for (volatile lk_u32 spin = 0; spin < 1000; ++spin) __asm__ volatile("yield");
     }
-    text[at] = 0;
-    lk_platform_note_long(26, text);
+    return -1;
+}
+
+void lk_platform_usb_bringup(void)
+{
+    lk_u32 sts1 = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_STS1, &sts1)) {
+        lk_puts("YukinoXNU: usb up refused: sts1 unreadable\n");
+        return;
+    }
+    /* ssusb_check_clocks() (mtu3_plat.c:395) requires all three before the
+     * block may be touched. A write with the clocks missing is a bus hang,
+     * not a failed write, so this gate is never skipped. */
+    if ((sts1 & PW_STS1_READY) != PW_STS1_READY) {
+        lk_puts("YukinoXNU: usb up refused: clocks not stable sts1=");
+        lk_puthex(sts1); lk_puts("\n");
+        note_three(27, "usb up", " sts1", sts1, " sts2", 0, " pm", 0);
+        return;
+    }
+    lk_u32 control = 0, u2 = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_CTRL2, &control) ||
+        lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_U2_CTRL, &u2)) {
+        lk_puts("YukinoXNU: usb up refused: ippc unreadable\n");
+        return;
+    }
+    if ((control & SSUSB_IP_DEV_PDN) &&
+        lk_probe_write32((volatile lk_u32 *)(lk_uptr)IPPC_PW_CTRL2, control & ~SSUSB_IP_DEV_PDN)) {
+        lk_puts("YukinoXNU: usb up refused: dev_pdn write\n");
+        return;
+    }
+    /* mtu3_device_enable() clears port disable, port power down and host select
+     * together; the port cannot be reached until all three are gone. */
+    lk_u32 u2_want = u2 & ~(SSUSB_U2_PORT_DIS | SSUSB_U2_PORT_PDN |
+                            SSUSB_U2_PORT_HOST | SSUSB_U2_PORT_VBUSVALID);
+    if (lk_probe_write32((volatile lk_u32 *)(lk_uptr)IPPC_U2_CTRL, u2_want)) {
+        lk_puts("YukinoXNU: usb up refused: u2_ctrl write\n");
+        return;
+    }
+    if (wait_bit(IPPC_PW_STS2, SSUSB_U2_MAC_SYS_RST_B_STS,
+                 SSUSB_U2_MAC_SYS_RST_B_STS, 2000)) {
+        lk_u32 sts2 = 0;
+        (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_STS2, &sts2);
+        lk_puts("YukinoXNU: usb up: u2 mac reset never released sts2=");
+        lk_puthex(sts2); lk_puts("\n");
+        note_three(27, "usb up", " sts1", sts1, " sts2", sts2, " pm", 0);
+        return;
+    }
+    /* mtu3_hs_softconn_set(true): SOFT_CONN | SUSPENDM_ENABLE. */
+    lk_u32 management = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)USB2_POWER_MGMT, &management) ||
+        lk_probe_write32((volatile lk_u32 *)(lk_uptr)USB2_POWER_MGMT,
+                         management | SOFT_CONN | SUSPENDM_ENABLE)) {
+        lk_puts("YukinoXNU: usb up: soft connect refused\n");
+        return;
+    }
+    lk_u32 sts2 = 0, after = 0;
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_STS2, &sts2);
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)USB2_POWER_MGMT, &after);
+    lk_puts("YukinoXNU: usb up sts1="); lk_puthex(sts1);
+    lk_puts(" sts2="); lk_puthex(sts2);
+    lk_puts(" pm="); lk_puthex(after); lk_puts("\n");
+    note_three(27, "usb up", " sts1", sts1, " sts2", sts2, " pm", after);
 }

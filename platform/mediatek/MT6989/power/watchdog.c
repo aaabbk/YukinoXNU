@@ -1,4 +1,14 @@
 #include <platform/watchdog.h>
+
+#include <lk/log.h>
+
+/* MTK TOPRGU length encoding (drivers/watchdog/mtk_wdt.c:33-36): the field
+ * starts at bit 5, counts 512-tick units at 32 kHz, so one second is 64 units
+ * and the low three bits carry the write key. */
+#define WDT_LENGTH 0x04
+#define WDT_LENGTH_KEY 0x8U
+#define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
+#define WDT_ARM_SECONDS 20U
 #include <lk/fdt.h>
 #include <lk/probe.h>
 
@@ -64,5 +74,21 @@ int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size)
     /* MODE bit0 with the 0x22 key in the top byte, then reload the counter so
      * the countdown starts at this call and not at bootloader entry. */
     if (lk_probe_write32(mode, (value | 1U) | 0x22000000U)) return -1;
+    /* A refused boot parks in wfe and lets the watchdog carry the log into the
+     * next boot; twenty seconds is the budget for reading the screen first.
+     * The old length is reported so the previous setting is known, not guessed. */
+    volatile lk_u32 *length = (volatile lk_u32 *)((lk_uptr)mapping + WDT_LENGTH);
+    lk_u32 before = 0;
+    if (!lk_probe_read32(length, &before)) {
+        lk_puts("YukinoXNU: wdt length="); lk_puthex(before);
+        lk_puts(" was_s=");
+        lk_putdec((unsigned)((before >> 5) / 64U));
+        if (!lk_probe_write32(length, WDT_SECONDS(WDT_ARM_SECONDS))) {
+            lk_puts(" now_s="); lk_putdec(WDT_ARM_SECONDS);
+        } else {
+            lk_puts(" now_s=refused");
+        }
+        lk_puts("\n");
+    }
     return mt6989_watchdog_pet(mapping, size);
 }

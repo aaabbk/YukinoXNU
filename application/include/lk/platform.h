@@ -69,4 +69,7 @@ void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree);
 /* Read-only inventory of the USB device controller. A platform without a
  * probe keeps the weak default, which prints nothing. */
 void lk_platform_usb_probe(void);
+/* Power the device controller up and assert the pull-up. Read-write, so the
+ * platform decides what it dares touch; the default does nothing. */
+void lk_platform_usb_bringup(void);
 #endif
