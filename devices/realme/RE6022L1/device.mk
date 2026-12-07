@@ -55,14 +55,15 @@ DISPLAY_DPI := 560
 # at boot time. The probe below stays as evidence that the UFS chain and the
 # GPT still agree with what was captured.
 #
-# LZMA instead of the vendor LZ4 frame: the Image decodes to 34.1 MiB, and the
-# vendor frame (16.5 MiB) plus the XNU payload (11.1 MiB) plus the loader no
-# longer fit one image. Re-encoding the *decoded* Image gives 9.9 MiB, so both
-# entries ride in one kernel slot of ~14.8 MiB, below the 17.0 MiB slot this
-# bootloader already loads today. The cost is the cached decode window, which
-# is where the range coder runs fast.
-ANDROID_KERNEL_FORMAT := lzma
-ANDROID_KERNEL_PAYLOAD := out/RE6022L1-android-kernel.lzma
+# The vendor LZ4 frame, unchanged from the stock slot. XNU is gzip now (4.3 MiB
+# instead of 11.1 MiB), so both entries fit again: 16.5 MiB of LZ4 frame plus
+# 4.3 MiB of kernel plus ~1.5 MiB of loader is a ~21.3 MiB kernel slot. LZ4
+# decodes at copy speed, which keeps the watchdog margin wide, but this is the
+# first image above the 16.5 MiB the bootloader has actually been seen loading,
+# so the size itself is the experiment. The LZMA variant is the fallback if the
+# bootloader refuses it.
+ANDROID_KERNEL_FORMAT := lz4
+ANDROID_KERNEL_PAYLOAD := out/RE6022L1-android-kernel.lz4
 # XNU's Mach-O (11.1 MiB) shrinks to 4.3 MiB gzip; the loader inflates it in
 # the same decode window before lk_xnu_prepare sees it.
 XNU_PAYLOAD_COMPRESS := gzip
