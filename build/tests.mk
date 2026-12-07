@@ -311,6 +311,21 @@ out/tests/lzma_test: build/tests/lzma_test.c application/compress/lzma.c applica
 
 test: out/tests/lzma_test
 
+# MT6989 UART console: bounded THRE waits, CRLF, and an unclocked port that is
+# dropped instead of stalling the boot. The test supplies the probe primitives.
+out/tests/uart_test: build/tests/uart_test.c platform/mediatek/MT6989/uart/uart.c platform/mediatek/MT6989/include/platform/uart.h build/lk.mk
+	@mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -g $(APP_INCLUDE_FLAGS) -Iplatform/mediatek/MT6989/include $(filter %.c,$^) -o $@
+
+test: out/tests/uart_test
+
+# QR export used by the log viewer: deterministic matrices, refused overflow.
+out/tests/qr_test: build/tests/qr_test.c application/qr/qrcodegen.c application/qr/qrcodegen.h build/lk.mk
+	@mkdir -p $(@D)
+	$(HOST_CC) -std=c11 -Wall -Wextra -O2 -g -Iapplication/qr $(filter %.c,$^) -o $@
+
+test: out/tests/qr_test
+
 out/tests/ext4_test: build/tests/ext4_test.c application/ext4/read.c application/include/lk/ext4.h application/include/lk/endian.h
 	@mkdir -p $(@D)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined $(APP_INCLUDE_FLAGS) $(filter %.c,$^) -o $@

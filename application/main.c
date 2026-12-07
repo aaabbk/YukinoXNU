@@ -11,6 +11,7 @@
 #include <lk/font.h>
 #include <lk/hardware.h>
 #include <lk/smp.h>
+#include <lk/logview.h>
 #include <lk/memu.h>
 #include <lk/xnu.h>
 #include <lk/xnu_payload.h>
@@ -40,7 +41,7 @@ static struct lk_smp_result smp_result;
 static struct lk_xnu_boot xnu_boot;
 static struct lk_memu boot_menu;
 static struct lk_memu_entry boot_entries[3];
-static struct lk_memu_entry advanced_entries[5];
+static struct lk_memu_entry advanced_entries[6];
 #if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
 static void trace_hex(char *p, lk_u64 v)
 {
@@ -607,6 +608,19 @@ int lk_platform_range_usable(lk_u64 base, lk_u64 size)
     return 0;
 }
 
+/* The log viewer owns the panel while it runs; on return the menu must
+ * repaint everything, not just the rows, or it would draw over a black
+ * screen. */
+static void open_logs(void *context)
+{
+    struct lk_fb_console *console = context;
+    lk_log_view_run(console);
+    if (console) {
+        console->dirty = 1;
+        console->column = console->row = 0;
+    }
+}
+
 static void open_advanced(void *context)
 {
     struct lk_memu *menu = context;
@@ -937,7 +951,9 @@ static _Noreturn void main_continue(void)
         .boot = reboot_device};
     advanced_entries[3] = (struct lk_memu_entry){.name = "Power off",
         .boot = power_off};
-    advanced_entries[4] = (struct lk_memu_entry){.name = "Back",
+    advanced_entries[4] = (struct lk_memu_entry){.name = "Logs",
+        .action = open_logs, .context = &framebuffer_console};
+    advanced_entries[5] = (struct lk_memu_entry){.name = "Back",
         .action = close_advanced, .context = &boot_menu};
     if (lk_memu_open(&boot_menu, boot_entries, 3)) lk_halt();
     boot_menu.selected = 1;

@@ -18,6 +18,7 @@
 #include <lk/secure_rng.h>
 #include <lk/fdt.h>
 #include <platform/xnu.h>
+#include <platform/uart.h>
 #include <platform/watchdog.h>
 #include <lk/log.h>
 #include <lk/device.h>
@@ -121,10 +122,14 @@ void lk_platform_boot_marker(lk_u64 exception_level, lk_u64 sctlr)
 
 void lk_platform_puts(const char *text)
 {
+    /* Serial first: it is the only channel that survives a panel that never
+     * lights up, and the bootloader already configured UART0 for its own log.
+     * The write is bounded and refuses an unclocked block, so an absent port
+     * costs nothing. */
+    lk_platform_uart_puts(text);
     /* First output happens in lk_main before any DT parse: mark the inherited
      * framebuffer. The native OVL path submits it once the pipe is validated. */
     static int marked;
-    (void)text;
     if (!marked) {
         marked = 1;
         paint_legacy(0x00FF0000U);

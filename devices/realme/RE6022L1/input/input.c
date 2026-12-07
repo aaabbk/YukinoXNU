@@ -199,6 +199,30 @@ int lk_device_memu_input_init(void)
     return 0;
 }
 
+/* Raw held state for the log viewer. The menu's poll owns the reset combo and
+ * edge detection; a viewer that needs "is this key still down" must not arm
+ * either. Returns 0 and the pressed bits, or -1 when no backend answers. */
+int lk_device_memu_raw(unsigned *pressed)
+{
+    if (!pressed || !available) return -1;
+    lk_u16 raw[5];
+    if (read_mem(raw)) {
+        available = 0;
+        return -1;
+    }
+    lk_u32 gpio = last_gpio;
+    int gpio_ok = 0;
+    if (have_gpio && !read_volume_gpio(&gpio)) gpio_ok = 1;
+    unsigned char status = last_status, intc = last_intc, ints = last_ints;
+    int pmic_ok = !read_pmic(&status, &intc, &ints);
+    lk_u32 bits = 0;
+    if (have_gpio ? (gpio != 0) : (held(raw, HW_VOLUME_DOWN) != 0)) bits |= LK_KEY_DOWN;
+    if (pmic_ok && !(status & 0x8)) bits |= LK_KEY_UP;
+    if (pmic_ok && !(status & 0x2)) bits |= LK_KEY_POWER;
+    *pressed = bits;
+    return 0;
+}
+
 enum lk_memu_key lk_device_memu_poll(void)
 {
     lk_u64 now = lk_cpu_ticks();
