@@ -211,8 +211,7 @@ int lk_device_memu_raw(unsigned *pressed)
         return -1;
     }
     lk_u32 gpio = last_gpio;
-    int gpio_ok = 0;
-    if (have_gpio && !read_volume_gpio(&gpio)) gpio_ok = 1;
+    if (have_gpio && read_volume_gpio(&gpio)) gpio = last_gpio;
     unsigned char status = last_status, intc = last_intc, ints = last_ints;
     int pmic_ok = !read_pmic(&status, &intc, &ints);
     lk_u32 bits = 0;
