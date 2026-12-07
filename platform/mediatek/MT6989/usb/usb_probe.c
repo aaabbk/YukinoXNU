@@ -102,12 +102,15 @@ static void show2(const char *first, lk_u32 first_address,
     lk_puts("\n");
 }
 
+static void probe_clocks(void);
+
 void lk_platform_usb_probe(void)
 {
     /* Clock and power state first: if these do not read back as real silicon,
      * every later register is meaningless and the bring-up has to start at
      * the clock gates instead of the controller. */
     lk_puts("YukinoXNU: usb ippc\n");
+    probe_clocks();
     show2("pw_ctrl0", IPPC(0x00), "pw_ctrl2", IPPC_PW_CTRL2);
     show2("pw_sts1", IPPC_PW_STS1, "pw_sts2", IPPC_PW_STS2);
     show2("u3_ctrl", IPPC(0x30), "u2_ctrl", IPPC_U2_CTRL);
@@ -154,6 +157,35 @@ static int wait_bit(lk_u32 address, lk_u32 mask, lk_u32 want, lk_u32 rounds)
         for (volatile lk_u32 spin = 0; spin < 1000; ++spin) __asm__ volatile("yield");
     }
     return -1;
+}
+
+/* Clock and power-domain telemetry, read-only.
+ *
+ *   topckgen CLK_CFG_9 / CLK_CFG_10   drivers/clk/mediatek/clk-mt6989.c:66-69
+ *     -> the muxes named usb_sel (CLK_TOP_USB_TOP_SEL = 37, the sys_ck that
+ *        dt lists as <0x1a 0x25>) and ssusb_xhci_sel (38, <0x1a 0x26>).
+ *        Parents: 0 = tck_26m_mx9_ck, 1 = univpll_d5_d2.
+ *   SPM 0x1c001000 + 0xE10              drivers/soc/mediatek/mtk-scpsys-mt6989.c:359
+ *     -> the peri-usb0 domain: CTL at +0xE10, ACK/status at +0xE14. Its caps
+ *        carry IS_PWR_CON_ON, so the domain may already be up; reading the
+ *        ack bit before writing anything is how that gets settled. */
+#define TOPCKGEN_BASE 0x10000000UL
+#define SPM_BASE      0x1c001000UL
+#define PD_USB0_CTL   (SPM_BASE + 0xe10UL)
+#define PD_USB0_STA   (SPM_BASE + 0xe14UL)
+
+static void probe_clocks(void)
+{
+    show2("top_cfg9", TOPCKGEN_BASE + 0x00a0UL, "top_cfg10", TOPCKGEN_BASE + 0x00b0UL);
+    show2("pd_usb0", PD_USB0_CTL, "pd_usb0_sta", PD_USB0_STA);
+    lk_u32 top9 = 0, top10 = 0, ctl = 0, sta = 0;
+    if (!lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(TOPCKGEN_BASE + 0x00a0UL), &top9) &&
+        !lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(TOPCKGEN_BASE + 0x00b0UL), &top10) &&
+        !lk_probe_read32((const volatile lk_u32 *)(lk_uptr)PD_USB0_CTL, &ctl) &&
+        !lk_probe_read32((const volatile lk_u32 *)(lk_uptr)PD_USB0_STA, &sta)) {
+        note_three(29, "usb clk", " cfg9", top9, " pd", ctl, " sta", sta);
+        (void)top10;
+    }
 }
 
 void lk_platform_usb_bringup(void)
