@@ -47,6 +47,8 @@ static void show2(const char *first, lk_u32 first_address,
     lk_puts("\n");
 }
 
+static void record_summary(lk_u32 control, lk_u32 status, lk_u32 id);
+
 void lk_platform_usb_probe(void)
 {
     /* Clock and power state first: if these do not read back as real silicon,
@@ -85,4 +87,33 @@ void lk_platform_usb_probe(void)
     show2("cap_ep0ffsz", DEV(0x0c04), "cap_epinfo", DEV(0x0c10));
     show2("misc_ctrl", DEV(0x0c84), "device_conf", EPCTL(0x00));
     show2("power_mgmt", USB2(0x04), "usb3_config", USB3MAC(0x1c));
+    lk_u32 id = 0;
+    if (!lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC(0xa0), &id))
+        record_summary(control, status, id);
+}
+
+/* The console ring is the only place a boot log lives, and booting Android
+ * replaces the pstore console. Keep the three values the next decision depends
+ * on in a sticky slot so they can be read back after the phone has booted
+ * anything at all. */
+static void record_summary(lk_u32 control, lk_u32 status, lk_u32 id)
+{
+    char text[80];
+    lk_u32 at = 0;
+    const char *head = "usb pw_ctrl2=0x";
+    const lk_u32 values[3] = {control, status, id};
+    const char *labels[2] = {" pw_sts2=0x", " hw_id=0x"};
+    for (lk_u32 i = 0; head[i]; ++i) text[at++] = head[i];
+    for (lk_u32 v = 0; v < 3; ++v) {
+        for (lk_u32 i = 0; i < 8; ++i) {
+            lk_u32 digit = (values[v] >> (28 - 4 * i)) & 15;
+            text[at++] = (char)(digit < 10 ? '0' + digit : 'a' + digit - 10);
+        }
+        if (v < 2) {
+            const char *label = labels[v];
+            for (lk_u32 i = 0; label[i]; ++i) text[at++] = label[i];
+        }
+    }
+    text[at] = 0;
+    lk_platform_note_long(26, text);
 }

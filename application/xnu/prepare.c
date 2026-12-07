@@ -335,7 +335,24 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
         blocked(boot, LK_XNU_UNSUPPORTED, "XNU ARM64 entry state or 16KiB granule unsupported"); return;
     }
     if (lk_smp_quiesce(env->smp)) {
-        blocked(boot, LK_XNU_HANDOFF_MISSING, "XNU CPU_OFF not confirmed; boot blocked"); return;
+        /* A single-CPU profile never opened an SMP session, so quiesce has
+         * nothing to retire and refuses by construction. Ask the firmware
+         * instead: every CPU in the device tree must answer AFFINITY_INFO
+         * with "off". If one is still on, name it - the next boot must not
+         * have to guess which core was the problem. */
+        static char cpu_off_reason[80];
+        lk_u64 offender = 0;
+        if (lk_smp_confirm_off(env->tree, &offender)) {
+            lk_u32 at = 0;
+            const char *prefix = "XNU CPU not off: 0x";
+            while (prefix[at]) { cpu_off_reason[at] = prefix[at]; ++at; }
+            for (lk_u32 i = 0; i < 16; ++i) {
+                lk_u32 digit = (lk_u32)(offender >> (60 - 4 * i)) & 15;
+                cpu_off_reason[at++] = (char)(digit < 10 ? '0' + digit : 'a' + digit - 10);
+            }
+            cpu_off_reason[at] = 0;
+            blocked(boot, LK_XNU_HANDOFF_MISSING, cpu_off_reason); return;
+        }
     }
     boot->status = 0; boot->unavailable = 0; boot->ready = 1;
 }

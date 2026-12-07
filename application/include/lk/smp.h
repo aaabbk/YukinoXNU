@@ -8,6 +8,7 @@
 #define LK_SMP_STOP_FAILED_VALUE 7
 #ifndef __ASSEMBLER__
 #include <lk/types.h>
+struct lk_fdt;
 
 #define LK_MPIDR_AFFINITY_MASK 0xff00ffffffULL
 enum lk_psci_conduit { LK_PSCI_NONE, LK_PSCI_SMC, LK_PSCI_HVC };
@@ -64,6 +65,11 @@ int lk_smp_handoff(const struct lk_smp_result *result, void (*continuation)(void
  */
 int lk_smp_quiesce(const struct lk_smp_result *result);
 int lk_smp_quiesced(void);
+/* Confirm, through PSCI AFFINITY_INFO, that every CPU in the device tree is
+ * powered off. Used when no SMP session exists: a single-CPU profile has
+ * nothing to retire, but the handoff still must not leave a core running.
+ * *offender receives the first affinity that is not OFF. */
+int lk_smp_confirm_off(const struct lk_fdt *tree, lk_u64 *offender);
 lk_u64 lk_psci_call(lk_u64 conduit, lk_u64 function, lk_u64 argument0,
                     lk_u64 argument1, lk_u64 argument2);
 extern volatile struct lk_smp_cpu lk_smp_cpus[LK_SMP_MAX_CPUS]

@@ -1,5 +1,7 @@
 #include <lk/smp.h>
 #include <lk/cpu.h>
+#include <lk/endian.h>
+#include <lk/fdt.h>
 #include <lk/log.h>
 
 #define PSCI_VERSION 0x84000000U
@@ -245,6 +247,66 @@ int lk_smp_handoff(const struct lk_smp_result *result, void (*continuation)(void
     main_continuation = continuation;
     /* Leaf assembly publishes the target only after abandoning this stack. */
     lk_smp_release_main(result->main + 1);
+}
+
+/* The two-cell form would be a full 64-bit MPIDR; this firmware describes one
+ * cell holding the affinity value, which is what PSCI takes as the target. */
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+struct cpus_scan {
+    lk_u64 affinity[LK_SMP_MAX_CPUS];
+    lk_u32 count;
+    int inside;
+};
+
+static int cpus_visit(const struct lk_fdt_event *event, void *context)
+{
+    struct cpus_scan *scan = context;
+    if (event->type == LK_FDT_NODE_BEGIN) {
+        if (event->depth == 1) scan->inside = same(event->name, "cpus");
+    } else if (event->type == LK_FDT_NODE_END) {
+        if (event->depth == 1) scan->inside = 0;
+    } else if (scan->inside && event->depth == 2 && same(event->name, "reg")) {
+        lk_u64 value;
+        if (event->size == 4) value = lk_read_be32(event->value);
+        else if (event->size == 8) value = (lk_u64)lk_read_be32(event->value) << 32 |
+                                          lk_read_be32(event->value + 4);
+        else return 0;
+        if (scan->count < LK_SMP_MAX_CPUS) scan->affinity[scan->count++] = value;
+    }
+    return 0;
+}
+
+/* Confirm every CPU the device tree describes is powered off, without starting
+ * any of them. A single-CPU profile never opens an SMP session, so
+ * lk_smp_quiesce() has nothing to retire and refuses by construction; this is
+ * the check that answers the same question from the firmware's own view.
+ * On failure *offender receives the first affinity that is not OFF. */
+int lk_smp_confirm_off(const struct lk_fdt *tree, lk_u64 *offender)
+{
+    if (offender) *offender = 0;
+    if (!tree) return -1;
+    struct cpus_scan scan = {0};
+    if (lk_fdt_visit(tree, cpus_visit, &scan) || !scan.count) return -1;
+    lk_u64 mpidr;
+    __asm__ volatile("mrs %0, mpidr_el1" : "=r"(mpidr));
+    mpidr &= LK_MPIDR_AFFINITY_MASK;
+    /* AFFINITY_INFO answers 0 on, 1 off, 2 on-pending. Anything else is an
+     * error code and is refused rather than read as "probably off". */
+    for (lk_u32 i = 0; i < scan.count; ++i) {
+        if (scan.affinity[i] == mpidr) continue;
+        lk_u64 state = lk_psci_call(lk_smp_conduit ? lk_smp_conduit : LK_PSCI_SMC,
+                                    PSCI_AFFINITY_INFO64, scan.affinity[i], 0, 0);
+        if (state != 1) {
+            if (offender) *offender = scan.affinity[i];
+            return -1;
+        }
+    }
+    return 0;
 }
 
 int lk_smp_quiesced(void)

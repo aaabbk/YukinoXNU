@@ -998,6 +998,31 @@ static _Noreturn void main_continue(void)
         };
         lk_xnu_prepare(&memory_map, source, &env, &xnu_boot);
         lk_entropy_clear(seed);
+        /* The console ring is rewritten by the next boot, and booting Android
+         * replaces the pstore console outright. The verdict therefore goes
+         * into a sticky slot: "why did XNU refuse" must survive the very boot
+         * that proves Android works. */
+        {
+            char verdict[200];
+            lk_u32 at = 0;
+            const char *head = "xnu status=";
+            for (lk_u32 i = 0; head[i] && at + 2 < sizeof(verdict); ++i) verdict[at++] = head[i];
+            int status = xnu_boot.status;
+            if (status < 0) { verdict[at++] = '-'; status = -status; }
+            char digits[12];
+            lk_u32 count = 0;
+            if (!status) digits[count++] = '0';
+            while (status > 0 && count < sizeof(digits)) {
+                digits[count++] = (char)('0' + status % 10);
+                status /= 10;
+            }
+            while (count) verdict[at++] = digits[--count];
+            verdict[at++] = ' ';
+            const char *reason = xnu_boot.unavailable ? xnu_boot.unavailable : "ready";
+            for (lk_u32 i = 0; reason[i] && at + 1 < sizeof(verdict); ++i) verdict[at++] = reason[i];
+            verdict[at] = 0;
+            lk_platform_note_long(25, verdict);
+        }
     }
     lk_boot_status.candidate_base = xnu_boot.physical_base;
     lk_boot_status.candidate_size = xnu_boot.size;
