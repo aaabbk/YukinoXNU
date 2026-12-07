@@ -70,6 +70,9 @@ int lk_smp_quiesced(void);
  * nothing to retire, but the handoff still must not leave a core running.
  * *offender receives the first affinity that is not OFF. */
 int lk_smp_confirm_off(const struct lk_fdt *tree, lk_u64 *offender);
+/* True once lk_smp_confirm_off() has proved every other CPU off. The entry
+ * gate accepts this in place of a retired SMP session. */
+int lk_smp_off_confirmed(void);
 lk_u64 lk_psci_call(lk_u64 conduit, lk_u64 function, lk_u64 argument0,
                     lk_u64 argument1, lk_u64 argument2);
 extern volatile struct lk_smp_cpu lk_smp_cpus[LK_SMP_MAX_CPUS]

@@ -22,6 +22,8 @@ volatile lk_u32 lk_smp_stop_requests[LK_SMP_MAX_CPUS] __attribute__((visibility(
 volatile lk_u32 lk_smp_conduit __attribute__((visibility("hidden")));
 static lk_u32 retired_mask, retired_main;
 static int stop_started, stopped;
+/* Set when the PSCI confirmation (no SMP session) proved every other CPU off. */
+static int off_confirmed;
 static void (* volatile main_continuation)(void);
 _Noreturn void lk_smp_release_main(lk_u32 target) __attribute__((visibility("hidden")));
 _Noreturn void lk_smp_enter_main(void) __attribute__((visibility("hidden")));
@@ -306,7 +308,13 @@ int lk_smp_confirm_off(const struct lk_fdt *tree, lk_u64 *offender)
             return -1;
         }
     }
+    off_confirmed = 1;
     return 0;
+}
+
+int lk_smp_off_confirmed(void)
+{
+    return off_confirmed;
 }
 
 int lk_smp_quiesced(void)

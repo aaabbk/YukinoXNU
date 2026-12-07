@@ -72,15 +72,18 @@ void lk_platform_usb_probe(void)
     }
     if (control & 1U) {
         lk_puts("YukinoXNU: usb mac skipped: device power down set\n");
+        record_summary(control, 0, 0);
         return;
     }
     if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC(0x14), &status)) {
         lk_puts("YukinoXNU: usb mac skipped: pw_sts2 unreadable\n");
+        record_summary(control, 0, 0);
         return;
     }
     /* SSUSB_U2_MAC_SYS_RST_B_STS: the U2 MAC is out of reset (bit 0). */
     if (!(status & 1U)) {
         lk_puts("YukinoXNU: usb mac skipped: u2 mac still in reset\n");
+        record_summary(control, status, 0);
         return;
     }
     lk_puts("YukinoXNU: usb mac\n");

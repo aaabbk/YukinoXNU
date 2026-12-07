@@ -7,7 +7,11 @@
 _Noreturn void lk_xnu_enter(void *context)
 {
     const struct lk_xnu_boot *boot = context;
-    if (!boot || !boot->ready || boot->status || boot->unavailable || !lk_smp_quiesced()) {
+    /* Two ways to prove the other CPUs are not going to wake up under XNU:
+     * a retired SMP session, or the PSCI confirmation taken during prepare.
+     * The single-CPU profile only ever has the second one. */
+    int cpus_off = lk_smp_quiesced() || lk_smp_off_confirmed();
+    if (!boot || !boot->ready || boot->status || boot->unavailable || !cpus_off) {
         lk_puts("YukinoXNU: XNU handoff refused\n");
         for (;;) __asm__ volatile("wfe");
     }
