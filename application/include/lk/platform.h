@@ -65,3 +65,8 @@ int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
 /* Explicit diagnostic policy, separate from ordinary loader initialization. */
 void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree);
 #endif
+#ifdef LK_DIAGNOSTIC_USB
+/* Read-only inventory of the USB device controller. A platform without a
+ * probe keeps the weak default, which prints nothing. */
+void lk_platform_usb_probe(void);
+#endif

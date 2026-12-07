@@ -631,6 +631,12 @@ __attribute__((weak)) _Noreturn void lk_platform_reboot(void)
 
 /* A platform boot path writes to addresses the FDT never named, so the loader
  * that owns the memory plan has to answer whether the plan covers them. */
+#ifdef LK_DIAGNOSTIC_USB
+__attribute__((weak)) void lk_platform_usb_probe(void)
+{
+}
+#endif
+
 __attribute__((weak)) int lk_platform_staging_reserve(struct lk_memory_range *ranges,
                                                        lk_u32 capacity)
 {
@@ -800,6 +806,11 @@ static _Noreturn void main_continue(void)
     lk_puts((runtime_sctlr & 1) ? " MMU=on\n" : " MMU=off\n");
     lk_debug_event("cpu.runtime_sctlr", runtime_sctlr);
     report_hardware();
+#ifdef LK_DIAGNOSTIC_USB
+    /* Before anything claims memory or touches a clock: what the bootloader
+     * left in the USB controller is the evidence the next step depends on. */
+    lk_platform_usb_probe();
+#endif
     if (smp_result.requested) lk_smp_report(&smp_result);
 #ifdef LK_PLATFORM_SECURE_RNG
     struct lk_secure_rng_config firmware_rng;

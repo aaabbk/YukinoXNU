@@ -13,11 +13,17 @@ PLATFORM_INCLUDES := platform/mediatek/MT6989/include
 PLATFORM_INCLUDES += platform/mediatek/MT6985/include
 PLATFORM_SOURCES += platform/mediatek/MT6989/boot/early.c \
                     platform/mediatek/MT6989/power/watchdog.c \
+                    platform/mediatek/MT6989/usb/usb_probe.c \
                     platform/mediatek/MT6989/storage/ufs_resources.c \
                     platform/mediatek/MT6989/input/keys.c \
                     platform/mediatek/MT6985/bus/pmif.c \
                     platform/mediatek/MT6985/storage/ufs.c
 PLATFORM_VIRTUAL_TIMER_IRQ := 27
+# Read-only SSUSB inventory on every boot. It writes nothing, so it cannot
+# disturb the IP the bootloader left behind, and its eight IPPC registers are
+# the only way to tell "not clocked" from "wrong sequence" without a second
+# flash.
+PLATFORM_FLAGS += -DLK_DIAGNOSTIC_USB
 
 include platform/mediatek/MT6985/entropy/entropy.mk
 include platform/mediatek/MT6989/xnu/xnu.mk
