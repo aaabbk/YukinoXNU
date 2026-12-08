@@ -318,16 +318,7 @@ def prepare_source():
             print(f"Preserved previous generated source: {history}", flush=True)
     if not source.exists():
         shutil.copytree(ROOT / "xnu/upstream", source, ignore=shutil.ignore_patterns(".git"))
-        # 12377 dropped the external projects XNU still includes: TrustCache
-        # (pmap_cs.h), CoreEntitlements (amfi.h) and CoreTrust. The OS profiles
-        # take them from 8796.101.5; stage the vendored copies when the pin
-        # lacks them.
-        for vendored in sorted((ROOT / "xnu/external").iterdir()):
-            if not vendored.is_dir():
-                continue
-            destination = source / "EXTERNAL_HEADERS" / vendored.name
-            if not destination.is_dir():
-                shutil.copytree(vendored, destination)
+
         rejects = OUT / "rejects"
         if rejects.exists():
             shutil.rmtree(rejects)
@@ -363,6 +354,16 @@ def prepare_source():
         if missing:
             raise RuntimeError("rejected hunks are not in the final tree: " + ", ".join(sorted(set(missing))))
         stamp.write_text(json.dumps({"sha256": fingerprint}) + "\n")
+    # 12377 dropped the external projects XNU still includes: TrustCache
+    # (pmap_cs.h), CoreEntitlements (amfi.h) and CoreTrust. The OS profiles take
+    # them from 8796.101.5. This runs on every build, not only when the tree is
+    # regenerated, because the source directory is restored from cache.
+    for vendored in sorted((ROOT / "xnu/external").iterdir()):
+        if not vendored.is_dir():
+            continue
+        target = source / "EXTERNAL_HEADERS" / vendored.name
+        if not target.is_dir():
+            shutil.copytree(vendored, target)
     destination = source / "libkern/yukino"
     destination.mkdir(parents=True, exist_ok=True)
     targets = set()

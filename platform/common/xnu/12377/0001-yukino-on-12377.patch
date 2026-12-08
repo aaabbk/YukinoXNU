@@ -2936,6 +2936,20 @@ diff -ruN pristine/osfmk/arm/io_map.c migclean/osfmk/arm/io_map.c
  
  		assert(flags == VM_WIMG_WCOMB || flags == VM_WIMG_IO);
  
+diff -ruN pristine/osfmk/arm/machine_kpc.h migclean/osfmk/arm/machine_kpc.h
+--- a/osfmk/arm/machine_kpc.h	2026-12-08 18:51:42.620000642 +0000
++++ b/osfmk/arm/machine_kpc.h	2026-12-08 20:46:10.556605949 +0000
+@@ -54,7 +54,10 @@
+ typedef uint64_t kpc_config_t;
+ 
+ /* Size to the maximum number of counters we could read from every class in one go */
++/* kperf_kpc.h includes kern/kpc.h as well, which defines this too. */
++#ifndef KPC_MAX_COUNTERS
+ #define KPC_MAX_COUNTERS (KPC_ARM_FIXED_COUNT + KPC_ARM_CONFIGURABLE_COUNT + 1)
++#endif
+ 
+ /* arm32 uses fixed counter shadows */
+ #define FIXED_COUNTER_SHADOW  (1)
 diff -ruN pristine/osfmk/arm/machine_routines_apple.c migclean/osfmk/arm/machine_routines_apple.c
 --- a/osfmk/arm/machine_routines_apple.c	2026-12-08 18:51:42.620000642 +0000
 +++ b/osfmk/arm/machine_routines_apple.c	2026-12-08 19:24:12.092000759 +0000
