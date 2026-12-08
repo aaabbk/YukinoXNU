@@ -5148,7 +5148,7 @@ diff -ruN pristine/osfmk/vm/vm_kern.c migclean/osfmk/vm/vm_kern.c
  #endif /* KASAN_TBI */
 diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
 --- a/osfmk/vm/vm_resident.c	2026-12-08 18:51:42.832000642 +0000
-+++ b/osfmk/vm/vm_resident.c	2026-12-08 19:24:11.952000759 +0000
++++ b/osfmk/vm/vm_resident.c	2026-12-08 20:27:40.804000986 +0000
 @@ -1535,6 +1535,10 @@
  
  	vm_pageout_vminfo.vm_page_pages_freed += list.vmpl_count;
@@ -5160,19 +5160,22 @@ diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
  	    DBG_FUNC_NONE, list.vmpl_count, 0, 0, 0);
  
  	if (opts & VMP_RELEASE_STARTUP) {
-@@ -1567,6 +1571,12 @@
- 	vm_memory_class_t       class,
- 	vm_page_t               mem,
- 	ppnum_t                 pnum,
+@@ -2769,6 +2773,15 @@
+ 
+ 		++vm_pages_count;
+ 		vm_page_init(vm_page_get(i), phys_page);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		/* 12377 addresses the page through vm_page_get(); the 8796 form indexed
++		 * vm_pages directly. Same check, same place: a bad RAM page is taken out
++		 * of service before it can enter a free queue. */
 +		if (pmap_is_bad_ram(phys_page)) {
-+			vm_pages[i].vmp_error = TRUE;
++			vm_page_get(i)->vmp_error = TRUE;
 +			continue;
 +		}
 +#endif
- 	vm_page_q_state_t       q_state)
- {
- 	unsigned int    color;
+ 		if (fillval) {
+ 			fillPage(phys_page, fillval);
+ 		}
 diff -ruN pristine/pexpert/arm/pe_fiq.c migclean/pexpert/arm/pe_fiq.c
 --- a/pexpert/arm/pe_fiq.c	2026-12-08 18:51:42.840000642 +0000
 +++ b/pexpert/arm/pe_fiq.c	2026-12-08 19:24:11.808000759 +0000
