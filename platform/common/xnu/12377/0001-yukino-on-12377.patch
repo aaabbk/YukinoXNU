@@ -465,7 +465,7 @@ diff -ruN pristine/bsd/kern/syscalls.master migclean/bsd/kern/syscalls.master
  435     AUE_NULL        ALL     { int nosys(void); }
 diff -ruN pristine/bsd/kern/ubc_subr.c migclean/bsd/kern/ubc_subr.c
 --- a/bsd/kern/ubc_subr.c	2026-12-08 18:51:42.232000642 +0000
-+++ b/bsd/kern/ubc_subr.c	2026-12-08 19:24:11.876000759 +0000
++++ b/bsd/kern/ubc_subr.c	2026-12-08 22:47:28.154549500 +0000
 @@ -36,6 +36,9 @@
   *
   */
@@ -476,26 +476,6 @@ diff -ruN pristine/bsd/kern/ubc_subr.c migclean/bsd/kern/ubc_subr.c
  #include <sys/types.h>
  #include <sys/param.h>
  #include <sys/systm.h>
-@@ -4252,6 +4255,19 @@
- 	}
- }
- 
-+#if defined(YUKINO_EXPERIMENTAL_CLANG) && !CODE_SIGNING_MONITOR
-+	if (amfi == NULL) {
-+		int test_init = 0;
-+		/* No entitlements service: accept only the explicit ad-hoc test profile.
-+		 * The native CodeDirectory parser and page hash checks remain active.
-+		 * No Apple trust or entitlement context is synthesized. */
-+		if (!PE_parse_boot_argn("yukino-test-init", &test_init, sizeof(test_init)) || !test_init ||
-+		    !(cs_blob->csb_flags & CS_ADHOC) || cs_blob->csb_entitlements ||
-+		    cs_blob->csb_entitlements_blob || cs_blob->csb_der_entitlements_blob) return EPERM;
-+		return 0;
-+	}
-+#endif
-+
- #if CODE_SIGNING_MONITOR
- 
- /**
 diff -ruN pristine/bsd/kern/yukino_amfi.c migclean/bsd/kern/yukino_amfi.c
 --- a/bsd/kern/yukino_amfi.c	1970-01-01 00:00:00.000000000 +0000
 +++ b/bsd/kern/yukino_amfi.c	2026-12-08 19:24:11.984000759 +0000
