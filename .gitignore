@@ -9,4 +9,7 @@
 __pycache__/
 *.pyc
 *.md
+# Documentation is delivered, not incidental: keep the project notes tracked.
+!/docs/*.md
+!/README.md
 .DS_Store
