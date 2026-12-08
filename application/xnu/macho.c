@@ -18,8 +18,13 @@ static int overlaps(lk_u64 a, lk_u64 as, lk_u64 b, lk_u64 bs)
 static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *image)
 {
     if (!data || size < 32 || size > LK_XNU_MAX_IMAGE) return LK_XNU_INVALID;
+    /* CPU_SUBTYPE_ARM64E is 2 and carries capability bits in the high byte, so
+     * compare the low 24 bits. An arm64e kernel signs its own pointers; the
+     * loader only copies segments and hands over, so both subtypes are loadable
+     * here as long as the arch check has already accepted the CPU. */
+    lk_u32 subtype = lk_read_le32(data + 8);
     if (lk_read_le32(data) != 0xfeedfacf || lk_read_le32(data + 4) != 0x0100000c ||
-        lk_read_le32(data + 8) != 0) return LK_XNU_UNSUPPORTED;
+        (subtype != 0 && (subtype & 0x00ffffff) != 2)) return LK_XNU_UNSUPPORTED;
     lk_u32 type = lk_read_le32(data + 12);
     if (type != 2 && type != 5) return LK_XNU_UNSUPPORTED; /* EXECUTE/PRELOAD */
     lk_u32 commands = lk_read_le32(data + 16), bytes = lk_read_le32(data + 20);

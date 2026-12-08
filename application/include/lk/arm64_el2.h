@@ -6,9 +6,21 @@
 #if defined(__ASSEMBLER__) || defined(ASSEMBLER)
 .macro lk_el2_prepare tmp, features
     mov \tmp, #(1 << 31) /* RW=1, VM/TGE/interrupt routing/SMC trap disabled. */
+    /* Two disjoint PAC families, not two generations of one: ID_AA64ISAR1_EL1
+     * APA/API report the QARMA5 algorithm and ID_AA64ISAR2_EL1 APA3/GPA3 the
+     * QARMA3 one. An implementation may report only the second, and MT6989
+     * does: APA/API read 0 while APA3/GPA3 are non-zero. Testing the ISAR1
+     * pair alone therefore skipped the enable below on hardware that has PAC,
+     * and the first PACIASP of an arm64e kernel would have trapped to EL2.
+     * HCR_EL2.APK and API are RES0 when FEAT_PAuth is absent, so both bits are
+     * set as soon as either family is present. */
     mrs \features, id_aa64isar1_el1
-    tst \features, #0xff0 /* APA/API: do not trap supported PAuth at EL1. */
+    tst \features, #0xff0 /* APA/API: QARMA5. */
+    b.ne .Llk_pauth\@
+    mrs \features, id_aa64isar2_el1
+    tst \features, #0xff00 /* APA3/GPA3: QARMA3. */
     b.eq .Llk_no_pauth\@
+.Llk_pauth\@:
     orr \tmp, \tmp, #(1 << 40)
     orr \tmp, \tmp, #(1 << 41)
 .Llk_no_pauth\@:
