@@ -1,0 +1,161 @@
+Bisect the stage-6 to stage-7 gap.
+
+A cold boot now reports 0x06 and then nothing, and the device hard-resets
+about twenty seconds later. That is the watchdog, not a frozen panel: the
+core stopped feeding it, so the core is gone rather than the display.
+
+Stage 6 is written by yukino_trace_stage(6) right after yukino_random_init();
+stage 7 is written after ml_parse_cpu_topology(). Everything between them is
+therefore a single untested window, and it is small enough to bracket:
+
+  0x70  entering the __arm64__ block
+  0x71  after configure_timer_apple_regs()
+  0x72  after wfe_timeout_configure()
+  0x73  after wfe_timeout_init()
+  0x74  after configure_misc_apple_boot_args()
+  0x75  after configure_misc_apple_regs()
+  0x76  immediately before ml_parse_cpu_topology()
+
+The three configure_*_apple_* functions are empty on this profile
+(osfmk/arm/machine_routines_apple.c:50, :55, :108 are bare braces), so the
+marks exist to prove that rather than assume it. The DEVELOPMENT || DEBUG
+block in between is compiled out: this is a RELEASE kernel.
+
+ml_parse_cpu_topology() gets its own marks because it is the only remaining
+candidate with real work in it:
+
+  0x7b  /cpus iterator created                    a=entry b=err
+  0x7d  iteration finished                        a=cpus b=clusters c=boot_cpu
+  0x7e  immediately before the unconditional,
+        unguarded topology_info.boot_cpu->cpu_id  a=boot_cpu
+
+0x7e matters because that dereference has no check that survives a RELEASE
+build. The assert above it (machine_routines.c) expands to ((void)0) whenever
+MACH_ASSERT is off, and mach_assert is only pulled in by the DEV/DEBUG
+configurations, so a NULL boot_cpu walks straight into address 0 and the fault
+handler has no console to report with. 0x7e prints the pointer before it is
+used; a zero there is the answer.
+
+  0x7a  wfe_timeout_configure() result            a=timebase_hz b=bit_index
+  0x79  _enable_timebase_event_stream() argument  a=bit_index
+
+0x79 and 0x7a test the other concrete failure this window contains. That
+function panics when bit_index >= 64, and the index is derived from
+gPEClockFrequencyInfo.timebase_frequency_hz by division, so a zero or stale
+frequency reaches the panic through an unsigned wrap rather than a fault.
+arm64_eventi is also initialised to UINT32_MAX, which is itself >= 64, so the
+mark distinguishes "never configured" from "configured to something invalid".
+
+All marks are guarded and only exist for the experimental profile.
+
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -379,12 +379,30 @@
+ #endif
+ 
+ #if __arm64__
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x70);
++#endif
+ 	configure_timer_apple_regs();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x71);
++#endif
+ 	wfe_timeout_configure();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x72);
++#endif
+ 	wfe_timeout_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x73);
++#endif
+ 
+ 	configure_misc_apple_boot_args();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x74);
++#endif
+ 	configure_misc_apple_regs();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x75);
++#endif
+ 
+ #if (DEVELOPMENT || DEBUG)
+ 	unsigned long const *platform_stall_ptr = NULL;
+@@ -437,6 +455,9 @@
+ 	}
+ #endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x76);
++#endif
+ 	ml_parse_cpu_topology();
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	yukino_trace_stage(7);
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -965,6 +965,12 @@
+ 
+ 	err = SecureDTInitEntryIterator(entry, &iter);
+ 	assert(err == kSuccess);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7b, (uint64_t)(uintptr_t)entry, (uint64_t)err, 0);
++	}
++#endif
+ 
+ 	for (int i = 0; i <= MAX_CPU_CLUSTER_PHY_ID; i++) {
+ 		cluster_offsets[i] = -1;
+@@ -1095,6 +1101,13 @@
+ 		}
+ 
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7d, topology_info.num_cpus, topology_info.num_clusters,
++		    (uint64_t)(uintptr_t)topology_info.boot_cpu);
++	}
++#endif
+ 
+ #if HAS_CLUSTER
+ 	/*
+@@ -1129,6 +1142,12 @@
+ 	 * done in start.s (start_cpu) using the cpu_number field of the
+ 	 * per-cpu data object.
+ 	 */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7e, (uint64_t)(uintptr_t)topology_info.boot_cpu, 0, 0);
++	}
++#endif
+ 	uint64_t cpuid = topology_info.boot_cpu->cpu_id;
+ 
+ 	__builtin_arm_wsr64("TPIDR_EL0", cpuid & MACHDEP_TPIDR_CPUNUM_MASK);
+@@ -2220,6 +2239,12 @@
+ {
+ 	uint64_t cntkctl; /* One wants to use 32 bits, but "mrs" prefers it this way */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x79, bit_index, 0, 0);
++	}
++#endif
+ 	if (bit_index >= 64) {
+ 		panic("%s: invalid bit index (%u)", __FUNCTION__, bit_index);
+ 	}
+@@ -2330,6 +2355,12 @@
+ 		bit_index--;
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7a, gPEClockFrequencyInfo.timebase_frequency_hz, bit_index, 0);
++	}
++#endif
+ 	arm64_eventi = bit_index;
+ }
+ 
