@@ -3356,7 +3356,7 @@ diff -ruN pristine/osfmk/arm64/arm_vm_init.c migclean/osfmk/arm64/arm_vm_init.c
  	 * starts on a PAGE_SIZE aligned boundary.
 diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
 --- a/osfmk/arm64/copyio.c	2026-12-08 18:51:42.628000642 +0000
-+++ b/osfmk/arm64/copyio.c	2026-12-08 21:17:15.343206037 +0000
++++ b/osfmk/arm64/copyio.c	2026-12-08 21:22:44.964571880 +0000
 @@ -29,6 +29,11 @@
  #include <arm/cpu_data_internal.h>
  #include <arm/misc_protos.h>
@@ -3377,7 +3377,7 @@ diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
 +/* Failure-only diagnostics. Keep the validation and rejection intact.
 + * Print through panic itself: ordinary printf is hidden after vc yields to
 + * graphics. Raw addresses and a bounded backtrace identify the bad caller. */
-+static void __attribute__((noinline,noreturn))
++static void __attribute__((noinline,noreturn,unused))
 +yukino_copyio_bad_range(user_addr_t user, uintptr_t kernel, vm_size_t bytes,
 +    copyio_flags_t flags)
 +{
