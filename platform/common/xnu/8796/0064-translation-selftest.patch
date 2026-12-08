@@ -1,63 +1,177 @@
-Translation self-test before the MMU is enabled.
+Translation self-test before the MMU is enabled, done by walking the tables.
 
-Splitting the transition showed the core dies with the caches still off, so the
-fault is in translation, not in C or I - and nothing after 'MSR SCTLR_EL1' can
-report, which leaves the tables unexamined.
+Splitting the transition proved the core dies with the caches still off, so the
+fault is in translation and no stage after 'MSR SCTLR_EL1' can report.
 
-AT S1E1R performs the walk the MMU would perform and leaves the result in
-PAR_EL1 without enabling anything. Five addresses are probed - the running code,
-boot_args, the stack, the kernel virtual base and the trace callback - and each
-result is printed with TCR and SCTLR through marks 0x45..0x49. PAR bit 0 set
-means a fault and bits[6:1] carry the fault status, which distinguishes a broken
-descriptor from an attribute or permission problem.
+The first attempt used AT S1E1R and PAR_EL1, which cannot work: with
+SCTLR_EL1.M clear the architecture does not walk the tables at all. In the
+Arm pseudocode AArch64_AT calls AArch64_S1Translate, which returns
+AArch64_S1DisabledOutput when AArch64_S1Enabled() is false, and that function
+maps the input address straight through to the output. Every probe would come
+back 'no fault, PA = VA' no matter how broken the descriptors are, so the five
+values could only confirm the MMU is off - the one thing already known.
 
-PAR is moved into x9 because the trace macro owns x16/x17: the first version
-left it in x16 and every probe reported the callback stack pointer instead.
+Walk the tables directly instead: pick TTBR0 or TTBR1 from bit 55 of the
+address, read the L1/L2/L3 entries for a 16 KiB granule and a 47-bit VA, and
+report the leaf (or the first invalid) entry, the output address it computes
+and a packed status (level, leaf, AF, AP, UXN, PXN, half, invalid). TCR is
+checked first; if it is not the shape the walk understands the mark reports
+TCR itself rather than inventing a fault.
+
+Marks: 0x60 running code, 0x61 boot_args, 0x62 stack, 0x63 kernel virtual base,
+0x64 trace callback, 0x65 framebuffer block, 0x5f TCR mismatch. All of them run
+before translation is enabled, so every read is a physical read.
 
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -930,6 +930,47 @@
+@@ -930,6 +930,153 @@
  7:
  #endif
  	// Enable caches, MMU, ROP and JOP
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+	/* Translation self-test, before anything is enabled: AT with SCTLR.M clear
-+	 * asks the tables to translate an address and reports the outcome in
-+	 * PAR_EL1 without changing any state. bit0=1 means a fault and bits[6:1]
-+	 * carry the fault status, which names the broken TTE instead of leaving
-+	 * "enabling the MMU kills the core" as the only symptom. */
-+	cbnz x21, 71f
-+	adr	x16, .
-+	at	s1e1r, x16
-+	isb
-+	mrs	x9, par_el1
-+	yukino_trace_mark 0x45
-+	mov	x16, x20
-+	at	s1e1r, x16
-+	isb
-+	mrs	x9, par_el1
-+	yukino_trace_mark 0x46
-+	mov	x16, sp
-+	at	s1e1r, x16
-+	isb
-+	mrs	x9, par_el1
-+	yukino_trace_mark 0x47
-+	mov	x16, x22
-+	at	s1e1r, x16
-+	isb
-+	mrs	x9, par_el1
-+	yukino_trace_mark 0x48
-+	add	x16, x20, #LK_XNU_TRACE_OFFSET
-+	ldr	x17, [x16]
-+	MOV64	x16, LK_XNU_TRACE_MAGIC
-+	cmp	x17, x16
++	/* Software page-table walk, done before anything is enabled. AT S1E1R
++	 * cannot help here: with SCTLR_EL1.M clear the architecture does not walk
++	 * the tables at all - AArch64_S1Translate takes the disabled path and
++	 * returns the input address unchanged, so every probe would report success
++	 * no matter what the descriptors say. Read the tables directly instead,
++	 * starting from the TTBR the address belongs to, and report the leaf (or
++	 * the first invalid) TTE, the output address and a packed status. */
++.macro yukino_walk_probe va, stage
++	mov	x0, \va
++	lsr	x8, x0, #47
++	mov	x5, #1
++	lsl	x5, x5, #17
++	sub	x5, x5, #1
++	cmp	x8, x5
++	cset	x8, eq				// 1 = TTBR1 half of a 47-bit VA
++	mov	x1, x25				// TTBR0 = V=P table
++	cbz	x8, 1f
++	add	x1, x1, #16384			// TTBR1 follows it by one page
++1:
++	mov	x4, #1				// level reached
++	mov	x6, #0				// output address
++	mov	x7, #0				// packed status
++	lsr	x2, x0, #36			// L1 index, 64 GiB per entry
++	and	x2, x2, #0x7ff
++	ldr	x3, [x1, x2, lsl #3]
++	tbz	x3, #0, 90f
++	and	x5, x3, #3
++	cmp	x5, #3
++	b.ne	80f
++	mov	x5, #0x3fff
++	bic	x1, x3, x5
++	mov	x4, #2
++	lsr	x2, x0, #25			// L2 index, 32 MiB per entry
++	and	x2, x2, #0x7ff
++	ldr	x3, [x1, x2, lsl #3]
++	tbz	x3, #0, 90f
++	and	x5, x3, #3
++	cmp	x5, #3
++	b.ne	81f
++	mov	x5, #0x3fff
++	bic	x1, x3, x5
++	mov	x4, #3
++	lsr	x2, x0, #14			// L3 index, 16 KiB page
++	and	x2, x2, #0x7ff
++	ldr	x3, [x1, x2, lsl #3]
++	tbz	x3, #0, 90f
++	mov	x5, #0x3fff
++	bic	x6, x3, x5
++	and	x5, x0, x5
++	orr	x6, x6, x5
++	orr	x7, x7, #8			// leaf found
++	b	95f
++80:						// level 1 block, 64 GiB
++	mov	x5, #1
++	lsl	x5, x5, #36
++	sub	x5, x5, #1
++	bic	x6, x3, x5
++	and	x5, x0, x5
++	orr	x6, x6, x5
++	orr	x7, x7, #8
++	b	95f
++81:						// level 2 block, 32 MiB
++	mov	x5, #0x1ffffff
++	bic	x6, x3, x5
++	and	x5, x0, x5
++	orr	x6, x6, x5
++	orr	x7, x7, #8
++	b	95f
++90:
++	orr	x7, x7, #(1 << 10)		// invalid descriptor at this level
++95:
++	and	x5, x4, #7
++	orr	x7, x7, x5			// bits 2:0  level
++	orr	x7, x7, x8, lsl #9		// bit 9     TTBR1 half
++	tst	x3, #0x400
++	cset	x5, ne
++	orr	x7, x7, x5, lsl #4		// bit 4     AF
++	ubfx	x5, x3, #6, #2
++	orr	x7, x7, x5, lsl #5		// bits 6:5  AP[2:1]
++	ubfx	x5, x3, #54, #1
++	orr	x7, x7, x5, lsl #7		// bit 7     UXN
++	ubfx	x5, x3, #53, #1
++	orr	x7, x7, x5, lsl #8		// bit 8     PXN
++	mov	x9, x3
++	mov	x10, x6
++	mov	x11, x7
++	yukino_trace_mark \stage
++.endm
++
++	cbnz	x21, 71f
++	/* The walk reads level 1/2/3 for a 16 KiB granule and a 47-bit VA on both
++	 * halves. If TCR says anything else the walk would read the wrong level
++	 * and invent a fault, so report TCR itself instead of guessing. */
++	mrs	x12, tcr_el1
++	and	x13, x12, #0x3f
++	cmp	x13, #17
++	b.ne	73f
++	ubfx	x13, x12, #14, #2
++	cmp	x13, #2
++	b.ne	73f
++	ubfx	x13, x12, #16, #6
++	cmp	x13, #17
++	b.ne	73f
++	ubfx	x13, x12, #30, #2
++	cmp	x13, #1
++	b.ne	73f
++	adr	x12, .
++	yukino_walk_probe x12, 0x60		// 0x60 running code, TTBR0
++	mov	x12, x20
++	yukino_walk_probe x12, 0x61		// 0x61 boot_args, TTBR0
++	mov	x12, sp
++	yukino_walk_probe x12, 0x62		// 0x62 stack, TTBR1
++	mov	x12, x22
++	yukino_walk_probe x12, 0x63		// 0x63 kernel virtual base, TTBR1
++	add	x13, x20, #LK_XNU_TRACE_OFFSET
++	ldr	x12, [x13]
++	MOV64	x14, LK_XNU_TRACE_MAGIC
++	cmp	x12, x14
 +	b.ne	72f
-+	add	x16, x20, #LK_XNU_TRACE_OFFSET
-+	ldr	x16, [x16, #8]
-+	at	s1e1r, x16
-+	isb
-+	mrs	x9, par_el1
-+	yukino_trace_mark 0x49
++	ldr	x12, [x13, #8]
++	cbz	x12, 72f
++	yukino_walk_probe x12, 0x64		// 0x64 trace callback, TTBR0
++	add	x13, x13, #LK_XNU_TRACE_HEADER
++	mov	x14, #0
++74:
++	lsl	x15, x14, #4
++	add	x15, x13, x15
++	ldr	x12, [x15]
++	ldr	x17, [x15, #8]
++	cmp	x17, #1				// role 1 = framebuffer block
++	b.eq	75f
++	add	x14, x14, #1
++	cmp	x14, #LK_XNU_TRACE_MAX
++	b.ne	74b
++	b	72f
++75:
++	yukino_walk_probe x12, 0x65		// 0x65 framebuffer block, TTBR0
++	b	72f
++73:
++	mov	x9, x12
++	mov	x10, xzr
++	mov	x11, #0xf00
++	yukino_trace_mark 0x5f			// 0x5f TCR is not the shape walked
 +72:
 +71:
 +#endif

@@ -114,7 +114,7 @@ static void xnu_early_trace(lk_u64 stage, lk_u64 esr, lk_u64 elr, lk_u64 far)
     lk_simplefb_puts(line, &framebuffer_console);
     if ((stage >= 0xfb && stage <= 0xfd) || (stage >= 0xe0 && stage <= 0xe3) || stage==0x42 ||
         stage == 0x43 || stage == 0x51 || stage == 0x52 || stage == 0x53 ||
-        (stage >= 0x45 && stage <= 0x49) || stage == 0xff) {
+        (stage >= 0x60 && stage <= 0x65) || stage == 0x5f || stage == 0xff) {
         trace_number('a', esr);
         trace_number('b', elr);
         trace_number('c', far);

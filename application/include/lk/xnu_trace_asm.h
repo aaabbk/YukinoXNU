@@ -62,12 +62,14 @@
         mrs x1, tcr_el1
         mrs x2, ttbr0_el1
         mrs x3, ttbr1_el1
-    .elseif \stage >= 0x45 && \stage <= 0x49
-        /* Translation self-test marks: the caller parked PAR_EL1 in x9 after an
-         * AT. x16/x17 belong to this macro, so they cannot carry it. */
+    .elseif \stage >= 0x60 && \stage <= 0x6f
+        /* Software page-table walk marks: x9 is the leaf (or the first invalid)
+         * translation table entry, x10 the output address, x11 the packed
+         * status - level in bits 2:0, bit 3 leaf, bit 4 AF, bits 6:5 AP[2:1],
+         * bit 7 UXN, bit 8 PXN, bit 9 TTBR1 half, bit 10 descriptor invalid. */
         mov x1, x9
-        mrs x2, tcr_el1
-        mrs x3, sctlr_el1
+        mov x2, x10
+        mov x3, x11
     .elseif \stage == 0x43
         /* Where a fault would be taken from, and the tables it would use. */
         mrs x1, vbar_el1
