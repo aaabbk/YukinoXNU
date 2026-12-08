@@ -85,7 +85,13 @@ static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *
             if (length != 80) return LK_XNU_INVALID;
             if (lk_read_le32(cmd + 28) || lk_read_le32(cmd + 68) || lk_read_le32(cmd + 76))
                 return LK_XNU_UNSUPPORTED;
-        } else if (kind == 0x1d || kind == 0x26 || kind == 0x29 || kind == 0x80000033) {
+        } else if (kind == 0x1d || kind == 0x26 || kind == 0x29 || kind == 0x80000033 ||
+                   kind == 0x80000034) {
+            /* 0x80000034 is LC_DYLD_CHAINED_FIXUPS: an arm64e kernel links with
+             * chained fixups because pointer signing needs rebases to name a key
+             * and a diversifier. XNU applies them itself during early startup,
+             * so the loader only has to carry the blob, which lives in a segment
+             * it already copies. */
             if (length != 16 || !fits(lk_read_le32(cmd + 8), lk_read_le32(cmd + 12), size))
                 return LK_XNU_INVALID;
         } else if (kind == 0x1b) {
