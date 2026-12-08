@@ -38,7 +38,7 @@ def arguments(args, root=ROOT):
     # The kernel uses its own __mod_term_func lifecycle, including kext unload.
     if any(arg.endswith((".cpp", ".cc", ".cxx")) for arg in result):
         result += ["-mllvm", "-disable-atexit-based-global-dtor-lowering"]
-    return ["--target=arm64-apple-macos13.5", "-DYUKINO_EXPERIMENTAL_CLANG=1",
+    return [target(result), "-DYUKINO_EXPERIMENTAL_CLANG=1",
             "-include", str(root / "build/linux/compiler-compat.h"), *result]
 
 
