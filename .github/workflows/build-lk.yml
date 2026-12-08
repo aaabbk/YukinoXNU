@@ -137,8 +137,19 @@ jobs:
           restore-keys: |
             xnu-build-
 
+      # The kernel build writes its own log and the interesting line is never in
+      # the runner output, which turns every failure into a guessing round.
       - name: Build the source-only ARM64 kernel
-        run: ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
+        run: |
+          set +e
+          ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
+          status=$?
+          if [ $status -ne 0 ]; then
+            echo "::group::xnu-kernel.log (tail)"
+            tail -n 120 out/RE6022L1/xnu/linux/logs/xnu-kernel.log || true
+            echo "::endgroup::"
+          fi
+          exit $status
 
       - name: Pack the payload with this device's boot arguments
         run: ./build.sh RE6022L1 release -j4 --target xnu-ufs-payload
