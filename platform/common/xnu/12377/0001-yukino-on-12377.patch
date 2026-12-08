@@ -1,6 +1,6 @@
 diff -ruN pristine/bsd/conf/files migclean/bsd/conf/files
---- a//bsd/conf/files	2026-12-08 18:51:42.148000642 +0000
-+++ b//bsd/conf/files	2026-12-08 19:24:12.008000759 +0000
+--- a/bsd/conf/files	2026-12-08 18:51:42.148000642 +0000
++++ b/bsd/conf/files	2026-12-08 19:24:12.008000759 +0000
 @@ -103,6 +103,8 @@
  bsd/dev/random/randomdev.c		standard
  
@@ -69,8 +69,8 @@ diff -ruN pristine/bsd/conf/files migclean/bsd/conf/files
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
 diff -ruN pristine/bsd/conf/Makefile.template migclean/bsd/conf/Makefile.template
---- a//bsd/conf/Makefile.template	2026-12-08 18:51:42.144000642 +0000
-+++ b//bsd/conf/Makefile.template	2026-12-08 19:24:11.912000759 +0000
+--- a/bsd/conf/Makefile.template	2026-12-08 18:51:42.144000642 +0000
++++ b/bsd/conf/Makefile.template	2026-12-08 19:24:11.912000759 +0000
 @@ -44,6 +44,24 @@
          -Warray-bounds-pointer-arithmetic
  SFLAGS+= -include meta_features.h
@@ -105,8 +105,8 @@ diff -ruN pristine/bsd/conf/Makefile.template migclean/bsd/conf/Makefile.templat
 +yukino_storage.o_CFLAGS_ADD += -mgeneral-regs-only
 +endif
 diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
---- a//bsd/kern/bsd_init.c	2026-12-08 18:51:42.172000642 +0000
-+++ b//bsd/kern/bsd_init.c	2026-12-08 19:24:12.008000759 +0000
+--- a/bsd/kern/bsd_init.c	2026-12-08 18:51:42.172000642 +0000
++++ b/bsd/kern/bsd_init.c	2026-12-08 19:24:12.008000759 +0000
 @@ -700,6 +700,18 @@
  	/* Initialize the file systems. */
  	bsd_init_kprintf("calling vfsinit\n");
@@ -140,8 +140,8 @@ diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
  			}
  		}
 diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
---- a//bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
-+++ b//bsd/kern/kern_exec.c	2026-12-08 19:24:11.964000759 +0000
+--- a/bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
++++ b/bsd/kern/kern_exec.c	2026-12-08 19:24:11.964000759 +0000
 @@ -8639,6 +8639,13 @@
  		struct _posix_spawnattr *psa = (struct _posix_spawnattr *) imgp->ip_px_sa;
  		if (psa == NULL || psa->psa_platform == 0) {
@@ -169,8 +169,8 @@ diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
  			    "boot-arg set to true\n", p->p_name);
  		} else if (psa->psa_platform != PLATFORM_IOS) {
 diff -ruN pristine/bsd/kern/kern_exit.c migclean/bsd/kern/kern_exit.c
---- a//bsd/kern/kern_exit.c	2026-12-08 18:51:42.192000642 +0000
-+++ b//bsd/kern/kern_exit.c	2026-12-08 19:24:12.028000759 +0000
+--- a/bsd/kern/kern_exit.c	2026-12-08 18:51:42.192000642 +0000
++++ b/bsd/kern/kern_exit.c	2026-12-08 19:24:12.028000759 +0000
 @@ -2084,6 +2084,22 @@
  		subcode = ut->uu_subcode;
  		etype = ut->uu_exception;
@@ -195,8 +195,8 @@ diff -ruN pristine/bsd/kern/kern_exit.c migclean/bsd/kern/kern_exit.c
  		if (etype != EXC_RESOURCE && etype != EXC_GUARD) {
  			etype = EXC_CRASH;
 diff -ruN pristine/bsd/kern/kern_ktrace.c migclean/bsd/kern/kern_ktrace.c
---- a//bsd/kern/kern_ktrace.c	2026-12-08 18:51:42.204000642 +0000
-+++ b//bsd/kern/kern_ktrace.c	2026-12-08 19:24:11.772000759 +0000
+--- a/bsd/kern/kern_ktrace.c	2026-12-08 18:51:42.204000642 +0000
++++ b/bsd/kern/kern_ktrace.c	2026-12-08 19:24:11.772000759 +0000
 @@ -208,7 +208,9 @@
  	}
  
@@ -240,8 +240,8 @@ diff -ruN pristine/bsd/kern/kern_ktrace.c migclean/bsd/kern/kern_ktrace.c
  				if (ktrace_active_mask & KTRACE_KDEBUG) {
  					kdebug_reset();
 diff -ruN pristine/bsd/kern/kern_mib.c migclean/bsd/kern/kern_mib.c
---- a//bsd/kern/kern_mib.c	2026-12-08 18:51:42.212000642 +0000
-+++ b//bsd/kern/kern_mib.c	2026-12-08 19:24:11.996000759 +0000
+--- a/bsd/kern/kern_mib.c	2026-12-08 18:51:42.212000642 +0000
++++ b/bsd/kern/kern_mib.c	2026-12-08 19:24:11.996000759 +0000
 @@ -542,7 +542,7 @@
  		 * Deprecated variables.  We still support these for
  		 * backwards compatibility purposes only.
@@ -252,8 +252,8 @@ diff -ruN pristine/bsd/kern/kern_mib.c migclean/bsd/kern/kern_mib.c
  	 * compatibility. Use hw.product/hw.target for something
  	 * consistent instead. */
 diff -ruN pristine/bsd/kern/kern_trustcache.c migclean/bsd/kern/kern_trustcache.c
---- a//bsd/kern/kern_trustcache.c	2026-12-08 18:51:42.216000642 +0000
-+++ b//bsd/kern/kern_trustcache.c	2026-12-08 19:24:11.848000759 +0000
+--- a/bsd/kern/kern_trustcache.c	2026-12-08 18:51:42.216000642 +0000
++++ b/bsd/kern/kern_trustcache.c	2026-12-08 19:24:11.848000759 +0000
 @@ -579,6 +579,19 @@
  	allow_legacy_caches = true;
  #endif
@@ -338,8 +338,8 @@ diff -ruN pristine/bsd/kern/kern_trustcache.c migclean/bsd/kern/kern_trustcache.
  	if (trust_cache_static_init == false) {
  		panic("attempted to query static trust cache capabilities without init");
 diff -ruN pristine/bsd/kern/mach_loader.c migclean/bsd/kern/mach_loader.c
---- a//bsd/kern/mach_loader.c	2026-12-08 18:51:42.220000642 +0000
-+++ b//bsd/kern/mach_loader.c	2026-12-08 19:24:11.908000759 +0000
+--- a/bsd/kern/mach_loader.c	2026-12-08 18:51:42.220000642 +0000
++++ b/bsd/kern/mach_loader.c	2026-12-08 19:24:11.908000759 +0000
 @@ -37,6 +37,9 @@
   *	Started.
   */
@@ -424,8 +424,8 @@ diff -ruN pristine/bsd/kern/mach_loader.c migclean/bsd/kern/mach_loader.c
  		}
  
 diff -ruN pristine/bsd/kern/syscalls.master migclean/bsd/kern/syscalls.master
---- a//bsd/kern/syscalls.master	2026-12-08 18:51:42.228000642 +0000
-+++ b//bsd/kern/syscalls.master	2026-12-08 19:24:12.020000759 +0000
+--- a/bsd/kern/syscalls.master	2026-12-08 18:51:42.228000642 +0000
++++ b/bsd/kern/syscalls.master	2026-12-08 19:24:12.020000759 +0000
 @@ -650,7 +650,7 @@
  432	AUE_NULL	ALL	{ int audit_session_port(au_asid_t asid, user_addr_t portnamep); }
  433	AUE_NULL	ALL	{ int pid_suspend(int pid); }
@@ -436,8 +436,8 @@ diff -ruN pristine/bsd/kern/syscalls.master migclean/bsd/kern/syscalls.master
  #else
  435     AUE_NULL        ALL     { int nosys(void); }
 diff -ruN pristine/bsd/kern/ubc_subr.c migclean/bsd/kern/ubc_subr.c
---- a//bsd/kern/ubc_subr.c	2026-12-08 18:51:42.232000642 +0000
-+++ b//bsd/kern/ubc_subr.c	2026-12-08 19:24:11.876000759 +0000
+--- a/bsd/kern/ubc_subr.c	2026-12-08 18:51:42.232000642 +0000
++++ b/bsd/kern/ubc_subr.c	2026-12-08 19:24:11.876000759 +0000
 @@ -36,6 +36,9 @@
   *
   */
@@ -469,8 +469,8 @@ diff -ruN pristine/bsd/kern/ubc_subr.c migclean/bsd/kern/ubc_subr.c
  
  /**
 diff -ruN pristine/bsd/kern/yukino_amfi.c migclean/bsd/kern/yukino_amfi.c
---- a//bsd/kern/yukino_amfi.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/kern/yukino_amfi.c	2026-12-08 19:24:11.984000759 +0000
+--- a/bsd/kern/yukino_amfi.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/kern/yukino_amfi.c	2026-12-08 19:24:11.984000759 +0000
 @@ -0,0 +1,355 @@
 +/*
 + * Experimental iOS XML entitlement provider, adapted from ios-sweet.
@@ -828,8 +828,8 @@ diff -ruN pristine/bsd/kern/yukino_amfi.c migclean/bsd/kern/yukino_amfi.c
 +}
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/bsd/miscfs/mockfs/mockfs_fsnode.c migclean/bsd/miscfs/mockfs/mockfs_fsnode.c
---- a//bsd/miscfs/mockfs/mockfs_fsnode.c	2026-12-08 18:51:42.268000642 +0000
-+++ b//bsd/miscfs/mockfs/mockfs_fsnode.c	2026-12-08 19:24:11.868000759 +0000
+--- a/bsd/miscfs/mockfs/mockfs_fsnode.c	2026-12-08 18:51:42.268000642 +0000
++++ b/bsd/miscfs/mockfs/mockfs_fsnode.c	2026-12-08 19:24:11.868000759 +0000
 @@ -85,7 +85,7 @@
  		goto done;
  	}
@@ -858,8 +858,8 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_fsnode.c migclean/bsd/miscfs/mockfs/
  			if (rvalue) {
  				panic("mockfs_fsnode_vnode failed to create fictitious pages for a memory-backed device; rvalue = %d", rvalue);
 diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/mockfs_vfsops.c
---- a//bsd/miscfs/mockfs/mockfs_vfsops.c	2026-12-08 18:51:42.268000642 +0000
-+++ b//bsd/miscfs/mockfs/mockfs_vfsops.c	2026-12-08 19:24:11.896000759 +0000
+--- a/bsd/miscfs/mockfs/mockfs_vfsops.c	2026-12-08 18:51:42.268000642 +0000
++++ b/bsd/miscfs/mockfs/mockfs_vfsops.c	2026-12-08 19:24:11.896000759 +0000
 @@ -38,6 +38,9 @@
  #include <sys/malloc.h>
  #include <sys/mount_internal.h>
@@ -933,8 +933,8 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/
  			mockfs_mount_data->mockfs_memdev_base = memdev_info.mi_base;
  			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
 diff -ruN pristine/bsd/pthread/yukino_pthread_compat.h migclean/bsd/pthread/yukino_pthread_compat.h
---- a//bsd/pthread/yukino_pthread_compat.h	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/pthread/yukino_pthread_compat.h	2026-12-08 19:24:11.860000759 +0000
+--- a/bsd/pthread/yukino_pthread_compat.h	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_compat.h	2026-12-08 19:24:11.860000759 +0000
 @@ -0,0 +1,25 @@
 +/*
 + * Compile the matching libpthread provider with its kext view of BSD headers.
@@ -962,8 +962,8 @@ diff -ruN pristine/bsd/pthread/yukino_pthread_compat.h migclean/bsd/pthread/yuki
 +#define __dso_handle yukino_pthread_log_image
 +#endif
 diff -ruN pristine/bsd/pthread/yukino_pthread_init.c migclean/bsd/pthread/yukino_pthread_init.c
---- a//bsd/pthread/yukino_pthread_init.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/pthread/yukino_pthread_init.c	2026-12-08 19:24:11.860000759 +0000
+--- a/bsd/pthread/yukino_pthread_init.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_init.c	2026-12-08 19:24:11.860000759 +0000
 @@ -0,0 +1,26 @@
 +/* Built-in provider: Apple libpthread-514.100.2, paired with xnu-8796.141.3. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
@@ -992,8 +992,8 @@ diff -ruN pristine/bsd/pthread/yukino_pthread_init.c migclean/bsd/pthread/yukino
 +STARTUP(EARLY_BOOT, STARTUP_RANK_SECOND, yukino_pthread_register);
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/bsd/pthread/yukino_pthread_support.c migclean/bsd/pthread/yukino_pthread_support.c
---- a//bsd/pthread/yukino_pthread_support.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/pthread/yukino_pthread_support.c	2026-12-08 19:24:11.860000759 +0000
+--- a/bsd/pthread/yukino_pthread_support.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_support.c	2026-12-08 19:24:11.860000759 +0000
 @@ -0,0 +1,5 @@
 +/* Built-in provider: Apple libpthread-514.100.2, paired with xnu-8796.141.3. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
@@ -1001,8 +1001,8 @@ diff -ruN pristine/bsd/pthread/yukino_pthread_support.c migclean/bsd/pthread/yuk
 +#include "yukino_provider/kern/kern_support.c"
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/bsd/pthread/yukino_pthread_synch.c migclean/bsd/pthread/yukino_pthread_synch.c
---- a//bsd/pthread/yukino_pthread_synch.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/pthread/yukino_pthread_synch.c	2026-12-08 19:24:11.860000759 +0000
+--- a/bsd/pthread/yukino_pthread_synch.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_synch.c	2026-12-08 19:24:11.860000759 +0000
 @@ -0,0 +1,5 @@
 +/* Built-in provider: Apple libpthread-514.100.2, paired with xnu-8796.141.3. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
@@ -1010,8 +1010,8 @@ diff -ruN pristine/bsd/pthread/yukino_pthread_synch.c migclean/bsd/pthread/yukin
 +#include "yukino_provider/kern/kern_synch.c"
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/bsd/sys/pthread_internal.h migclean/bsd/sys/pthread_internal.h
---- a//bsd/sys/pthread_internal.h	2026-12-08 18:51:42.456000642 +0000
-+++ b//bsd/sys/pthread_internal.h	2026-12-08 19:24:11.860000759 +0000
+--- a/bsd/sys/pthread_internal.h	2026-12-08 18:51:42.456000642 +0000
++++ b/bsd/sys/pthread_internal.h	2026-12-08 19:24:11.860000759 +0000
 @@ -34,7 +34,12 @@
  
  struct ksyn_waitq_element {
@@ -1025,20 +1025,9 @@ diff -ruN pristine/bsd/sys/pthread_internal.h migclean/bsd/sys/pthread_internal.
  #else
  	char opaque[32];
  #endif
-diff -ruN pristine/bsd/sys/uio_internal.h migclean/bsd/sys/uio_internal.h
---- a//bsd/sys/uio_internal.h	2026-12-08 18:51:42.460000642 +0000
-+++ b//bsd/sys/uio_internal.h	2026-12-08 19:24:50.540000761 +0000
-@@ -196,6 +196,7 @@
- #define P2ROUNDUP(x, align)     (-(-((long)x) & -((long)align)))
- #endif
- #define UIO_SIZEOF( a_iovcount ) \
-+#define uio_stackbuf_t _Alignas(union iovecs) char
- 	( P2ROUNDUP(sizeof(struct uio), sizeof(uint64_t)) \
- 	  + UIO_SIZEOF_IOVS(a_iovcount) )
- 
 diff -ruN pristine/bsd/vfs/kpi_vfs.c migclean/bsd/vfs/kpi_vfs.c
---- a//bsd/vfs/kpi_vfs.c	2026-12-08 18:51:42.472000642 +0000
-+++ b//bsd/vfs/kpi_vfs.c	2026-12-08 19:24:12.000000759 +0000
+--- a/bsd/vfs/kpi_vfs.c	2026-12-08 18:51:42.472000642 +0000
++++ b/bsd/vfs/kpi_vfs.c	2026-12-08 19:24:12.000000759 +0000
 @@ -78,6 +78,9 @@
  
  
@@ -1073,8 +1062,8 @@ diff -ruN pristine/bsd/vfs/kpi_vfs.c migclean/bsd/vfs/kpi_vfs.c
  			_err = VNOP_RENAME(fdvp, *fvpp, fcnp, tdvp, *tvpp, tcnp, ctx);
  		}
 diff -ruN pristine/bsd/vfs/vfs_subr.c migclean/bsd/vfs/vfs_subr.c
---- a//bsd/vfs/vfs_subr.c	2026-12-08 18:51:42.480000642 +0000
-+++ b//bsd/vfs/vfs_subr.c	2026-12-08 19:24:11.956000759 +0000
+--- a/bsd/vfs/vfs_subr.c	2026-12-08 18:51:42.480000642 +0000
++++ b/bsd/vfs/vfs_subr.c	2026-12-08 19:24:11.956000759 +0000
 @@ -1250,6 +1250,13 @@
  
  		mp = vfs_rootmountalloc_internal(vfsp, "root_device");
@@ -1090,8 +1079,8 @@ diff -ruN pristine/bsd/vfs/vfs_subr.c migclean/bsd/vfs/vfs_subr.c
  		if (vfsp->vfc_mountroot) {
  			error = (*vfsp->vfc_mountroot)(mp, rootvp, ctx);
 diff -ruN pristine/bsd/vm/vm_unix.c migclean/bsd/vm/vm_unix.c
---- a//bsd/vm/vm_unix.c	2026-12-08 18:51:42.484000642 +0000
-+++ b//bsd/vm/vm_unix.c	2026-12-08 19:24:11.960000759 +0000
+--- a/bsd/vm/vm_unix.c	2026-12-08 18:51:42.484000642 +0000
++++ b/bsd/vm/vm_unix.c	2026-12-08 19:24:11.960000759 +0000
 @@ -1629,6 +1629,11 @@
  			    tc_type == kTCTypeEngineering));
  		}
@@ -1131,8 +1120,8 @@ diff -ruN pristine/bsd/vm/vm_unix.c migclean/bsd/vm/vm_unix.c
  		SHARED_REGION_TRACE_ERROR(("shared_region: %p [%d(%s)] map(): "
  		    "vm_shared_region_map_file() failed kr=0x%x\n",
 diff -ruN pristine/bsd/yukino_hfs/yukino_hfs_compat.h migclean/bsd/yukino_hfs/yukino_hfs_compat.h
---- a//bsd/yukino_hfs/yukino_hfs_compat.h	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/yukino_hfs/yukino_hfs_compat.h	2026-12-08 19:24:11.896000759 +0000
+--- a/bsd/yukino_hfs/yukino_hfs_compat.h	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/yukino_hfs/yukino_hfs_compat.h	2026-12-08 19:24:11.896000759 +0000
 @@ -0,0 +1,32 @@
 +/*
 + * Compile Apple's HFS kext sources inside YukinoXNU the way the kext is built:
@@ -1167,8 +1156,8 @@ diff -ruN pristine/bsd/yukino_hfs/yukino_hfs_compat.h migclean/bsd/yukino_hfs/yu
 +#define OSKextGetCurrentLoadTag yukino_hfs_current_load_tag
 +#endif
 diff -ruN pristine/bsd/yukino_hfs/yukino_hfs_iokit.c migclean/bsd/yukino_hfs/yukino_hfs_iokit.c
---- a//bsd/yukino_hfs/yukino_hfs_iokit.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//bsd/yukino_hfs/yukino_hfs_iokit.c	2026-12-08 19:24:11.900000759 +0000
+--- a/bsd/yukino_hfs/yukino_hfs_iokit.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/yukino_hfs/yukino_hfs_iokit.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,132 @@
 +/*
 + * Built-in replacement for HFS's IOKit glue (core/hfs_iokit.cpp and
@@ -1303,8 +1292,8 @@ diff -ruN pristine/bsd/yukino_hfs/yukino_hfs_iokit.c migclean/bsd/yukino_hfs/yuk
 +	return KERN_NOT_SUPPORTED;
 +}
 diff -ruN pristine/config/MASTER migclean/config/MASTER
---- a//config/MASTER	2026-12-08 18:51:42.484000642 +0000
-+++ b//config/MASTER	2026-12-08 19:24:11.896000759 +0000
+--- a/config/MASTER	2026-12-08 18:51:42.484000642 +0000
++++ b/config/MASTER	2026-12-08 19:24:11.896000759 +0000
 @@ -112,6 +112,7 @@
  #	4.4 filesystems
  #
@@ -1314,8 +1303,8 @@ diff -ruN pristine/config/MASTER migclean/config/MASTER
  options		FDESC		# fdesc_fs support		# <fdesc>
  options		DEVFS		# devfs support			# <devfs>
 diff -ruN pristine/config/MASTER.arm64.MacOSX migclean/config/MASTER.arm64.MacOSX
---- a//config/MASTER.arm64.MacOSX	2026-12-08 18:51:42.488000642 +0000
-+++ b//config/MASTER.arm64.MacOSX	2026-12-08 19:24:50.540000761 +0000
+--- a/config/MASTER.arm64.MacOSX	2026-12-08 18:51:42.488000642 +0000
++++ b/config/MASTER.arm64.MacOSX	2026-12-08 19:24:50.540000761 +0000
 @@ -12,6 +12,8 @@
  #
  ######################################################################
@@ -1352,8 +1341,8 @@ diff -ruN pristine/config/MASTER.arm64.MacOSX migclean/config/MASTER.arm64.MacOS
  #  PARAVIRT_BASE =  [ ]
  #endif /*SOC_IS_VIRTUALIZED*/
 diff -ruN pristine/iokit/bsddev/IOKitBSDInit.cpp migclean/iokit/bsddev/IOKitBSDInit.cpp
---- a//iokit/bsddev/IOKitBSDInit.cpp	2026-12-08 18:51:42.544000642 +0000
-+++ b//iokit/bsddev/IOKitBSDInit.cpp	2026-12-08 19:24:11.912000759 +0000
+--- a/iokit/bsddev/IOKitBSDInit.cpp	2026-12-08 18:51:42.544000642 +0000
++++ b/iokit/bsddev/IOKitBSDInit.cpp	2026-12-08 19:24:11.912000759 +0000
 @@ -703,6 +703,16 @@
  
  	int xchar, dchar;
@@ -1432,8 +1421,8 @@ diff -ruN pristine/iokit/bsddev/IOKitBSDInit.cpp migclean/iokit/bsddev/IOKitBSDI
  
  	if (proc == NULL) {
 diff -ruN pristine/iokit/conf/files.arm64 migclean/iokit/conf/files.arm64
---- a//iokit/conf/files.arm64	2026-12-08 18:51:42.544000642 +0000
-+++ b//iokit/conf/files.arm64	2026-12-08 19:24:12.052000759 +0000
+--- a/iokit/conf/files.arm64	2026-12-08 18:51:42.544000642 +0000
++++ b/iokit/conf/files.arm64	2026-12-08 19:24:12.052000759 +0000
 @@ -6,3 +6,42 @@
  # SMP
  iokit/Kernel/arm/AppleARMSMP.cpp    					optional iokitcpp
@@ -1478,8 +1467,8 @@ diff -ruN pristine/iokit/conf/files.arm64 migclean/iokit/conf/files.arm64
 +libkern/yukino/nvram.c optional iokitcpp
 +
 diff -ruN pristine/iokit/Kernel/arm/YukinoEntitlements.cpp migclean/iokit/Kernel/arm/YukinoEntitlements.cpp
---- a//iokit/Kernel/arm/YukinoEntitlements.cpp	1970-01-01 00:00:00.000000000 +0000
-+++ b//iokit/Kernel/arm/YukinoEntitlements.cpp	2026-12-08 19:24:11.904000759 +0000
+--- a/iokit/Kernel/arm/YukinoEntitlements.cpp	1970-01-01 00:00:00.000000000 +0000
++++ b/iokit/Kernel/arm/YukinoEntitlements.cpp	2026-12-08 19:24:11.904000759 +0000
 @@ -0,0 +1,184 @@
 +/*
 + * Entitlements for the YUKINO_EXPERIMENTAL_CLANG built-in AMFI interface (bsd/kern/yukino_amfi.c).
@@ -1666,8 +1655,8 @@ diff -ruN pristine/iokit/Kernel/arm/YukinoEntitlements.cpp migclean/iokit/Kernel
 +}
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/iokit/Kernel/IOPMrootDomain.cpp migclean/iokit/Kernel/IOPMrootDomain.cpp
---- a//iokit/Kernel/IOPMrootDomain.cpp	2026-12-08 18:51:42.536000642 +0000
-+++ b//iokit/Kernel/IOPMrootDomain.cpp	2026-12-08 19:24:11.784000759 +0000
+--- a/iokit/Kernel/IOPMrootDomain.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOPMrootDomain.cpp	2026-12-08 19:24:11.784000759 +0000
 @@ -445,6 +445,42 @@
  	uint32_t    value;
  };
@@ -1712,8 +1701,8 @@ diff -ruN pristine/iokit/Kernel/IOPMrootDomain.cpp migclean/iokit/Kernel/IOPMroo
  	queue_chain_t           chain;
  	uint32_t                options;
 diff -ruN pristine/iokit/Kernel/IOPolledInterface.cpp migclean/iokit/Kernel/IOPolledInterface.cpp
---- a//iokit/Kernel/IOPolledInterface.cpp	2026-12-08 18:51:42.536000642 +0000
-+++ b//iokit/Kernel/IOPolledInterface.cpp	2026-12-08 19:24:11.784000759 +0000
+--- a/iokit/Kernel/IOPolledInterface.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOPolledInterface.cpp	2026-12-08 19:24:11.784000759 +0000
 @@ -46,6 +46,15 @@
  
  /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -1731,8 +1720,8 @@ diff -ruN pristine/iokit/Kernel/IOPolledInterface.cpp migclean/iokit/Kernel/IOPo
  
  OSMetaClassDefineReservedUsedX86(IOPolledInterface, 0);
 diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cpp
---- a//iokit/Kernel/IOService.cpp	2026-12-08 18:51:42.536000642 +0000
-+++ b//iokit/Kernel/IOService.cpp	2026-12-08 19:24:11.872000759 +0000
+--- a/iokit/Kernel/IOService.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOService.cpp	2026-12-08 19:24:11.872000759 +0000
 @@ -5396,7 +5396,9 @@
  	bool                wasHiding;
  
@@ -1769,8 +1758,8 @@ diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cp
  	while (root) {
  		if (root->metaCast(ioblockstoragedriverClass)) {
 diff -ruN pristine/iokit/Kernel/IOStartIOKit.cpp migclean/iokit/Kernel/IOStartIOKit.cpp
---- a//iokit/Kernel/IOStartIOKit.cpp	2026-12-08 18:51:42.536000642 +0000
-+++ b//iokit/Kernel/IOStartIOKit.cpp	2026-12-08 19:24:11.880000759 +0000
+--- a/iokit/Kernel/IOStartIOKit.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOStartIOKit.cpp	2026-12-08 19:24:11.880000759 +0000
 @@ -79,6 +79,18 @@
  
  	IOService::waitForService(
@@ -1791,8 +1780,8 @@ diff -ruN pristine/iokit/Kernel/IOStartIOKit.cpp migclean/iokit/Kernel/IOStartIO
  	IOService::waitForService(
  		IOService::resourceMatching("IONVRAM"), &t );
 diff -ruN pristine/iokit/Kernel/IOUserClient.cpp migclean/iokit/Kernel/IOUserClient.cpp
---- a//iokit/Kernel/IOUserClient.cpp	2026-12-08 18:51:42.540000642 +0000
-+++ b//iokit/Kernel/IOUserClient.cpp	2026-12-08 19:24:11.892000759 +0000
+--- a/iokit/Kernel/IOUserClient.cpp	2026-12-08 18:51:42.540000642 +0000
++++ b/iokit/Kernel/IOUserClient.cpp	2026-12-08 19:24:11.892000759 +0000
 @@ -1585,6 +1585,9 @@
  	if (task == kernel_task || entitlement == NULL) {
  		return NULL;
@@ -1804,8 +1793,8 @@ diff -ruN pristine/iokit/Kernel/IOUserClient.cpp migclean/iokit/Kernel/IOUserCli
  
  	if (proc == NULL) {
 diff -ruN pristine/iokit/KernelConfigTables.cpp migclean/iokit/KernelConfigTables.cpp
---- a//iokit/KernelConfigTables.cpp	2026-12-08 18:51:42.540000642 +0000
-+++ b//iokit/KernelConfigTables.cpp	2026-12-08 19:24:12.036000759 +0000
+--- a/iokit/KernelConfigTables.cpp	2026-12-08 18:51:42.540000642 +0000
++++ b/iokit/KernelConfigTables.cpp	2026-12-08 19:24:12.036000759 +0000
 @@ -34,6 +34,29 @@
  
  const char * gIOKernelConfigTables =
@@ -1837,8 +1826,8 @@ diff -ruN pristine/iokit/KernelConfigTables.cpp migclean/iokit/KernelConfigTable
      "     'IOClass'         = IOPanicPlatform;"
      "     'IOProviderClass' = IOPlatformExpertDevice;"
 diff -ruN pristine/libkern/c++/OSKext.cpp migclean/libkern/c++/OSKext.cpp
---- a//libkern/c++/OSKext.cpp	2026-12-08 18:51:42.552000642 +0000
-+++ b//libkern/c++/OSKext.cpp	2026-12-08 19:24:11.788000759 +0000
+--- a/libkern/c++/OSKext.cpp	2026-12-08 18:51:42.552000642 +0000
++++ b/libkern/c++/OSKext.cpp	2026-12-08 19:24:11.788000759 +0000
 @@ -273,6 +273,15 @@
  		uint32_t sect_size;
  	} sections[0];
@@ -1893,8 +1882,8 @@ diff -ruN pristine/libkern/c++/OSKext.cpp migclean/libkern/c++/OSKext.cpp
  
  
 diff -ruN pristine/libkern/conf/files migclean/libkern/conf/files
---- a//libkern/conf/files	2026-12-08 18:51:42.552000642 +0000
-+++ b//libkern/conf/files	2026-12-08 19:24:12.012000759 +0000
+--- a/libkern/conf/files	2026-12-08 18:51:42.552000642 +0000
++++ b/libkern/conf/files	2026-12-08 19:24:12.012000759 +0000
 @@ -97,8 +97,39 @@
  libkern/crypto/corecrypto_md5.c			optional crypto
  libkern/crypto/corecrypto_des.c			optional crypto
@@ -1947,8 +1936,8 @@ diff -ruN pristine/libkern/conf/files migclean/libkern/conf/files
 +libkern/yukino/ufs_host.c		standard
 +libkern/yukino/ufs_scsi.c		standard
 diff -ruN pristine/libkern/conf/Makefile.template migclean/libkern/conf/Makefile.template
---- a//libkern/conf/Makefile.template	2026-12-08 18:51:42.552000642 +0000
-+++ b//libkern/conf/Makefile.template	2026-12-08 19:24:11.924000759 +0000
+--- a/libkern/conf/Makefile.template	2026-12-08 18:51:42.552000642 +0000
++++ b/libkern/conf/Makefile.template	2026-12-08 19:24:11.924000759 +0000
 @@ -19,6 +19,48 @@
  CFLAGS+= -include meta_features.h -DLIBKERN_KERNEL_PRIVATE -DOSALLOCDEBUG=1
  SFLAGS+= -include meta_features.h
@@ -2012,8 +2001,8 @@ diff -ruN pristine/libkern/conf/Makefile.template migclean/libkern/conf/Makefile
 +ufs_scsi.o_CFLAGS_ADD += -mgeneral-regs-only
 +endif
 diff -ruN pristine/libkern/crypto/corecrypto_aes.c migclean/libkern/crypto/corecrypto_aes.c
---- a//libkern/crypto/corecrypto_aes.c	2026-12-08 18:51:42.556000642 +0000
-+++ b//libkern/crypto/corecrypto_aes.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/corecrypto_aes.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_aes.c	2026-12-08 19:24:11.880000759 +0000
 @@ -32,10 +32,21 @@
  #include <corecrypto/ccaes.h>
  #include <kern/debug.h>
@@ -2065,8 +2054,8 @@ diff -ruN pristine/libkern/crypto/corecrypto_aes.c migclean/libkern/crypto/corec
  
  	int rc = cccbc_set_iv(cbc, ctx_iv, in_iv);
 diff -ruN pristine/libkern/crypto/corecrypto_md5.c migclean/libkern/crypto/corecrypto_md5.c
---- a//libkern/crypto/corecrypto_md5.c	2026-12-08 18:51:42.556000642 +0000
-+++ b//libkern/crypto/corecrypto_md5.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/corecrypto_md5.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_md5.c	2026-12-08 19:24:11.900000759 +0000
 @@ -17,6 +17,62 @@
  }
  
@@ -2137,8 +2126,8 @@ diff -ruN pristine/libkern/crypto/corecrypto_md5.c migclean/libkern/crypto/corec
 +
 +#endif /* !YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/libkern/crypto/corecrypto_rand.c migclean/libkern/crypto/corecrypto_rand.c
---- a//libkern/crypto/corecrypto_rand.c	2026-12-08 18:51:42.556000642 +0000
-+++ b//libkern/crypto/corecrypto_rand.c	2026-12-08 19:24:11.796000759 +0000
+--- a/libkern/crypto/corecrypto_rand.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_rand.c	2026-12-08 19:24:11.796000759 +0000
 @@ -29,6 +29,10 @@
  #include <libkern/crypto/crypto_internal.h>
  #include <corecrypto/ccrng.h>
@@ -2210,8 +2199,8 @@ diff -ruN pristine/libkern/crypto/corecrypto_rand.c migclean/libkern/crypto/core
 +#endif
  }
 diff -ruN pristine/libkern/crypto/corecrypto_sha1.c migclean/libkern/crypto/corecrypto_sha1.c
---- a//libkern/crypto/corecrypto_sha1.c	2026-12-08 18:51:42.556000642 +0000
-+++ b//libkern/crypto/corecrypto_sha1.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/corecrypto_sha1.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_sha1.c	2026-12-08 19:24:11.900000759 +0000
 @@ -16,6 +16,62 @@
  	ctx->c.b64[0] = count;
  }
@@ -2285,8 +2274,8 @@ diff -ruN pristine/libkern/crypto/corecrypto_sha1.c migclean/libkern/crypto/core
  void SHA1Final_r(SHA1_CTX *context, void *digest);
  void
 diff -ruN pristine/libkern/crypto/corecrypto_sha2.c migclean/libkern/crypto/corecrypto_sha2.c
---- a//libkern/crypto/corecrypto_sha2.c	2026-12-08 18:51:42.556000642 +0000
-+++ b//libkern/crypto/corecrypto_sha2.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/corecrypto_sha2.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_sha2.c	2026-12-08 19:24:11.900000759 +0000
 @@ -34,38 +34,101 @@
  
  #if defined(CRYPTO_SHA2)
@@ -2404,8 +2393,8 @@ diff -ruN pristine/libkern/crypto/corecrypto_sha2.c migclean/libkern/crypto/core
  
  /* As these are part of the KPI, we need to stub them out for any kernel configuration that does not support SHA2. */
 diff -ruN pristine/libkern/crypto/yukino_aes.c migclean/libkern/crypto/yukino_aes.c
---- a//libkern/crypto/yukino_aes.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_aes.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/yukino_aes.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes.c	2026-12-08 19:24:11.880000759 +0000
 @@ -0,0 +1,111 @@
 +/*
 + * YukinoXNU legacy AES CBC/ECB provider backed by BearSSL's portable bitslice AES.
@@ -2519,120 +2508,120 @@ diff -ruN pristine/libkern/crypto/yukino_aes.c migclean/libkern/crypto/yukino_ae
 +};
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
 diff -ruN pristine/libkern/crypto/yukino_aes_ct.c migclean/libkern/crypto/yukino_aes_ct.c
---- a//libkern/crypto/yukino_aes_ct.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_aes_ct.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/yukino_aes_ct.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct.c	2026-12-08 19:24:11.880000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/symcipher/aes_ct.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_aes_ct_cbcdec.c migclean/libkern/crypto/yukino_aes_ct_cbcdec.c
---- a//libkern/crypto/yukino_aes_ct_cbcdec.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_aes_ct_cbcdec.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/yukino_aes_ct_cbcdec.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_cbcdec.c	2026-12-08 19:24:11.880000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/symcipher/aes_ct_cbcdec.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_aes_ct_cbcenc.c migclean/libkern/crypto/yukino_aes_ct_cbcenc.c
---- a//libkern/crypto/yukino_aes_ct_cbcenc.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_aes_ct_cbcenc.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/yukino_aes_ct_cbcenc.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_cbcenc.c	2026-12-08 19:24:11.880000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/symcipher/aes_ct_cbcenc.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_aes_ct_dec.c migclean/libkern/crypto/yukino_aes_ct_dec.c
---- a//libkern/crypto/yukino_aes_ct_dec.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_aes_ct_dec.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/yukino_aes_ct_dec.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_dec.c	2026-12-08 19:24:11.880000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/symcipher/aes_ct_dec.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_aes_ct_enc.c migclean/libkern/crypto/yukino_aes_ct_enc.c
---- a//libkern/crypto/yukino_aes_ct_enc.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_aes_ct_enc.c	2026-12-08 19:24:11.880000759 +0000
+--- a/libkern/crypto/yukino_aes_ct_enc.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_enc.c	2026-12-08 19:24:11.880000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/symcipher/aes_ct_enc.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_dec32be.c migclean/libkern/crypto/yukino_dec32be.c
---- a//libkern/crypto/yukino_dec32be.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_dec32be.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_dec32be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_dec32be.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/codec/dec32be.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_dec32le.c migclean/libkern/crypto/yukino_dec32le.c
---- a//libkern/crypto/yukino_dec32le.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_dec32le.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_dec32le.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_dec32le.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/codec/dec32le.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_dec64be.c migclean/libkern/crypto/yukino_dec64be.c
---- a//libkern/crypto/yukino_dec64be.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_dec64be.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_dec64be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_dec64be.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/codec/dec64be.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_enc32be.c migclean/libkern/crypto/yukino_enc32be.c
---- a//libkern/crypto/yukino_enc32be.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_enc32be.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_enc32be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_enc32be.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/codec/enc32be.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_enc32le.c migclean/libkern/crypto/yukino_enc32le.c
---- a//libkern/crypto/yukino_enc32le.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_enc32le.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_enc32le.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_enc32le.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/codec/enc32le.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_enc64be.c migclean/libkern/crypto/yukino_enc64be.c
---- a//libkern/crypto/yukino_enc64be.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_enc64be.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_enc64be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_enc64be.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/codec/enc64be.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_md5.c migclean/libkern/crypto/yukino_md5.c
---- a//libkern/crypto/yukino_md5.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_md5.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_md5.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_md5.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/hash/md5.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_sha1.c migclean/libkern/crypto/yukino_sha1.c
---- a//libkern/crypto/yukino_sha1.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_sha1.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_sha1.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_sha1.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/hash/sha1.c"
 +#endif
 diff -ruN pristine/libkern/crypto/yukino_sha2big.c migclean/libkern/crypto/yukino_sha2big.c
---- a//libkern/crypto/yukino_sha2big.c	1970-01-01 00:00:00.000000000 +0000
-+++ b//libkern/crypto/yukino_sha2big.c	2026-12-08 19:24:11.900000759 +0000
+--- a/libkern/crypto/yukino_sha2big.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_sha2big.c	2026-12-08 19:24:11.900000759 +0000
 @@ -0,0 +1,4 @@
 +/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/hash/sha2big.c"
 +#endif
 diff -ruN pristine/makedefs/MakeInc.def migclean/makedefs/MakeInc.def
---- a//makedefs/MakeInc.def	2026-12-08 18:51:42.608000642 +0000
-+++ b//makedefs/MakeInc.def	2026-12-08 19:46:46.664000839 +0000
+--- a/makedefs/MakeInc.def	2026-12-08 18:51:42.608000642 +0000
++++ b/makedefs/MakeInc.def	2026-12-08 19:46:46.664000839 +0000
 @@ -1149,11 +1149,13 @@
  #
  LD_KERNEL_LIBS	   = -lcc_kext
@@ -2648,8 +2637,8 @@ diff -ruN pristine/makedefs/MakeInc.def migclean/makedefs/MakeInc.def
  #
  # Derive SPTM/TXM and Exclaves enablement from the EDM properties.
 diff -ruN pristine/makedefs/MakeInc.top migclean/makedefs/MakeInc.top
---- a//makedefs/MakeInc.top	2026-12-08 18:51:42.608000642 +0000
-+++ b//makedefs/MakeInc.top	2026-12-08 19:24:11.756000759 +0000
+--- a/makedefs/MakeInc.top	2026-12-08 18:51:42.608000642 +0000
++++ b/makedefs/MakeInc.top	2026-12-08 19:24:11.756000759 +0000
 @@ -298,7 +298,7 @@
  # $(warning PRIMARY_KERNEL_CONFIGS is $(PRIMARY_KERNEL_CONFIGS))
  # $(warning VARIANT_CONFIGS is $(VARIANT_CONFIGS))
@@ -2660,8 +2649,8 @@ diff -ruN pristine/makedefs/MakeInc.top migclean/makedefs/MakeInc.top
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff -ruN pristine/Makefile migclean/Makefile
---- a//Makefile	2026-12-08 18:51:42.140000642 +0000
-+++ b//Makefile	2026-12-08 19:24:11.756000759 +0000
+--- a/Makefile	2026-12-08 18:51:42.140000642 +0000
++++ b/Makefile	2026-12-08 19:24:11.756000759 +0000
 @@ -143,8 +143,8 @@
  
  else ifneq ($(findstring xnu_tests,$(RC_ProjectName)),)
@@ -2696,8 +2685,8 @@ diff -ruN pristine/Makefile migclean/Makefile
  
  TOP_TARGETS = \
 diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
---- a//osfmk/arm/arm_init.c	2026-12-08 18:51:42.608000642 +0000
-+++ b//osfmk/arm/arm_init.c	2026-12-08 19:47:30.396000842 +0000
+--- a/osfmk/arm/arm_init.c	2026-12-08 18:51:42.608000642 +0000
++++ b/osfmk/arm/arm_init.c	2026-12-08 19:47:30.396000842 +0000
 @@ -376,10 +376,42 @@
  #endif /* defined(HAS_APPLE_PAC) */
  
@@ -2812,8 +2801,8 @@ diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
  	kprintf("kprintf initialized\n");
  
 diff -ruN pristine/osfmk/arm/io_map.c migclean/osfmk/arm/io_map.c
---- a//osfmk/arm/io_map.c	2026-12-08 18:51:42.620000642 +0000
-+++ b//osfmk/arm/io_map.c	2026-12-08 19:24:11.844000759 +0000
+--- a/osfmk/arm/io_map.c	2026-12-08 18:51:42.620000642 +0000
++++ b/osfmk/arm/io_map.c	2026-12-08 19:24:11.844000759 +0000
 @@ -89,7 +89,7 @@
  		virtual_space_start = round_page(virtual_space_start);
  
@@ -2824,8 +2813,8 @@ diff -ruN pristine/osfmk/arm/io_map.c migclean/osfmk/arm/io_map.c
  		assert(flags == VM_WIMG_WCOMB || flags == VM_WIMG_IO);
  
 diff -ruN pristine/osfmk/arm/machine_routines_apple.c migclean/osfmk/arm/machine_routines_apple.c
---- a//osfmk/arm/machine_routines_apple.c	2026-12-08 18:51:42.620000642 +0000
-+++ b//osfmk/arm/machine_routines_apple.c	2026-12-08 19:24:12.092000759 +0000
+--- a/osfmk/arm/machine_routines_apple.c	2026-12-08 18:51:42.620000642 +0000
++++ b/osfmk/arm/machine_routines_apple.c	2026-12-08 19:24:12.092000759 +0000
 @@ -249,6 +249,13 @@
  #if HAS_PARAVIRTUALIZED_PAC
  	vmapple_pac_get_default_keys();
@@ -2841,8 +2830,8 @@ diff -ruN pristine/osfmk/arm/machine_routines_apple.c migclean/osfmk/arm/machine
  	return 0;
  #endif /* HAS_PARAVIRTUALIZED_PAC */
 diff -ruN pristine/osfmk/arm/pmap/pmap.c migclean/osfmk/arm/pmap/pmap.c
---- a//osfmk/arm/pmap/pmap.c	2026-12-08 18:51:42.624000642 +0000
-+++ b//osfmk/arm/pmap/pmap.c	2026-12-08 19:24:50.548000761 +0000
+--- a/osfmk/arm/pmap/pmap.c	2026-12-08 18:51:42.624000642 +0000
++++ b/osfmk/arm/pmap/pmap.c	2026-12-08 19:24:50.548000761 +0000
 @@ -84,8 +84,10 @@
  
  #include <arm64/proc_reg.h>
@@ -2996,8 +2985,8 @@ diff -ruN pristine/osfmk/arm/pmap/pmap.c migclean/osfmk/arm/pmap/pmap.c
   * Perform basic validation checks on the destination only and
   * corresponding offset/sizes prior to writing to a read only allocation.
 diff -ruN pristine/osfmk/arm/pmap/pmap.h migclean/osfmk/arm/pmap/pmap.h
---- a//osfmk/arm/pmap/pmap.h	2026-12-08 18:51:42.624000642 +0000
-+++ b//osfmk/arm/pmap/pmap.h	2026-12-08 19:24:12.072000759 +0000
+--- a/osfmk/arm/pmap/pmap.h	2026-12-08 18:51:42.624000642 +0000
++++ b/osfmk/arm/pmap/pmap.h	2026-12-08 19:24:12.072000759 +0000
 @@ -115,6 +115,11 @@
   * Upper limit on how many pages can be consumed by bootstrap page tables
   */
@@ -3020,8 +3009,8 @@ diff -ruN pristine/osfmk/arm/pmap/pmap.h migclean/osfmk/arm/pmap/pmap.h
  
  #if DEVELOPMENT || DEBUG
 diff -ruN pristine/osfmk/arm64/arm64_hypercall.c migclean/osfmk/arm64/arm64_hypercall.c
---- a//osfmk/arm64/arm64_hypercall.c	2026-12-08 18:51:42.628000642 +0000
-+++ b//osfmk/arm64/arm64_hypercall.c	2026-12-08 19:24:11.800000759 +0000
+--- a/osfmk/arm64/arm64_hypercall.c	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/arm64_hypercall.c	2026-12-08 19:24:11.800000759 +0000
 @@ -32,7 +32,7 @@
  
  #include "hv_hvc.h"
@@ -3032,8 +3021,8 @@ diff -ruN pristine/osfmk/arm64/arm64_hypercall.c migclean/osfmk/arm64/arm64_hype
  static inline void
  regs_to_uuid(const uint32_t (*const regs)[4], uuid_string_t uuid_str)
 diff -ruN pristine/osfmk/arm64/arm_vm_init.c migclean/osfmk/arm64/arm_vm_init.c
---- a//osfmk/arm64/arm_vm_init.c	2026-12-08 18:51:42.628000642 +0000
-+++ b//osfmk/arm64/arm_vm_init.c	2026-12-08 19:24:11.840000759 +0000
+--- a/osfmk/arm64/arm_vm_init.c	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/arm_vm_init.c	2026-12-08 19:24:11.840000759 +0000
 @@ -1807,9 +1807,106 @@
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
@@ -3227,8 +3216,8 @@ diff -ruN pristine/osfmk/arm64/arm_vm_init.c migclean/osfmk/arm64/arm_vm_init.c
  	 * Adjust avail_start so that the range that the VM owns
  	 * starts on a PAGE_SIZE aligned boundary.
 diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
---- a//osfmk/arm64/copyio.c	2026-12-08 18:51:42.628000642 +0000
-+++ b//osfmk/arm64/copyio.c	2026-12-08 19:24:12.016000759 +0000
+--- a/osfmk/arm64/copyio.c	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/copyio.c	2026-12-08 19:24:12.016000759 +0000
 @@ -29,6 +29,11 @@
  #include <arm/cpu_data_internal.h>
  #include <arm/misc_protos.h>
@@ -3297,8 +3286,8 @@ diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
  	return new_addr;
  }
 diff -ruN pristine/osfmk/arm64/corecrypto/arm64_isa_compatibility.h migclean/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
---- a//osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 18:51:42.628000642 +0000
-+++ b//osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 19:24:11.760000759 +0000
+--- a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 19:24:11.760000759 +0000
 @@ -37,7 +37,7 @@
  // #include <Availability.h>
  #include <sys/cdefs.h>
@@ -3309,8 +3298,8 @@ diff -ruN pristine/osfmk/arm64/corecrypto/arm64_isa_compatibility.h migclean/osf
  #else
  #define __USES_V_CRYPTO_INTRINSICS 0
 diff -ruN pristine/osfmk/arm64/cpu.c migclean/osfmk/arm64/cpu.c
---- a//osfmk/arm64/cpu.c	2026-12-08 18:51:42.632000642 +0000
-+++ b//osfmk/arm64/cpu.c	2026-12-08 19:24:11.932000759 +0000
+--- a/osfmk/arm64/cpu.c	2026-12-08 18:51:42.632000642 +0000
++++ b/osfmk/arm64/cpu.c	2026-12-08 19:24:11.932000759 +0000
 @@ -94,7 +94,7 @@
  extern vm_offset_t reset_vector_vaddr;
  #endif /* APPLEVIRTUALPLATFORM */
@@ -3382,8 +3371,8 @@ diff -ruN pristine/osfmk/arm64/cpu.c migclean/osfmk/arm64/cpu.c
 +}
 +#endif
 diff -ruN pristine/osfmk/arm64/genassym.c migclean/osfmk/arm64/genassym.c
---- a//osfmk/arm64/genassym.c	2026-12-08 18:51:42.632000642 +0000
-+++ b//osfmk/arm64/genassym.c	2026-12-08 19:24:12.072000759 +0000
+--- a/osfmk/arm64/genassym.c	2026-12-08 18:51:42.632000642 +0000
++++ b/osfmk/arm64/genassym.c	2026-12-08 19:24:12.072000759 +0000
 @@ -300,6 +300,7 @@
  
  
@@ -3393,8 +3382,8 @@ diff -ruN pristine/osfmk/arm64/genassym.c migclean/osfmk/arm64/genassym.c
  
  	DECLARE("VM_MIN_KERNEL_ADDRESS", VM_MIN_KERNEL_ADDRESS);
 diff -ruN pristine/osfmk/arm64/machine_routines_asm.s migclean/osfmk/arm64/machine_routines_asm.s
---- a//osfmk/arm64/machine_routines_asm.s	2026-12-08 18:51:42.636000642 +0000
-+++ b//osfmk/arm64/machine_routines_asm.s	2026-12-08 19:24:12.092000759 +0000
+--- a/osfmk/arm64/machine_routines_asm.s	2026-12-08 18:51:42.636000642 +0000
++++ b/osfmk/arm64/machine_routines_asm.s	2026-12-08 19:24:12.092000759 +0000
 @@ -93,6 +93,11 @@
  
  #if defined(HAS_APPLE_PAC)
@@ -3474,8 +3463,8 @@ diff -ruN pristine/osfmk/arm64/machine_routines_asm.s migclean/osfmk/arm64/machi
  	POP_FRAME
  	ARM64_STACK_EPILOG EXT(arm64_force_wfi_clock_gate)
 diff -ruN pristine/osfmk/arm64/machine_routines.c migclean/osfmk/arm64/machine_routines.c
---- a//osfmk/arm64/machine_routines.c	2026-12-08 18:51:42.636000642 +0000
-+++ b//osfmk/arm64/machine_routines.c	2026-12-08 19:48:08.600000844 +0000
+--- a/osfmk/arm64/machine_routines.c	2026-12-08 18:51:42.636000642 +0000
++++ b/osfmk/arm64/machine_routines.c	2026-12-08 19:48:08.600000844 +0000
 @@ -1168,9 +1168,21 @@
  
  	err = SecureDTLookupEntry(NULL, "/cpus", &entry);
@@ -3568,8 +3557,8 @@ diff -ruN pristine/osfmk/arm64/machine_routines.c migclean/osfmk/arm64/machine_r
  }
  
 diff -ruN pristine/osfmk/arm64/pac_asm.h migclean/osfmk/arm64/pac_asm.h
---- a//osfmk/arm64/pac_asm.h	2026-12-08 18:51:42.640000642 +0000
-+++ b//osfmk/arm64/pac_asm.h	2026-12-08 19:24:12.088000759 +0000
+--- a/osfmk/arm64/pac_asm.h	2026-12-08 18:51:42.640000642 +0000
++++ b/osfmk/arm64/pac_asm.h	2026-12-08 19:24:12.088000759 +0000
 @@ -41,6 +41,13 @@
  #endif
  #include "assym.s"
@@ -3641,8 +3630,8 @@ diff -ruN pristine/osfmk/arm64/pac_asm.h migclean/osfmk/arm64/pac_asm.h
  #if HIBERNATION
  	#error PAC_INIT_KEY_STATE is not implemented for HAS_PARAVIRTUALIZED_PAC && HIBERNATION
 diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
---- a//osfmk/arm64/sleh.c	2026-12-08 18:51:42.644000642 +0000
-+++ b//osfmk/arm64/sleh.c	2026-12-08 19:24:11.856000759 +0000
+--- a/osfmk/arm64/sleh.c	2026-12-08 18:51:42.644000642 +0000
++++ b/osfmk/arm64/sleh.c	2026-12-08 19:24:11.856000759 +0000
 @@ -277,7 +277,7 @@
  #define WT_REASON_REG_VIOLATION  8
  #endif
@@ -3722,8 +3711,8 @@ diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
  
  void
 diff -ruN pristine/osfmk/arm64/start.s migclean/osfmk/arm64/start.s
---- a//osfmk/arm64/start.s	2026-12-08 18:51:42.648000642 +0000
-+++ b//osfmk/arm64/start.s	2026-12-08 19:48:17.988000845 +0000
+--- a/osfmk/arm64/start.s	2026-12-08 18:51:42.648000642 +0000
++++ b/osfmk/arm64/start.s	2026-12-08 19:48:17.988000845 +0000
 @@ -33,8 +33,13 @@
  #include <pexpert/arm64/board_config.h>
  #include <mach_assert.h>
@@ -4332,8 +4321,8 @@ diff -ruN pristine/osfmk/arm64/start.s migclean/osfmk/arm64/start.s
 +	.space	(NATIVE_PAC_KEY_WORDS + 1) * 8, 0
 +#endif /* HAS_NATIVE_PAC */
 diff -ruN pristine/osfmk/conf/files migclean/osfmk/conf/files
---- a//osfmk/conf/files	2026-12-08 18:51:42.652000642 +0000
-+++ b//osfmk/conf/files	2026-12-08 19:24:12.008000759 +0000
+--- a/osfmk/conf/files	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/conf/files	2026-12-08 19:24:12.008000759 +0000
 @@ -124,6 +124,7 @@
  osfmk/kern/energy_perf.c		standard
  osfmk/kern/exception.c		standard
@@ -4343,8 +4332,8 @@ diff -ruN pristine/osfmk/conf/files migclean/osfmk/conf/files
  osfmk/kern/exclaves_aoe.c               standard
  osfmk/kern/exclaves_boot.c		standard
 diff -ruN pristine/osfmk/conf/files.arm64 migclean/osfmk/conf/files.arm64
---- a//osfmk/conf/files.arm64	2026-12-08 18:51:42.652000642 +0000
-+++ b//osfmk/conf/files.arm64	2026-12-08 19:25:26.648000763 +0000
+--- a/osfmk/conf/files.arm64	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/conf/files.arm64	2026-12-08 19:25:26.648000763 +0000
 @@ -35,10 +35,6 @@
  osfmk/arm64/WKdmData.s		standard
  osfmk/arm64/lz4_decode_arm64.s  standard
@@ -4372,8 +4361,8 @@ diff -ruN pristine/osfmk/conf/files.arm64 migclean/osfmk/conf/files.arm64
  osfmk/arm64/monotonic_arm64.c           optional config_cpu_counters
  osfmk/arm64/cpc_arm64.c                 optional config_cpu_counters
 diff -ruN pristine/osfmk/console/serial_console.c migclean/osfmk/console/serial_console.c
---- a//osfmk/console/serial_console.c	2026-12-08 18:51:42.652000642 +0000
-+++ b//osfmk/console/serial_console.c	2026-12-08 19:24:11.976000759 +0000
+--- a/osfmk/console/serial_console.c	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/console/serial_console.c	2026-12-08 19:24:11.976000759 +0000
 @@ -248,6 +248,9 @@
   * @param poll Whether or not this call should poll instead of going to sleep
   *             waiting for an interrupt when the hardware device isn't ready
@@ -4395,8 +4384,8 @@ diff -ruN pristine/osfmk/console/serial_console.c migclean/osfmk/console/serial_
  
  /**
 diff -ruN pristine/osfmk/console/video_console.c migclean/osfmk/console/video_console.c
---- a//osfmk/console/video_console.c	2026-12-08 18:51:42.652000642 +0000
-+++ b//osfmk/console/video_console.c	2026-12-08 19:49:31.888000849 +0000
+--- a/osfmk/console/video_console.c	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/console/video_console.c	2026-12-08 19:49:31.888000849 +0000
 @@ -89,6 +89,9 @@
   */
  
@@ -4740,8 +4729,8 @@ diff -ruN pristine/osfmk/console/video_console.c migclean/osfmk/console/video_co
  				 * Framebuffers would normally use VM_WIMG_RT, which
  				 * io_map doesn't support.  However this buffer is set up
 diff -ruN pristine/osfmk/kern/ast.c migclean/osfmk/kern/ast.c
---- a//osfmk/kern/ast.c	2026-12-08 18:51:42.712000642 +0000
-+++ b//osfmk/kern/ast.c	2026-12-08 19:24:50.548000761 +0000
+--- a/osfmk/kern/ast.c	2026-12-08 18:51:42.712000642 +0000
++++ b/osfmk/kern/ast.c	2026-12-08 19:24:50.548000761 +0000
 @@ -363,6 +363,8 @@
  	}
  
@@ -4752,8 +4741,8 @@ diff -ruN pristine/osfmk/kern/ast.c migclean/osfmk/kern/ast.c
  #if CONFIG_CPU_COUNTERS
  		kpc_thread_ast_handler(thread);
 diff -ruN pristine/osfmk/kern/exception.c migclean/osfmk/kern/exception.c
---- a//osfmk/kern/exception.c	2026-12-08 18:51:42.728000642 +0000
-+++ b//osfmk/kern/exception.c	2026-12-08 19:24:12.028000759 +0000
+--- a/osfmk/kern/exception.c	2026-12-08 18:51:42.728000642 +0000
++++ b/osfmk/kern/exception.c	2026-12-08 19:24:12.028000759 +0000
 @@ -960,6 +960,73 @@
  	return exception_triage_thread(exception, code, codeCnt, thread);
  }
@@ -4829,8 +4818,8 @@ diff -ruN pristine/osfmk/kern/exception.c migclean/osfmk/kern/exception.c
  bsd_exception(
  	exception_type_t        exception,
 diff -ruN pristine/osfmk/kern/kalloc.h migclean/osfmk/kern/kalloc.h
---- a//osfmk/kern/kalloc.h	2026-12-08 18:51:42.740000642 +0000
-+++ b//osfmk/kern/kalloc.h	2026-12-08 19:24:50.548000761 +0000
+--- a/osfmk/kern/kalloc.h	2026-12-08 18:51:42.740000642 +0000
++++ b/osfmk/kern/kalloc.h	2026-12-08 19:24:50.548000761 +0000
 @@ -925,6 +925,8 @@
  	    __builtin_xnu_types_compatible(os_get_pointee_type(ptr), void))  \
  
@@ -4841,8 +4830,8 @@ diff -ruN pristine/osfmk/kern/kalloc.h migclean/osfmk/kern/kalloc.h
  	    "Pointer type is not compatible with specified type")
  
 diff -ruN pristine/osfmk/kern/kpc.h migclean/osfmk/kern/kpc.h
---- a//osfmk/kern/kpc.h	2026-12-08 18:51:42.744000642 +0000
-+++ b//osfmk/kern/kpc.h	2026-12-08 19:24:11.772000759 +0000
+--- a/osfmk/kern/kpc.h	2026-12-08 18:51:42.744000642 +0000
++++ b/osfmk/kern/kpc.h	2026-12-08 19:24:11.772000759 +0000
 @@ -202,9 +202,11 @@
  static inline void
  kpc_off_cpu(thread_t thread)
@@ -4856,8 +4845,8 @@ diff -ruN pristine/osfmk/kern/kpc.h migclean/osfmk/kern/kpc.h
  
  #endif /* defined(MACH_KERNEL_PRIVATE) */
 diff -ruN pristine/osfmk/kern/printf.c migclean/osfmk/kern/printf.c
---- a//osfmk/kern/printf.c	2026-12-08 18:51:42.752000642 +0000
-+++ b//osfmk/kern/printf.c	2026-12-08 19:24:11.828000759 +0000
+--- a/osfmk/kern/printf.c	2026-12-08 18:51:42.752000642 +0000
++++ b/osfmk/kern/printf.c	2026-12-08 19:24:11.828000759 +0000
 @@ -911,6 +911,10 @@
  	return ret;
  }
@@ -4881,8 +4870,8 @@ diff -ruN pristine/osfmk/kern/printf.c migclean/osfmk/kern/printf.c
  
  	debug_putc(c);
 diff -ruN pristine/osfmk/kern/processor.c migclean/osfmk/kern/processor.c
---- a//osfmk/kern/processor.c	2026-12-08 18:51:42.752000642 +0000
-+++ b//osfmk/kern/processor.c	2026-12-08 19:24:11.764000759 +0000
+--- a/osfmk/kern/processor.c	2026-12-08 18:51:42.752000642 +0000
++++ b/osfmk/kern/processor.c	2026-12-08 19:24:11.764000759 +0000
 @@ -217,7 +217,9 @@
  static timer_call_func_t running_timer_funcs[] = {
  	[RUNNING_TIMER_QUANTUM] = thread_quantum_expire,
@@ -4894,8 +4883,8 @@ diff -ruN pristine/osfmk/kern/processor.c migclean/osfmk/kern/processor.c
  };
  static_assert(sizeof(running_timer_funcs) / sizeof(running_timer_funcs[0])
 diff -ruN pristine/osfmk/kern/startup.c migclean/osfmk/kern/startup.c
---- a//osfmk/kern/startup.c	2026-12-08 18:51:42.756000642 +0000
-+++ b//osfmk/kern/startup.c	2026-12-08 19:24:11.812000759 +0000
+--- a/osfmk/kern/startup.c	2026-12-08 18:51:42.756000642 +0000
++++ b/osfmk/kern/startup.c	2026-12-08 19:24:11.812000759 +0000
 @@ -863,6 +863,11 @@
  
  	kernel_bootstrap_log("trust_cache_init");
@@ -4909,8 +4898,8 @@ diff -ruN pristine/osfmk/kern/startup.c migclean/osfmk/kern/startup.c
  	trust_cache_runtime_init();
  
 diff -ruN pristine/osfmk/kern/task.c migclean/osfmk/kern/task.c
---- a//osfmk/kern/task.c	2026-12-08 18:51:42.756000642 +0000
-+++ b//osfmk/kern/task.c	2026-12-08 19:24:50.552000761 +0000
+--- a/osfmk/kern/task.c	2026-12-08 18:51:42.756000642 +0000
++++ b/osfmk/kern/task.c	2026-12-08 19:24:50.552000761 +0000
 @@ -1556,6 +1556,8 @@
  	new_task->shared_region = NULL;
  
@@ -4921,8 +4910,8 @@ diff -ruN pristine/osfmk/kern/task.c migclean/osfmk/kern/task.c
  #if CONFIG_CPU_COUNTERS
  	new_task->t_cpc = (struct cpc_task){ 0 };
 diff -ruN pristine/osfmk/kperf/kperf.h migclean/osfmk/kperf/kperf.h
---- a//osfmk/kperf/kperf.h	2026-12-08 18:51:42.768000642 +0000
-+++ b//osfmk/kperf/kperf.h	2026-12-08 19:24:11.772000759 +0000
+--- a/osfmk/kperf/kperf.h	2026-12-08 18:51:42.768000642 +0000
++++ b/osfmk/kperf/kperf.h	2026-12-08 19:24:11.772000759 +0000
 @@ -145,10 +145,12 @@
  static inline void
  kperf_running_setup(processor_t processor, uint64_t now)
@@ -4937,8 +4926,8 @@ diff -ruN pristine/osfmk/kperf/kperf.h migclean/osfmk/kperf/kperf.h
  
  /*
 diff -ruN pristine/osfmk/kperf/kperf_kpc.h migclean/osfmk/kperf/kperf_kpc.h
---- a//osfmk/kperf/kperf_kpc.h	2026-12-08 18:51:42.768000642 +0000
-+++ b//osfmk/kperf/kperf_kpc.h	2026-12-08 19:24:11.760000759 +0000
+--- a/osfmk/kperf/kperf_kpc.h	2026-12-08 18:51:42.768000642 +0000
++++ b/osfmk/kperf/kperf_kpc.h	2026-12-08 19:24:11.760000759 +0000
 @@ -29,6 +29,7 @@
  #ifndef __KPERF_KPC_H__
  #define __KPERF_KPC_H__
@@ -4948,8 +4937,8 @@ diff -ruN pristine/osfmk/kperf/kperf_kpc.h migclean/osfmk/kperf/kperf_kpc.h
  
  #include <kern/kpc.h> /* KPC_MAX_COUNTERS */
 diff -ruN pristine/osfmk/prng/prng_random.c migclean/osfmk/prng/prng_random.c
---- a//osfmk/prng/prng_random.c	2026-12-08 18:51:42.808000642 +0000
-+++ b//osfmk/prng/prng_random.c	2026-12-08 19:24:11.796000759 +0000
+--- a/osfmk/prng/prng_random.c	2026-12-08 18:51:42.808000642 +0000
++++ b/osfmk/prng/prng_random.c	2026-12-08 19:24:11.796000759 +0000
 @@ -40,6 +40,10 @@
  #include <corecrypto/ccdigest_priv.h>
  #include <corecrypto/ccdrbg.h>
@@ -5016,8 +5005,8 @@ diff -ruN pristine/osfmk/prng/prng_random.c migclean/osfmk/prng/prng_random.c
  	 * The reseed function requires at least 16 bytes of input entropy,
  	 * hence we always pass the entire seed below, even if it isn't "full".
 diff -ruN pristine/osfmk/vm/vm_kern.c migclean/osfmk/vm/vm_kern.c
---- a//osfmk/vm/vm_kern.c	2026-12-08 18:51:42.820000642 +0000
-+++ b//osfmk/vm/vm_kern.c	2026-12-08 19:24:11.796000759 +0000
+--- a/osfmk/vm/vm_kern.c	2026-12-08 18:51:42.820000642 +0000
++++ b/osfmk/vm/vm_kern.c	2026-12-08 19:24:11.796000759 +0000
 @@ -94,6 +94,9 @@
  #include <libkern/OSDebug.h>
  #include <libkern/crypto/sha2.h>
@@ -5041,8 +5030,8 @@ diff -ruN pristine/osfmk/vm/vm_kern.c migclean/osfmk/vm/vm_kern.c
  		kasan_tbi_retag_unused_space(kmr.kmr_ptr, newsize, req_newsize);
  #endif /* KASAN_TBI */
 diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
---- a//osfmk/vm/vm_resident.c	2026-12-08 18:51:42.832000642 +0000
-+++ b//osfmk/vm/vm_resident.c	2026-12-08 19:24:11.952000759 +0000
+--- a/osfmk/vm/vm_resident.c	2026-12-08 18:51:42.832000642 +0000
++++ b/osfmk/vm/vm_resident.c	2026-12-08 19:24:11.952000759 +0000
 @@ -1535,6 +1535,10 @@
  
  	vm_pageout_vminfo.vm_page_pages_freed += list.vmpl_count;
@@ -5068,8 +5057,8 @@ diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
  {
  	unsigned int    color;
 diff -ruN pristine/pexpert/arm/pe_fiq.c migclean/pexpert/arm/pe_fiq.c
---- a//pexpert/arm/pe_fiq.c	2026-12-08 18:51:42.840000642 +0000
-+++ b//pexpert/arm/pe_fiq.c	2026-12-08 19:24:11.808000759 +0000
+--- a/pexpert/arm/pe_fiq.c	2026-12-08 18:51:42.840000642 +0000
++++ b/pexpert/arm/pe_fiq.c	2026-12-08 19:24:11.808000759 +0000
 @@ -12,7 +12,15 @@
  #include <pexpert/arm64/board_config.h>
  
@@ -5088,8 +5077,8 @@ diff -ruN pristine/pexpert/arm/pe_fiq.c migclean/pexpert/arm/pe_fiq.c
  MACHINE_TIMEOUT(gicr_wake_timeout_ns, "gicr-wake-timeout", GICR_WAKE_TIMEOUT_NS, MACHINE_TIMEOUT_UNIT_NSEC, NULL);
  
 diff -ruN pristine/pexpert/arm/pe_init.c migclean/pexpert/arm/pe_init.c
---- a//pexpert/arm/pe_init.c	2026-12-08 18:51:42.840000642 +0000
-+++ b//pexpert/arm/pe_init.c	2026-12-08 19:24:11.844000759 +0000
+--- a/pexpert/arm/pe_init.c	2026-12-08 18:51:42.840000642 +0000
++++ b/pexpert/arm/pe_init.c	2026-12-08 19:24:11.844000759 +0000
 @@ -8,6 +8,9 @@
  #include <mach/vm_param.h>
  #include <pexpert/protos.h>
@@ -5119,8 +5108,8 @@ diff -ruN pristine/pexpert/arm/pe_init.c migclean/pexpert/arm/pe_init.c
  		PE_initialize_console(&PE_state.video, kPEGraphicsMode);
  	} else {
 diff -ruN pristine/pexpert/arm/pe_serial.c migclean/pexpert/arm/pe_serial.c
---- a//pexpert/arm/pe_serial.c	2026-12-08 18:51:42.840000642 +0000
-+++ b//pexpert/arm/pe_serial.c	2026-12-08 19:24:11.844000759 +0000
+--- a/pexpert/arm/pe_serial.c	2026-12-08 18:51:42.840000642 +0000
++++ b/pexpert/arm/pe_serial.c	2026-12-08 19:24:11.844000759 +0000
 @@ -751,6 +751,7 @@
  	const char *str,
  	struct pe_serial_functions *fns);
@@ -5130,8 +5119,8 @@ diff -ruN pristine/pexpert/arm/pe_serial.c migclean/pexpert/arm/pe_serial.c
  /**
   * Transitions the serial driver into a mode that can be run in the hibernation
 diff -ruN pristine/pexpert/pexpert/arm/protos.h migclean/pexpert/pexpert/arm/protos.h
---- a//pexpert/pexpert/arm/protos.h	2026-12-08 18:51:42.844000642 +0000
-+++ b//pexpert/pexpert/arm/protos.h	2026-12-08 19:24:50.552000761 +0000
+--- a/pexpert/pexpert/arm/protos.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm/protos.h	2026-12-08 19:24:50.552000761 +0000
 @@ -46,6 +46,7 @@
  	SERIAL_UNKNOWN=0x0,
  	SERIAL_APPLE_UART=0x1,
@@ -5141,8 +5130,8 @@ diff -ruN pristine/pexpert/pexpert/arm/protos.h migclean/pexpert/pexpert/arm/pro
  	SERIAL_DCC_UART=0x8
  } serial_device_t;
 diff -ruN pristine/pexpert/pexpert/arm64/apple_arm64_common.h migclean/pexpert/pexpert/arm64/apple_arm64_common.h
---- a//pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 18:51:42.844000642 +0000
-+++ b//pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 19:24:12.096000759 +0000
+--- a/pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 19:24:12.096000759 +0000
 @@ -73,7 +73,15 @@
  #define KERNEL_INTEGRITY_WT                  1
  #endif
@@ -5161,8 +5150,8 @@ diff -ruN pristine/pexpert/pexpert/arm64/apple_arm64_common.h migclean/pexpert/p
  #endif
  
 diff -ruN pristine/pexpert/pexpert/arm64/board_config.h migclean/pexpert/pexpert/arm64/board_config.h
---- a//pexpert/pexpert/arm64/board_config.h	2026-12-08 18:51:42.844000642 +0000
-+++ b//pexpert/pexpert/arm64/board_config.h	2026-12-08 19:24:11.856000759 +0000
+--- a/pexpert/pexpert/arm64/board_config.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm64/board_config.h	2026-12-08 19:24:11.856000759 +0000
 @@ -129,7 +129,9 @@
  #endif /* !CONFIG_SPTM */
  
@@ -5174,8 +5163,8 @@ diff -ruN pristine/pexpert/pexpert/arm64/board_config.h migclean/pexpert/pexpert
  
  #define NO_XNU_PLATFORM_ERROR_HANDLER  1
 diff -ruN pristine/pexpert/pexpert/arm64/VMAPPLE.h migclean/pexpert/pexpert/arm64/VMAPPLE.h
---- a//pexpert/pexpert/arm64/VMAPPLE.h	2026-12-08 18:51:42.844000642 +0000
-+++ b//pexpert/pexpert/arm64/VMAPPLE.h	2026-12-08 19:24:12.088000759 +0000
+--- a/pexpert/pexpert/arm64/VMAPPLE.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm64/VMAPPLE.h	2026-12-08 19:24:12.088000759 +0000
 @@ -38,6 +38,17 @@
  
  #define CPU_HAS_APPLE_PAC         1
@@ -5205,8 +5194,8 @@ diff -ruN pristine/pexpert/pexpert/arm64/VMAPPLE.h migclean/pexpert/pexpert/arm6
  
  
 diff -ruN pristine/SETUP/config/doconf migclean/SETUP/config/doconf
---- a//SETUP/config/doconf	2026-12-08 18:51:42.140000642 +0000
-+++ b//SETUP/config/doconf	2026-12-08 19:24:11.756000759 +0000
+--- a/SETUP/config/doconf	2026-12-08 18:51:42.140000642 +0000
++++ b/SETUP/config/doconf	2026-12-08 19:24:11.756000759 +0000
 @@ -1,4 +1,4 @@
 -#!/bin/csh -f
 +#!/usr/bin/env -S tcsh -f
