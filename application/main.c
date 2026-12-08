@@ -112,14 +112,14 @@ static void xnu_early_trace(lk_u64 stage, lk_u64 esr, lk_u64 elr, lk_u64 far)
     line[sizeof("YukinoXNU: stage=")-1] = "0123456789abcdef"[(stage >> 4) & 15];
     line[sizeof("YukinoXNU: stage=")] = "0123456789abcdef"[stage & 15];
     lk_simplefb_puts(line, &framebuffer_console);
-    /* 0x60..0x6f carries the page-table walk results and 0x79..0x7f carries
+    /* 0x60..0x6f carries the page-table walk results and 0x77..0x7f carries
      * the topology-window values, so both ranges print their numbers. The walk
      * range ends at 0x6f, not 0x65: 0x66 reports the sidecar count and the
      * role of entry 1, and gating it out printed a bare "stage=66" line that
      * looked like a missing probe instead of a probe that ran. */
     if ((stage >= 0xfb && stage <= 0xfd) || (stage >= 0xe0 && stage <= 0xe3) || stage==0x42 ||
         stage == 0x43 || stage == 0x51 || stage == 0x52 || stage == 0x53 ||
-        (stage >= 0x60 && stage <= 0x6f) || (stage >= 0x79 && stage <= 0x7f) ||
+        (stage >= 0x60 && stage <= 0x6f) || (stage >= 0x77 && stage <= 0x7f) ||
         stage == 0x5f || stage == 0xff) {
         trace_number('a', esr);
         trace_number('b', elr);

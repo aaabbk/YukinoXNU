@@ -49,6 +49,28 @@ static int argument(const char *command,const char *wanted)
     return 0;
 }
 static int ios_mode(const char *command){return argument(command,"yukino-ios-userland=1");}
+
+/* One /cpus child. XNU's generic ARM64 platform reads timebase-frequency from
+ * the node whose state is "running", and ml_parse_cpu_topology() takes phys_id
+ * from "reg", so all four properties are load bearing. */
+static int cpu_entry(struct lk_adt_writer *w, const char *name, lk_u32 core, lk_u32 die,
+                      lk_u64 affinity, lk_u64 midr, lk_u32 timebase, int running)
+{
+    unsigned char affinity_bytes[8], midr_bytes[8];
+    put64(affinity_bytes, affinity); put64(midr_bytes, midr);
+    int failed = lk_adt_begin(w, name) ||
+                 lk_adt_string(w, "device_type", "cpu") ||
+                 lk_adt_string(w, "compatible", "arm,armv8") ||
+                 lk_adt_property(w, "reg", affinity_bytes, 8) ||
+                 lk_adt_property(w, "midr", midr_bytes, 8) ||
+                 lk_adt_property(w, "cluster-core-id", &core, 4) ||
+                 lk_adt_property(w, "die-cluster-id", &die, 4) ||
+                 lk_adt_property(w, "timebase-frequency", &timebase, 4) ||
+                 lk_adt_string(w, "state", running ? "running" : "halted") ||
+                 lk_adt_end(w);
+    return failed ? -1 : 0;
+}
+
 static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
                   const struct lk_xnu_profile *profile, const struct lk_xnu_environment *env,
                   lk_u64 dram_base, const char *command, const struct lk_memory_map *map)
@@ -155,27 +177,36 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
         if(!count || lk_adt_begin(&w,"yukino-memory") ||
            lk_adt_property(&w,"usable-ranges",extents,count*16) || lk_adt_end(&w))return -1;
     }
+    /* XNU's generic ARM64 platform requires /cpus even for a single core:
+     * pe_identify_machine() takes timebase-frequency from the child whose
+     * state is "running", and ml_parse_cpu_topology() walks /cpus to build the
+     * topology. A single-CPU profile never opens an SMP session, so
+     * smp->requested stays zero and this node used to be omitted entirely;
+     * the kernel then iterated a table it had never initialised and died
+     * before its own end-of-loop mark. Emit the boot CPU itself whenever SMP
+     * published nothing, and never emit an empty container. */
+    if (lk_adt_begin(&w, "cpus")) return -1;
+    lk_u32 emitted = 0;
     if (env->smp && env->smp->requested && env->smp->requested <= LK_SMP_MAX_CPUS) {
-        if (lk_adt_begin(&w, "cpus")) return -1;
         for (lk_u32 i = 0; i < env->smp->requested; ++i) {
             if (!(env->smp->passed_mask & (1U << i))) continue;
             if (profile->single_cpu && lk_smp_cpus[i].target != env->boot_affinity) continue;
             char name[6] = "cpu"; lk_u32 at = 3;
             if (i >= 10) name[at++] = '1';
             name[at++] = '0' + i % 10; name[at] = 0;
-            unsigned char affinity[8], midr[8];
-            lk_u32 core=i,die=0;
-            put64(affinity, lk_smp_cpus[i].target); put64(midr, lk_smp_cpus[i].midr);
-            if (lk_adt_begin(&w, name) || lk_adt_string(&w, "device_type", "cpu") ||
-                lk_adt_string(&w, "compatible", "arm,armv8") ||
-                lk_adt_property(&w, "reg", affinity, 8) || lk_adt_property(&w, "midr", midr, 8) ||
-                lk_adt_property(&w,"cluster-core-id",&core,4) || lk_adt_property(&w,"die-cluster-id",&die,4) ||
-                lk_adt_property(&w, "timebase-frequency", &env->counter_frequency, 4) ||
-                lk_adt_string(&w, "state", lk_smp_cpus[i].target == env->boot_affinity ? "running" : "halted") ||
-                lk_adt_end(&w)) return -1;
+            if (cpu_entry(&w, name, i, 0, lk_smp_cpus[i].target, lk_smp_cpus[i].midr,
+                          env->counter_frequency,
+                          lk_smp_cpus[i].target == env->boot_affinity)) return -1;
+            ++emitted;
         }
-        if (lk_adt_end(&w)) return -1;
     }
+    if (!emitted) {
+        lk_u64 midr;
+        __asm__ volatile("mrs %0, midr_el1" : "=r"(midr));
+        if (cpu_entry(&w, "cpu0", 0, 0, env->boot_affinity, midr,
+                      env->counter_frequency, 1)) return -1;
+    }
+    if (lk_adt_end(&w)) return -1;
     if (profile->resources) {
         struct lk_xnu_io io = {0};
         if (profile->resources(env->tree, &io))return -1;

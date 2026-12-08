@@ -1,56 +1,49 @@
-Bisect the stage-6 to stage-7 gap.
+Bisect the stage-6 to stage-7 gap, and settle where the tree went.
 
-A cold boot now reports 0x06 and then nothing, and the device hard-resets
-about twenty seconds later. That is the watchdog, not a frozen panel: the
-core stopped feeding it, so the core is gone rather than the display.
+A cold boot reports 0x06 and then nothing, then hard-resets about twenty
+seconds later. That is the watchdog: the core stopped feeding it, so the core
+is gone rather than the display.
 
-Stage 6 is written by yukino_trace_stage(6) right after yukino_random_init();
-stage 7 is written after ml_parse_cpu_topology(). Everything between them is
-therefore a single untested window, and it is small enough to bracket:
+The previous boot already narrowed the window. Stage 6 is written right after
+yukino_random_init() and stage 7 after ml_parse_cpu_topology(), and the marks
+inside the window came back as:
 
-  0x70  entering the __arm64__ block
-  0x71  after configure_timer_apple_regs()
-  0x72  after wfe_timeout_configure()
-  0x73  after wfe_timeout_init()
-  0x74  after configure_misc_apple_boot_args()
-  0x75  after configure_misc_apple_regs()
-  0x76  immediately before ml_parse_cpu_topology()
+  0x7a  a=016e3600 b=00000004   timebase 24 MHz, bit index 4
+  0x79  a=00000004              bit index is legal, so no panic
+  0x7b  a=00000000 b=00000001   /cpus entry never came back, error 1
+  (0x7d and 0x7e never printed)
 
-The three configure_*_apple_* functions are empty on this profile
-(osfmk/arm/machine_routines_apple.c:50, :55, :108 are bare braces), so the
-marks exist to prove that rather than assume it. The DEVELOPMENT || DEBUG
-block in between is compiled out: this is a RELEASE kernel.
+So the timebase path is innocent, and the death is inside
+ml_parse_cpu_topology(): the node lookup fails, the assert right after it is
+((void)0) in a RELEASE kernel, and the loop then walks an iterator that was
+never initialised. 0x7b prints the iterator-creation result, so a follow-up
+round can tell a missing node from a dead tree without guessing again.
 
-ml_parse_cpu_topology() gets its own marks because it is the only remaining
-candidate with real work in it:
+This revision splits the two errors that 0x7b conflated, because
+SecureDTLookupEntry() and SecureDTInitEntryIterator() fail for different
+reasons:
 
-  0x7b  /cpus iterator created                    a=entry b=err
-  0x7d  iteration finished                        a=cpus b=clusters c=boot_cpu
-  0x7e  immediately before the unconditional,
-        unguarded topology_info.boot_cpu->cpu_id  a=boot_cpu
+  0x7c  right after SecureDTLookupEntry("/cpus")   a=err b=entry
+  0x7b  right after SecureDTInitEntryIterator()    a=err b=entry c=iter
+  0x7d  end of the CPU loop                        a=cpus b=clusters c=boot_cpu
+  0x7e  before the unguarded boot_cpu->cpu_id      a=boot_cpu
 
-0x7e matters because that dereference has no check that survives a RELEASE
-build. The assert above it (machine_routines.c) expands to ((void)0) whenever
-MACH_ASSERT is off, and mach_assert is only pulled in by the DEV/DEBUG
-configurations, so a NULL boot_cpu walks straight into address 0 and the fault
-handler has no console to report with. 0x7e prints the pointer before it is
-used; a zero there is the answer.
+0x77 answers the other half of the question directly, from the boot_args the
+kernel received rather than from any DeviceTree helper:
 
-  0x7a  wfe_timeout_configure() result            a=timebase_hz b=bit_index
-  0x79  _enable_timebase_event_stream() argument  a=bit_index
+  0x77  a=deviceTreeP b=deviceTreeLength
 
-0x79 and 0x7a test the other concrete failure this window contains. That
-function panics when bit_index >= 64, and the index is derived from
-gPEClockFrequencyInfo.timebase_frequency_hz by division, so a zero or stale
-frequency reaches the panic through an unsigned wrap rather than a fault.
-arm64_eventi is also initialised to UINT32_MAX, which is itself >= 64, so the
-mark distinguishes "never configured" from "configured to something invalid".
+A zero pointer there is exactly what makes SecureDTInit() leave DTInitialized
+clear, and every SecureDT* call then refuses with kError before it looks at the
+tree at all. A non-zero pointer with a failing 0x7c points at the tree
+contents instead.
 
-All marks are guarded and only exist for the experimental profile.
-
+0x70..0x76 still bracket the calls in between, and 0x79/0x7a still cover the
+timebase event stream. All marks are guarded and only exist for the
+experimental profile.
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
-@@ -379,12 +379,30 @@
+@@ -379,12 +379,37 @@
  #endif
  
  #if __arm64__
@@ -78,10 +71,17 @@ All marks are guarded and only exist for the experimental profile.
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	yukino_trace_stage(0x75);
 +#endif
++	/* What the kernel actually received, and what it will hand to
++	 * SecureDTInit(). A zero here is why every SecureDT* call refuses. */
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x77, (uint64_t)(uintptr_t)args->deviceTreeP,
++		    (uint64_t)args->deviceTreeLength, 0);
++	}
  
  #if (DEVELOPMENT || DEBUG)
  	unsigned long const *platform_stall_ptr = NULL;
-@@ -437,6 +455,9 @@
+@@ -437,6 +462,9 @@
  	}
  #endif
  
@@ -93,20 +93,29 @@ All marks are guarded and only exist for the experimental profile.
  	yukino_trace_stage(7);
 --- a/osfmk/arm64/machine_routines.c
 +++ b/osfmk/arm64/machine_routines.c
-@@ -965,6 +965,12 @@
+@@ -962,9 +962,21 @@
+ 
+ 	err = SecureDTLookupEntry(NULL, "/cpus", &entry);
+ 	assert(err == kSuccess);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7c, (uint64_t)err, (uint64_t)(uintptr_t)entry, 0);
++	}
++#endif
  
  	err = SecureDTInitEntryIterator(entry, &iter);
  	assert(err == kSuccess);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
-+		yukino_trace_values(0x7b, (uint64_t)(uintptr_t)entry, (uint64_t)err, 0);
++		yukino_trace_values(0x7b, (uint64_t)err, (uint64_t)(uintptr_t)entry, (uint64_t)(uintptr_t)iter);
 +	}
 +#endif
  
  	for (int i = 0; i <= MAX_CPU_CLUSTER_PHY_ID; i++) {
  		cluster_offsets[i] = -1;
-@@ -1095,6 +1101,13 @@
+@@ -1095,6 +1107,13 @@
  		}
  
  	}
@@ -120,7 +129,7 @@ All marks are guarded and only exist for the experimental profile.
  
  #if HAS_CLUSTER
  	/*
-@@ -1129,6 +1142,12 @@
+@@ -1129,6 +1148,12 @@
  	 * done in start.s (start_cpu) using the cpu_number field of the
  	 * per-cpu data object.
  	 */
@@ -133,7 +142,7 @@ All marks are guarded and only exist for the experimental profile.
  	uint64_t cpuid = topology_info.boot_cpu->cpu_id;
  
  	__builtin_arm_wsr64("TPIDR_EL0", cpuid & MACHDEP_TPIDR_CPUNUM_MASK);
-@@ -2220,6 +2239,12 @@
+@@ -2220,6 +2245,12 @@
  {
  	uint64_t cntkctl; /* One wants to use 32 bits, but "mrs" prefers it this way */
  
@@ -146,7 +155,7 @@ All marks are guarded and only exist for the experimental profile.
  	if (bit_index >= 64) {
  		panic("%s: invalid bit index (%u)", __FUNCTION__, bit_index);
  	}
-@@ -2330,6 +2355,12 @@
+@@ -2330,6 +2361,12 @@
  		bit_index--;
  	}
  
