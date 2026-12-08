@@ -25,6 +25,14 @@ def target(raw, root=ROOT):
 def arguments(args, root=ROOT):
     result = [arg for arg in args
               if arg != "-enable-trivial-auto-var-init-zero-knowing-it-will-be-removed-from-clang"]
+    # Upstream clang implements the arm64e target but not Apple's
+    # __builtin_ptrauth_* family, so xnu's Apple PAC code cannot compile here.
+    # Keep the object arm64e and let the patch compile that code out; a Darwin
+    # host has the real builtins and must not take this path.
+    if sys.platform != "darwin" and "-arch" in result:
+        index = result.index("-arch") + 1
+        if index < len(result) and result[index] == "arm64e":
+            result.append("-DYUKINO_NO_APPLE_PAC=1")
     if not any(flag in result for flag in ("-c", "-E", "-S", "-fsyntax-only")):
         result += ["--ld-path=" + str(root / "build/tools/xnu-linux/bin/arm64-apple-darwin22-ld")]
     # Bootstrap hardware/console helpers can run before SIMD ownership and

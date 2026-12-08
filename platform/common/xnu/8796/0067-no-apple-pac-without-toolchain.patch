@@ -1,0 +1,19 @@
+--- a/pexpert/pexpert/arm64/apple_arm64_common.h
++++ b/pexpert/pexpert/arm64/apple_arm64_common.h
+@@ -54,7 +54,15 @@
+ #define KERNEL_INTEGRITY_WT                  1
+ #endif
+ 
+-#if defined(CPU_HAS_APPLE_PAC) && defined(__arm64e__)
++/*
++ * Apple's arm64e ABI is a clang extension: __builtin_ptrauth_* exists only in
++ * Apple's compiler, and upstream clang (including the Android NDK's 21) rejects
++ * it for every target, arm64e included. The Linux wrapper sets
++ * YUKINO_NO_APPLE_PAC when it is compiling an arm64e kernel with such a
++ * toolchain, which keeps the object arm64e while compiling the Apple PAC
++ * instrumentation out. The prelinked kexts still carry their own PAC code.
++ */
++#if defined(CPU_HAS_APPLE_PAC) && defined(__arm64e__) && !defined(YUKINO_NO_APPLE_PAC)
+ #define HAS_APPLE_PAC                        1 /* Has Apple ARMv8.3a pointer authentication */
+ #endif
+ 
