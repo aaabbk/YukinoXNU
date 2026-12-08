@@ -5122,15 +5122,17 @@ diff -ruN pristine/pexpert/arm/pe_serial.c migclean/pexpert/arm/pe_serial.c
   * Transitions the serial driver into a mode that can be run in the hibernation
 diff -ruN pristine/pexpert/pexpert/arm/protos.h migclean/pexpert/pexpert/arm/protos.h
 --- a/pexpert/pexpert/arm/protos.h	2026-12-08 18:51:42.844000642 +0000
-+++ b/pexpert/pexpert/arm/protos.h	2026-12-08 19:24:50.552000761 +0000
-@@ -46,6 +46,7 @@
- 	SERIAL_UNKNOWN=0x0,
++++ b/pexpert/pexpert/arm/protos.h	2026-12-08 20:00:20.224000888 +0000
+@@ -47,7 +47,8 @@
  	SERIAL_APPLE_UART=0x1,
  	SERIAL_DOCKCHANNEL=0x2,
-+	SERIAL_DCC_UART=0x10
  	SERIAL_PL011_UART=0x4,
- 	SERIAL_DCC_UART=0x8
+-	SERIAL_DCC_UART=0x8
++	SERIAL_DCC_UART=0x8,
++	SERIAL_YUKINO_FBCON=0x20
  } serial_device_t;
+ 
+ kern_return_t serial_irq_enable(serial_device_t device);
 diff -ruN pristine/pexpert/pexpert/arm64/apple_arm64_common.h migclean/pexpert/pexpert/arm64/apple_arm64_common.h
 --- a/pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 18:51:42.844000642 +0000
 +++ b/pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 19:24:12.096000759 +0000
