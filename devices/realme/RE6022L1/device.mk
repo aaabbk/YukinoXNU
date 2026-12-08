@@ -69,6 +69,7 @@ ANDROID_KERNEL_PAYLOAD := out/RE6022L1-android-kernel.lz4
 XNU_PAYLOAD_COMPRESS := gzip
 CONTROLLER_MODULES += ufs
 DEVICE_SOURCES += devices/realme/RE6022L1/android/android_probe.c
+DEVICE_SOURCES += devices/realme/RE6022L1/log/bootlog.c
 DEVICE_SOURCES += devices/realme/RE6022L1/android/android_boot.c
 DEVICE_SOURCES += devices/realme/RE6022L1/power/power.c
 
