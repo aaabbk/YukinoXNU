@@ -2969,7 +2969,7 @@ diff -ruN pristine/osfmk/arm/machine_routines_apple.c migclean/osfmk/arm/machine
  #endif /* HAS_PARAVIRTUALIZED_PAC */
 diff -ruN pristine/osfmk/arm/pmap/pmap.c migclean/osfmk/arm/pmap/pmap.c
 --- a/osfmk/arm/pmap/pmap.c	2026-12-08 18:51:42.624000642 +0000
-+++ b/osfmk/arm/pmap/pmap.c	2026-12-08 19:24:50.548000761 +0000
++++ b/osfmk/arm/pmap/pmap.c	2026-12-08 21:10:04.266849963 +0000
 @@ -84,8 +84,10 @@
  
  #include <arm64/proc_reg.h>
@@ -2990,17 +2990,18 @@ diff -ruN pristine/osfmk/arm/pmap/pmap.c migclean/osfmk/arm/pmap/pmap.c
  #define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
  #define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
  
-@@ -2333,6 +2337,10 @@
- 
+@@ -2334,7 +2338,11 @@
  	/**
  	 * Bootstrap any necessary SART data structures and values needed from the device tree.
-+#if !VMAPPLE
-+#endif
-+#if !VMAPPLE
-+#endif
  	 */
++#if !VMAPPLE
++	/* SART is Apple firmware glue this platform does not have; 12377 calls it
++	 * without a declaration because Apple builds the definition elsewhere. */
  	sart_bootstrap();
++#endif
  
+ 	/**
+ 	 * Don't make any assumptions about the alignment of avail_start before this
 @@ -2708,6 +2716,45 @@
  
  static unsigned int avail_page_count = 0;
@@ -3052,7 +3053,7 @@ diff -ruN pristine/osfmk/arm/pmap/pmap.c migclean/osfmk/arm/pmap/pmap.c
  pmap_is_page_restricted(__unused ppnum_t pn)
  {
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+	return !yukino_ram_owned(ptoa(ppn));
++	return !yukino_ram_owned(ptoa(pn));
 +#endif
  	return false;
  }
