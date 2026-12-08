@@ -516,7 +516,9 @@ def make_options(source, jobs):
     # Upstream tracks command-line flags, including for assembly. Changing our
     # wrappers/profile must invalidate objects just like changing the compiler.
     config = native_configuration(str(selected_device()))
-    options["OTHER_CFLAGS"] = ("-DYUKINO_BUILD_ABI_HASH=" + build_fingerprint()[:16] +
+    generation = "" if PINNED_SOURCE == "8796" else (" -DYUKINO_XNU_" + PINNED_SOURCE)
+    options["OTHER_CFLAGS"] = (generation +
+                              " -DYUKINO_BUILD_ABI_HASH=" + build_fingerprint()[:16] +
                               " -I" + str(ROOT / "application/include") +
                               " -I" + str(ROOT / "platform/common/include") +
                               "".join(" -I" + str(ROOT / item) for item in

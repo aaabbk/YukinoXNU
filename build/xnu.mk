@@ -19,6 +19,7 @@ XNU_COMMON_SOURCES := \
     application/include/lk/ext4.h \
     platform/qemu/virt/virtio/block.c \
     application/xnu/kernel_storage.c \
+    application/xnu/yukino_source_compat.c \
     application/include/lk/block.h \
     application/include/lk/virtio_block.h \
     platform/common/ufs/host.c \
