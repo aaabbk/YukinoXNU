@@ -139,7 +139,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: xnu/upstream
-          key: xnu-source-${{ hashFiles('xnu/source*.json') }}
+          key: xnu-source-${{ env.YUKINO_XNU_SOURCE }}-${{ hashFiles('xnu/source*.json') }}
 
       # The generated source tree, the object tree and the SDK are what make a
       # second XNU build cheap: patch application, header export and every

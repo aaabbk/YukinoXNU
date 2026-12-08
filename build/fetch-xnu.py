@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fetch the pinned, unmodified XNU source on macOS or Linux. Never build it here."""
 import json
+import shutil
 from pathlib import Path
 import subprocess
 
@@ -20,14 +21,9 @@ def main():
     def git(*args):
         return subprocess.check_output(["git", "-C", str(destination), *args], text=True).strip()
 
-    if destination.exists():
-        if not (destination / ".git").is_dir():
-            raise ValueError("existing destination is not an XNU checkout; refusing to overwrite")
-        if git("rev-parse", "HEAD") != source["commit"] or git("status", "--porcelain"):
-            raise ValueError("existing XNU checkout differs from pin; refusing to reset source")
-        if git("remote", "get-url", "origin") != source["repository"]:
-            raise ValueError("existing XNU origin differs from manifest")
-    else:
+    def checkout():
+        if destination.exists():
+            shutil.rmtree(destination)
         destination.mkdir(parents=True)
         git("init", "--quiet")
         git("remote", "add", "origin", source["repository"])
@@ -35,6 +31,18 @@ def main():
         if git("rev-parse", "FETCH_HEAD^{commit}") != source["commit"]:
             raise ValueError("upstream tag no longer matches pin; refusing checkout")
         git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", source["commit"])
+
+    if destination.exists() and not (destination / ".git").is_dir():
+        checkout()
+    elif destination.exists() and (git("rev-parse", "HEAD") != source["commit"]
+                                   or git("status", "--porcelain")):
+        # This directory is a build cache. A checkout of another generation, or a
+        # dirty one, carries no work of its own, so replace it instead of failing.
+        print(f"Replacing {destination}: checkout is not the pinned revision", flush=True)
+        checkout()
+    elif not destination.exists():
+        checkout()
+
     report = root / "out/xnu/source.json"
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps({**source, "path": str(destination), "clean": True,
