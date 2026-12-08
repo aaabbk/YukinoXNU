@@ -1,0 +1,63 @@
+Translation self-test before the MMU is enabled.
+
+Splitting the transition showed the core dies with the caches still off, so the
+fault is in translation itself, not in C or I. Nothing after 'MSR SCTLR_EL1' can
+report, which leaves the tables unexamined.
+
+AT S1E1R performs the translation the MMU would perform and reports it in
+PAR_EL1 without enabling anything. Five addresses are probed - the running code,
+boot_args, the stack, the kernel virtual base and the trace callback - and each
+result is printed with TCR and SCTLR through marks 0x45..0x49. PAR bit 0 set
+means a fault and bits[6:1] carry the status code, which distinguishes a broken
+descriptor from a permission or attribute problem.
+
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -930,6 +930,47 @@
+ 7:
+ #endif
+ 	// Enable caches, MMU, ROP and JOP
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Translation self-test, before anything is enabled: AT with SCTLR.M clear
++	 * asks the tables to translate an address and reports the outcome in
++	 * PAR_EL1 without changing any state. bit0=1 means a fault and bits[6:1]
++	 * carry the fault status, which names the broken TTE instead of leaving
++	 * "enabling the MMU kills the core" as the only symptom. */
++	cbnz x21, 71f
++	adr	x16, .
++	at	s1e1r, x16
++	isb
++	mrs	x16, par_el1
++	yukino_trace_mark 0x45
++	mov	x16, x20
++	at	s1e1r, x16
++	isb
++	mrs	x16, par_el1
++	yukino_trace_mark 0x46
++	mov	x16, sp
++	at	s1e1r, x16
++	isb
++	mrs	x16, par_el1
++	yukino_trace_mark 0x47
++	mov	x16, x22
++	at	s1e1r, x16
++	isb
++	mrs	x16, par_el1
++	yukino_trace_mark 0x48
++	add	x16, x20, #LK_XNU_TRACE_OFFSET
++	ldr	x17, [x16]
++	MOV64	x16, LK_XNU_TRACE_MAGIC
++	cmp	x17, x16
++	b.ne	72f
++	add	x16, x20, #LK_XNU_TRACE_OFFSET
++	ldr	x16, [x16, #8]
++	at	s1e1r, x16
++	isb
++	mrs	x16, par_el1
++	yukino_trace_mark 0x49
++72:
++71:
++#endif
+ 	MOV64   x0, SCTLR_EL1_DEFAULT
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	cbnz x21, 70f
