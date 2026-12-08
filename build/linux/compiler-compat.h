@@ -39,3 +39,18 @@ template <class T> struct yukino_pointee<T *> { using type = T; };
 #define YUKINO_POINTEE(P) __typeof__(*(P))
 #endif
 #endif
+
+/* C23 counted-leading/trailing-zeros builtins. clang 18 has neither, and 12377's
+ * osfmk/kern/bits.h uses them, so supply the same two-argument contract: the
+ * value, then the answer for zero. */
+#ifndef __has_builtin
+#define __has_builtin(x) 0
+#endif
+#if !__has_builtin(__builtin_clzg)
+#define __builtin_clzg(x, ...) ({ __typeof__(x) yukino_clzg_ = (x); \
+        yukino_clzg_ ? __builtin_clzll((unsigned long long)yukino_clzg_) : (__VA_ARGS__); })
+#endif
+#if !__has_builtin(__builtin_ctzg)
+#define __builtin_ctzg(x, ...) ({ __typeof__(x) yukino_ctzg_ = (x); \
+        yukino_ctzg_ ? __builtin_ctzll((unsigned long long)yukino_ctzg_) : (__VA_ARGS__); })
+#endif

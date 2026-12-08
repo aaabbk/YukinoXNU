@@ -15,6 +15,11 @@
 #include <lk/block_queue.h>
 #include <vm/pmap.h>
 #include <vm/vm_kern.h>
+/* 12377 moved the KMA_ allocation flags into vm_kern_xnu.h; 8796 still
+ * declares them beside vm_kern.h. Take the header only where it exists. */
+#if __has_include(<vm/vm_kern_xnu.h>)
+#include <vm/vm_kern_xnu.h>
+#endif
 #include <pexpert/pexpert.h>
 #include <pexpert/device_tree.h>
 #include <libkern/libkern.h>
