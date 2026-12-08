@@ -1,6 +1,7 @@
 #include <lk/log.h>
 #include <lk/pstore.h>
 #include <lk/platform.h>
+#include <lk/cpu.h>
 
 volatile struct lk_log_record lk_log_record;
 static void (*console_sink)(const char *, void *);
@@ -37,8 +38,16 @@ void lk_log_write(const char *text)
     __asm__ volatile("" ::: "memory");
     lk_log_record.length = length;
     lk_log_record.dropped = dropped;
-    lk_pstore_console_write(original);
-    lk_platform_trace_line(original);
+    /* Both sinks below are physical firmware addresses: the ramoops console at
+     * 0x48090000 and the sticky console ring at 0x480b0000. They are reachable
+     * only while the loader owns the address map; after the XNU handoff turns
+     * translation on, a blind store there faults and takes the reporter with
+     * it. Keep the RAM ring - that is what a caller reads back - and drop only
+     * the firmware mirrors. */
+    if (!lk_cpu_translation_on()) {
+        lk_pstore_console_write(original);
+        lk_platform_trace_line(original);
+    }
 }
 
 int lk_log_persist_attach(volatile void *mapping, lk_u32 zone_size)
