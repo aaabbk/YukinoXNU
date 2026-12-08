@@ -361,9 +361,10 @@ def prepare_source():
     for vendored in sorted((ROOT / "xnu/external").iterdir()):
         if not vendored.is_dir():
             continue
-        target = source / "EXTERNAL_HEADERS" / vendored.name
-        if not target.is_dir():
-            shutil.copytree(vendored, target)
+        # Overlay, do not skip: the cached tree already carries the V1 headers, so
+        # a directory-existence test would never add a subtree published later.
+        shutil.copytree(vendored, source / "EXTERNAL_HEADERS" / vendored.name,
+                        dirs_exist_ok=True)
     destination = source / "libkern/yukino"
     destination.mkdir(parents=True, exist_ok=True)
     targets = set()
