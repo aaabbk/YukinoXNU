@@ -1,0 +1,177 @@
+--- a/bsd/sys/uio_internal.h
++++ b/bsd/sys/uio_internal.h
+@@ -196,6 +196,7 @@
+ #define P2ROUNDUP(x, align)     (-(-((long)x) & -((long)align)))
+ #endif
+ #define UIO_SIZEOF( a_iovcount ) \
++#define uio_stackbuf_t _Alignas(union iovecs) char
+ 	( P2ROUNDUP(sizeof(struct uio), sizeof(uint64_t)) \
+ 	  + UIO_SIZEOF_IOVS(a_iovcount) )
+ 
+--- a/config/MASTER.arm64.MacOSX
++++ b/config/MASTER.arm64.MacOSX
+@@ -12,6 +12,8 @@
+ #
+ ######################################################################
+ #  Standard Apple OS Configurations:
++#  KERNEL_BASE =    [ arm64 nos_arm_asm nos_arm_pmap config_pmap_ppl medium msgb_large config_requires_u32_munging config_delay_idle_sleep config_proc_udata_storage config_uexc config_darkboot ARM_EXTRAS_BASE ]
++#  BSD_BASE =       [ mach_bsd sysv_sem sysv_msg sysv_shm config_netboot config_imageboot psynch config_proc_uuid_policy config_coredump config_personas ]
+ #  -------- ----- -- ---------------
+ #
+ #if MASTER_CONFIG_ENABLE_EXCLAVES
+@@ -56,6 +58,7 @@
+ #  IOKIT_DEBUG =    [ IOKIT_BASE iotracking ]
+ #  LIBKERN_BASE =   [ libkerncpp config_blocks config_kec_fips crypto_sha2 config_img4 ]
+ #  LIBKERN_RELEASE =[ LIBKERN_BASE zlib ]
++#  PERF_DBG_BASE =  [ config_dtrace mach_kdp config_serial_kdp kdp_interactive_debugging config_kdp_coredump_encryption config_pervasive_energy PERFMON_BASE ]
+ #  LIBKERN_DEV =    [ LIBKERN_BASE zlib iotracking ]
+ #  LIBKERN_DEBUG =  [ LIBKERN_BASE zlib iotracking ]
+ #if SOC_IS_VIRTUALIZED
+--- a/makedefs/MakeInc.def
++++ b/makedefs/MakeInc.def
+@@ -1149,6 +1149,7 @@
+ #
+ LD_KERNEL_LIBS	   = -lcc_kext
+ LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
++ifneq ($(YUKINO_NO_KDK),1)
+ 
+ # Link binary support library
+ ifneq ($(CURRENT_MACHINE_CONFIG),NONE)
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -1302,6 +1302,10 @@
+ #endif
+ 
+ 		cpu->die_cluster_id = (int)ml_readprop(child, "die-cluster-id", MPIDR_CLUSTER_ID(cpu->phys_id));
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		cpu->die_cluster_id = (int)ml_readprop(child, "die-cluster-id", 0);
++		cpu->cluster_core_id = (int)ml_readprop(child, "cluster-core-id", cpu->cpu_id);
++#else
+ 		cluster->die_cluster_id = cpu->die_cluster_id;
+ 
+ 		cpu->cluster_core_id = (int)ml_readprop(child, "cluster-core-id", MPIDR_CPU_ID(cpu->phys_id));
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -1166,6 +1166,11 @@
+ 
+ #if HAS_CLUSTER && !NO_CPU_OVRD
+ 	// Unmask external IRQs if we're restarting from non-retention WFI
++#if HAS_CLUSTER && !NO_CPU_OVRD
++	// CPU_OVRD is an Apple-only register: on any other SoC the encoding is
++	// reserved and taking it here traps immediately after the MMU is enabled,
++	// where there is no console yet. NO_CPU_OVRD removes the trap for ports
++	// that still inherit HAS_CLUSTER from a shared profile.
+ 	mrs		x9, CPU_OVRD
+ 	and		x9, x9, #(~(ARM64_REG_CYC_OVRD_irq_mask | ARM64_REG_CYC_OVRD_fiq_mask))
+ 	msr		CPU_OVRD, x9
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -387,6 +387,25 @@
+ #if __arm64__
+ 	configure_timer_apple_regs();
+ 	wfe_timeout_configure();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x70);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x71);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x72);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x73);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x74);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x75);
++	/* What the kernel actually received, and what it will hand to
++	 * SecureDTInit(). A zero here is why every SecureDT* call refuses. */
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x77, (uint64_t)(uintptr_t)args->deviceTreeP,
++		    (uint64_t)args->deviceTreeLength, 0);
++	}
+ 	wfe_timeout_init();
+ 
+ 	configure_misc_apple_boot_args();
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -2337,6 +2337,10 @@
+ 
+ 	/**
+ 	 * Bootstrap any necessary SART data structures and values needed from the device tree.
++#if !VMAPPLE
++#endif
++#if !VMAPPLE
++#endif
+ 	 */
+ 	sart_bootstrap();
+ 
+--- a/osfmk/conf/files.arm64
++++ b/osfmk/conf/files.arm64
+@@ -35,10 +35,6 @@
+ osfmk/arm64/WKdmData.s		standard
+ osfmk/arm64/lz4_decode_arm64.s  standard
+ osfmk/arm64/lz4_encode_arm64.s  standard
+-osfmk/arm64/amcc_rorgn_ppl.c optional nos_arm_asm config_pmap_ppl
+-osfmk/arm64/amcc_rorgn_ppl_amcc.c optional nos_arm_asm config_pmap_ppl
+-osfmk/arm64/amcc_rorgn_common.c optional nos_arm_asm
+-osfmk/arm64/amcc_rorgn_pv_ctrr.c optional nos_arm_asm
+ osfmk/arm64/bcopy.s standard
+ osfmk/arm64/bzero.s standard
+ osfmk/arm/caches.c		standard
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -2889,6 +2889,11 @@
+ 			gc_graphics_boot = FALSE;                                       /* Say we are not in graphics mode */
+ 			disableConsoleOutput = FALSE;                                   /* Allow printfs to happen */
+ 			gc_acquired = TRUE;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++                /* The inherited linear RAM canvas is non-cacheable Normal
++                 * memory. Device mappings can fault on native bulk copies. */
++                unsigned int flags = VM_WIMG_WCOMB;
++#elif HAS_UCNORMAL_MEM
+ 		} else {
+ 			if (makeMapping) {
+ #if HAS_UCNORMAL_MEM || APPLEVIRTUALPLATFORM
+--- a/osfmk/kern/ast.c
++++ b/osfmk/kern/ast.c
+@@ -363,6 +363,8 @@
+ 	}
+ 
+ 	if (reasons & AST_KPERF) {
++#if KPERF
++#endif
+ 		thread_ast_clear(thread, AST_KPERF);
+ #if CONFIG_CPU_COUNTERS
+ 		kpc_thread_ast_handler(thread);
+--- a/osfmk/kern/kalloc.h
++++ b/osfmk/kern/kalloc.h
+@@ -925,6 +925,8 @@
+ 	    __builtin_xnu_types_compatible(os_get_pointee_type(ptr), void))  \
+ 
+ #define KALLOC_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) \
++	(__builtin_xnu_types_compatible(YUKINO_POINTEE(ptr), type) ||   \
++	    __builtin_xnu_types_compatible(YUKINO_POINTEE(ptr), void))  \
+ 	_Static_assert(KALLOC_TYPE_IS_COMPATIBLE_PTR(ptr, type), \
+ 	    "Pointer type is not compatible with specified type")
+ 
+--- a/osfmk/kern/task.c
++++ b/osfmk/kern/task.c
+@@ -1556,6 +1556,8 @@
+ 	new_task->shared_region = NULL;
+ 
+ 	new_task->affinity_space = NULL;
++#if KPC
++#endif
+ 
+ #if CONFIG_CPU_COUNTERS
+ 	new_task->t_cpc = (struct cpc_task){ 0 };
+--- a/pexpert/pexpert/arm/protos.h
++++ b/pexpert/pexpert/arm/protos.h
+@@ -46,6 +46,7 @@
+ 	SERIAL_UNKNOWN=0x0,
+ 	SERIAL_APPLE_UART=0x1,
+ 	SERIAL_DOCKCHANNEL=0x2,
++	SERIAL_DCC_UART=0x10
+ 	SERIAL_PL011_UART=0x4,
+ 	SERIAL_DCC_UART=0x8
+ } serial_device_t;
