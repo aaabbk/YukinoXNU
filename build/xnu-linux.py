@@ -453,7 +453,10 @@ def stage_hfs(source, manifest):
         # declaration is prepended as bytes rather than decoded text.
         marker = b"/* yukino: declaration removed with the snapshot event API */"
         head = (b"struct vnode;\n" + marker + b"\n"
-                b"int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n")
+                b"int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n"
+                b"int resolve_nspace_item(struct vnode *, unsigned long long);\n"
+                b"int vfs_materialize_file(struct vnode *, unsigned long long, long long, long long);\n"
+                b"int vfs_materialize_dir(struct vnode *, unsigned long long, char *, unsigned long);\n")
         for unit in sorted((target / "core").glob("*.c")):
             text = unit.read_bytes()
             if marker not in text:
