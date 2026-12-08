@@ -206,7 +206,7 @@ def run(args, log, cwd=ROOT):
         # The last lines are usually the make error; the cause is an error line
         # further up, so show both instead of one guess.
         errors = [line for line in text if "error" in line.lower()][-12:]
-        print("\n".join(text[-6:] + (["--- error lines ---"] + errors if errors else [])),
+        print("\n".join(text[-40:] + (["--- error lines ---"] + errors if errors else [])),
               file=sys.stderr)
         raise RuntimeError(f"{log} failed ({result.returncode}); full log: {path}")
     print(f"{log}: OK", flush=True)
