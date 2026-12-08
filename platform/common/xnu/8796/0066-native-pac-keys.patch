@@ -20,18 +20,21 @@
  
 --- a/osfmk/arm64/pac_asm.h
 +++ b/osfmk/arm64/pac_asm.h
-@@ -43,6 +43,10 @@
- 
- #if defined(HAS_APPLE_PAC)
+@@ -41,6 +41,13 @@
+ #endif
+ #include "assym.s"
  
 +#if HAS_NATIVE_PAC
-+/* IA, IB, DA, DB and GA keys, two words each */
++/* IA, IB, DA, DB and GA keys, two words each. Defined outside the HAS_APPLE_PAC
++ * block: start.s reserves the storage even when the Apple PAC code is compiled
++ * out, and an undefined symbol here is a .space expression error. */
 +#define NATIVE_PAC_KEY_WORDS	10
 +#endif /* HAS_NATIVE_PAC */
++
+ #if defined(HAS_APPLE_PAC)
  
- /* BEGIN IGNORE CODESTYLE */
  
-@@ -144,6 +148,55 @@
+@@ -144,6 +151,55 @@
   *   tmp2 - scratch register
   */
  .macro PAC_INIT_KEY_STATE	tmp, tmp2
@@ -94,7 +97,7 @@
  
  /* vim: set ts=4: */
 +
-+#if HAS_NATIVE_PAC
++#if HAS_NATIVE_PAC && defined(NATIVE_PAC_KEY_WORDS)
 +	/* Key set of PAC_INIT_KEY_STATE and its ready word; written with the MMU off. */
 +	.section __DATA, __data
 +	.align 4
