@@ -449,13 +449,15 @@ def stage_hfs(source, manifest):
     if PINNED_SOURCE != "8796":
         # The provider is staged after the patch series, so the declaration a newer
         # tree dropped has to be written into the file itself.
-        marker = "/* yukino: declaration removed with the snapshot event API */"
-        head = ("struct vnode;\n" + marker + "\n"
-                "int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n")
+        # The provider is legacy source: several units are not valid UTF-8, so the
+        # declaration is prepended as bytes rather than decoded text.
+        marker = b"/* yukino: declaration removed with the snapshot event API */"
+        head = (b"struct vnode;\n" + marker + b"\n"
+                b"int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n")
         for unit in sorted((target / "core").glob("*.c")):
-            text = unit.read_text()
+            text = unit.read_bytes()
             if marker not in text:
-                unit.write_text(head + text)
+                unit.write_bytes(head + text)
 
 
 def stage_hid(source, manifest):
