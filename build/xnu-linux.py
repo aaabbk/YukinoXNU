@@ -520,7 +520,12 @@ def finish(kernel, manifest, fingerprint):
     inspection = subprocess.run([str(checker), str(kernel)], env=environment(), capture_output=True, text=True)
     (OUT / "logs/loader-inspect.log").write_text(inspection.stdout + inspection.stderr)
     if inspection.returncode:
-        raise ValueError("Linux XNU does not pass the production lk Mach-O inspector; see logs/loader-inspect.log")
+        # The log is the only place the inspector names the load command or
+        # segment it refused; carry it into the failure instead of a file the
+        # runner discards.
+        detail = (inspection.stdout + inspection.stderr).strip()
+        raise ValueError("Linux XNU does not pass the production lk Mach-O inspector: "
+                         + (detail[-1200:] or "no diagnostic from the inspector"))
     layout = json.loads(inspection.stdout)
     output = OUT / "kernel"
     shutil.copy2(kernel, output.with_suffix(".part"))
