@@ -3505,16 +3505,6 @@ diff -ruN pristine/osfmk/arm64/genassym.c migclean/osfmk/arm64/genassym.c
  	DECLARE("PGSHIFT", ARM_PGSHIFT);
  
  	DECLARE("VM_MIN_KERNEL_ADDRESS", VM_MIN_KERNEL_ADDRESS);
-diff -ruN pristine/osfmk/arm64/machine_kpc.h migclean/osfmk/arm64/machine_kpc.h
---- a/osfmk/arm64/machine_kpc.h	1970-01-01 00:00:00.000000000 +0000
-+++ b/osfmk/arm64/machine_kpc.h	2026-12-08 20:34:38.952001010 +0000
-@@ -0,0 +1,6 @@
-+/*
-+ * 12377 keeps the single machine_kpc.h in osfmk/arm; this port builds the
-+ * arm64 configuration, whose "machine" header directory is osfmk/arm64, so the
-+ * include from osfmk/kperf/kperf_kpc.h has to resolve here.
-+ */
-+#include <arm/machine_kpc.h>
 diff -ruN pristine/osfmk/arm64/machine_routines_asm.s migclean/osfmk/arm64/machine_routines_asm.s
 --- a/osfmk/arm64/machine_routines_asm.s	2026-12-08 18:51:42.636000642 +0000
 +++ b/osfmk/arm64/machine_routines_asm.s	2026-12-08 19:24:12.092000759 +0000
@@ -5056,12 +5046,14 @@ diff -ruN pristine/osfmk/kperf/kperf.h migclean/osfmk/kperf/kperf.h
  /*
 diff -ruN pristine/osfmk/kperf/kperf_kpc.h migclean/osfmk/kperf/kperf_kpc.h
 --- a/osfmk/kperf/kperf_kpc.h	2026-12-08 18:51:42.768000642 +0000
-+++ b/osfmk/kperf/kperf_kpc.h	2026-12-08 19:24:11.760000759 +0000
-@@ -29,6 +29,7 @@
++++ b/osfmk/kperf/kperf_kpc.h	2026-12-08 20:39:29.184001028 +0000
+@@ -29,6 +29,9 @@
  #ifndef __KPERF_KPC_H__
  #define __KPERF_KPC_H__
  
-+#include <machine/machine_kpc.h>
++/* 12377 ships only osfmk/arm/machine_kpc.h; the arm64 machine directory no
++ * longer carries a copy, and this build's export set has no machine/ entry. */
++#include <arm/machine_kpc.h>
  #if CONFIG_CPU_COUNTERS
  
  #include <kern/kpc.h> /* KPC_MAX_COUNTERS */
