@@ -932,6 +932,18 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/
  			mockfs_mount_data->mockfs_physical_memory = memdev_info.mi_phys;
  			mockfs_mount_data->mockfs_memdev_base = memdev_info.mi_base;
  			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
+diff -ruN pristine/bsd/net/rtsock.c migclean/bsd/net/rtsock.c
+--- a/bsd/net/rtsock.c	2026-12-08 18:51:42.328000642 +0000
++++ b/bsd/net/rtsock.c	2026-12-08 20:12:27.484000931 +0000
+@@ -102,7 +102,7 @@
+ #define ADVANCE64(p, n) (void*)((char *)(p) + ROUNDUP64(n))
+ #endif
+ 
+-extern extern lck_mtx_t raw_mtx;
++extern lck_mtx_t raw_mtx;
+ extern struct rtstat_64 rtstat;
+ extern struct domain routedomain_s;
+ static struct domain *routedomain = NULL;
 diff -ruN pristine/bsd/pthread/yukino_pthread_compat.h migclean/bsd/pthread/yukino_pthread_compat.h
 --- a/bsd/pthread/yukino_pthread_compat.h	1970-01-01 00:00:00.000000000 +0000
 +++ b/bsd/pthread/yukino_pthread_compat.h	2026-12-08 19:24:11.860000759 +0000
@@ -1512,6 +1524,19 @@ diff -ruN pristine/iokit/conf/files.arm64 migclean/iokit/conf/files.arm64
 +libkern/yukino/read.c optional iokitcpp
 +libkern/yukino/nvram.c optional iokitcpp
 +
+diff -ruN pristine/iokit/IOKit/IOUserServer.h migclean/iokit/IOKit/IOUserServer.h
+--- a/iokit/IOKit/IOUserServer.h	2026-12-08 18:51:42.512000642 +0000
++++ b/iokit/IOKit/IOUserServer.h	2026-12-08 20:12:43.420000932 +0000
+@@ -100,6 +100,9 @@
+ #include <IOKit/IOService.h>
+ #include <IOKit/IOUserClient.h>
+ #include <DriverKit/IOUserServer.h>
++/* 12377 no longer reaches OSMetaClass.h through this include chain, and the
++ * class below uses OSDeclareDefaultStructorsWithDispatch from it. */
++#include <libkern/c++/OSMetaClass.h>
+ #include <libkern/c++/OSPtr.h>
+ #include <libkern/c++/OSKext.h>
+ #include <libkern/c++/OSBoundedArray.h>
 diff -ruN pristine/iokit/Kernel/arm/YukinoEntitlements.cpp migclean/iokit/Kernel/arm/YukinoEntitlements.cpp
 --- a/iokit/Kernel/arm/YukinoEntitlements.cpp	1970-01-01 00:00:00.000000000 +0000
 +++ b/iokit/Kernel/arm/YukinoEntitlements.cpp	2026-12-08 19:24:11.904000759 +0000
@@ -4788,13 +4813,17 @@ diff -ruN pristine/osfmk/kern/ast.c migclean/osfmk/kern/ast.c
  		kpc_thread_ast_handler(thread);
 diff -ruN pristine/osfmk/kern/exception.c migclean/osfmk/kern/exception.c
 --- a/osfmk/kern/exception.c	2026-12-08 18:51:42.728000642 +0000
-+++ b/osfmk/kern/exception.c	2026-12-08 19:24:12.028000759 +0000
-@@ -960,6 +960,73 @@
++++ b/osfmk/kern/exception.c	2026-12-08 20:12:27.484000931 +0000
+@@ -960,6 +960,77 @@
  	return exception_triage_thread(exception, code, codeCnt, thread);
  }
  
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include <vm/vm_shared_region.h>
++/* 12377 split the public shared-region calls into vm_shared_region_xnu.h. */
++#if __has_include(<vm/vm_shared_region_xnu.h>)
++#include <vm/vm_shared_region_xnu.h>
++#endif
 +#include <arm/thread.h>
 +#include <libsa/string.h>
 +
