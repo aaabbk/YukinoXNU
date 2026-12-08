@@ -30,7 +30,7 @@ if PINNED_SOURCE not in ("8796", "12377"):
     raise SystemExit("YUKINO_XNU_SOURCE must be 8796 or 12377")
 SOURCE_MANIFEST = ROOT / ("xnu/source.json" if PINNED_SOURCE == "8796"
                           else f"xnu/source-{PINNED_SOURCE}.json")
-PATCH_FUZZ = "0" if PINNED_SOURCE == "8796" else "3"
+PATCH_FUZZ = "0"
 # The XNU makefiles upgrade "arm64" to "arm64e" for the kernel unless
 # ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG is pre-set, so the choice has to be
 # explicit here. The default keeps the non-PAC kernel this tree boots today.
@@ -77,15 +77,13 @@ def patch_series(device_config=None):
             values[match[1]] = match[2]
     if set(values) != {"SOC_VENDOR", "SOC"}:
         raise ValueError(f"literal SOC_VENDOR and SOC are required in {config}")
-    directories = [ROOT / "platform/common/xnu/8796",
-                   ROOT / "platform" / values["SOC_VENDOR"] / values["SOC"] / "xnu/8796",
-                   config.parent / "xnu/8796"]
-    if PINNED_SOURCE != "8796":
-        # Applied after the shared series: this generation's directory carries the
-        # hunks the shared series cannot place on the newer tree.
-        directories += [ROOT / "platform/common/xnu" / PINNED_SOURCE,
-                        ROOT / "platform" / values["SOC_VENDOR"] / values["SOC"] / "xnu" / PINNED_SOURCE,
-                        config.parent / "xnu" / PINNED_SOURCE]
+    # A newer generation ships one consolidated patch against its own pin: the 8796
+    # series cannot be replayed on it reliably (its hunks move and the relocated
+    # ones land in the wrong place), so the two kinds of tree never mix.
+    base = "8796" if PINNED_SOURCE == "8796" else PINNED_SOURCE
+    directories = [ROOT / "platform/common/xnu" / base,
+                   ROOT / "platform" / values["SOC_VENDOR"] / values["SOC"] / "xnu" / base,
+                   config.parent / "xnu" / base]
     result = []
     for directory in directories:
         for path in sorted(directory.glob("*.patch")):

@@ -1,0 +1,5198 @@
+diff -ruN pristine/bsd/conf/files migclean/bsd/conf/files
+--- a/bsd/conf/files	2026-12-08 18:51:42.148000642 +0000
++++ b/bsd/conf/files	2026-12-08 19:24:12.008000759 +0000
+@@ -103,6 +103,8 @@
+ bsd/dev/random/randomdev.c		standard
+ 
+ bsd/dev/memdev.c			standard
++bsd/dev/yukino_storage.c			standard
++bsd/dev/yukino_sample.c			standard
+ bsd/dev/mem.c				standard
+ bsd/dev/munge.c 			optional config_requires_u32_munging
+ bsd/dev/unix_startup.c			standard
+@@ -380,6 +382,9 @@
+ bsd/security/audit/audit_worker.c		optional config_audit
+ 
+ bsd/pthread/pthread_shims.c		standard
++bsd/pthread/yukino_pthread_init.c	standard
++bsd/pthread/yukino_pthread_support.c	standard
++bsd/pthread/yukino_pthread_synch.c	standard
+ bsd/pthread/pthread_priority.c		standard
+ bsd/pthread/pthread_workqueue.c		standard
+ 
+@@ -398,6 +403,47 @@
+ bsd/kern/kern_credential.c		standard
+ bsd/kern/kern_crossarch.c		standard
+ bsd/kern/kern_cs.c			standard
++bsd/kern/yukino_amfi.c			standard
++bsd/yukino_hfs/core/BTree.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeAllocate.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeMiscOps.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeNodeOps.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeNodeReserve.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeScanner.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeTreeOps.c		optional yukino_hfs
++bsd/yukino_hfs/core/BTreeWrapper.c		optional yukino_hfs
++bsd/yukino_hfs/core/CatalogUtilities.c		optional yukino_hfs
++bsd/yukino_hfs/core/FileExtentMapping.c		optional yukino_hfs
++bsd/yukino_hfs/core/FileIDsServices.c		optional yukino_hfs
++bsd/yukino_hfs/core/MacOSStubs.c		optional yukino_hfs
++bsd/yukino_hfs/core/UnicodeWrappers.c		optional yukino_hfs
++bsd/yukino_hfs/core/VolumeAllocation.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_attrlist.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_btreeio.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_catalog.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_chash.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_cnode.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_cprotect.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_endian.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_extents.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_fsinfo.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_hotfiles.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_journal.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_link.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_lookup.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_notification.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_quota.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_readwrite.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_resize.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_search.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_vfsops.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_vfsutils.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_vnops.c		optional yukino_hfs
++bsd/yukino_hfs/core/hfs_xattr.c		optional yukino_hfs
++bsd/yukino_hfs/core/rangelist.c		optional yukino_hfs
++bsd/yukino_hfs/hfs_encodings/hfs_encodinghint.c		optional yukino_hfs
++bsd/yukino_hfs/hfs_encodings/hfs_encodings.c		optional yukino_hfs
++bsd/yukino_hfs/yukino_hfs_iokit.c		optional yukino_hfs
+ bsd/kern/kern_csr.c			optional config_csr
+ bsd/kern/kern_debug.c			standard
+ bsd/kern/kern_symfile.c			standard
+diff -ruN pristine/bsd/conf/Makefile.template migclean/bsd/conf/Makefile.template
+--- a/bsd/conf/Makefile.template	2026-12-08 18:51:42.144000642 +0000
++++ b/bsd/conf/Makefile.template	2026-12-08 19:24:11.912000759 +0000
+@@ -44,6 +44,24 @@
+         -Warray-bounds-pointer-arithmetic
+ SFLAGS+= -include meta_features.h
+ 
++# This provider is built into YukinoXNU; other boards use their normal kext.
++ifeq ($(CURRENT_MACHINE_CONFIG),VMAPPLE)
++YUKINO_PTHREAD_ROOT = $(SRCROOT)/bsd/pthread/yukino_provider
++YUKINO_PTHREAD_INC = -I$(YUKINO_PTHREAD_ROOT) -I$(YUKINO_PTHREAD_ROOT)/private -I$(YUKINO_PTHREAD_ROOT)/include
++yukino_pthread_init.o_INCFLAGS = $(YUKINO_PTHREAD_INC)
++yukino_pthread_support.o_INCFLAGS = $(YUKINO_PTHREAD_INC)
++yukino_pthread_synch.o_INCFLAGS = $(YUKINO_PTHREAD_INC)
++
++# Apple OSS HFS built in (bsd/yukino_hfs): compiled like the kext, see yukino_hfs_compat.h.
++# The compat header must come after the kernel's -D options, hence _CFLAGS_ADD.
++YUKINO_HFS_ROOT = $(SRCROOT)/bsd/yukino_hfs
++YUKINO_HFS_OBJS = BTree.o BTreeAllocate.o BTreeMiscOps.o BTreeNodeOps.o BTreeNodeReserve.o BTreeScanner.o BTreeTreeOps.o BTreeWrapper.o CatalogUtilities.o FileExtentMapping.o FileIDsServices.o MacOSStubs.o UnicodeWrappers.o VolumeAllocation.o hfs_attrlist.o hfs_btreeio.o hfs_catalog.o hfs_chash.o hfs_cnode.o hfs_cprotect.o hfs_endian.o hfs_extents.o hfs_fsinfo.o hfs_hotfiles.o hfs_journal.o hfs_link.o hfs_lookup.o hfs_notification.o hfs_quota.o hfs_readwrite.o hfs_resize.o hfs_search.o hfs_vfsops.o hfs_vfsutils.o hfs_vnops.o hfs_xattr.o rangelist.o hfs_encodinghint.o hfs_encodings.o yukino_hfs_iokit.o
++$(foreach o,$(YUKINO_HFS_OBJS),$(eval $(o)_CFLAGS_ADD += -include $(YUKINO_HFS_ROOT)/yukino_hfs_compat.h -I$(YUKINO_HFS_ROOT) -I$(YUKINO_HFS_ROOT)/core))
++# HFSEncodings is a separate kext on Apple with its own allocation counter.
++hfs_encodings.o_CFLAGS_ADD += -Dhfs_allocated=hfs_encodings_allocated
++hfs_encodinghint.o_CFLAGS_ADD += -Dhfs_allocated=hfs_encodings_allocated
++endif
++
+ #
+ # Directories for mig generated files
+ #
+@@ -646,3 +664,7 @@
+ 
+ include $(MakeInc_rule)
+ include $(MakeInc_dir)
++
++ifeq ($(CURRENT_MACHINE_CONFIG),VMAPPLE)
++yukino_storage.o_CFLAGS_ADD += -mgeneral-regs-only
++endif
+diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c	2026-12-08 18:51:42.172000642 +0000
++++ b/bsd/kern/bsd_init.c	2026-12-08 19:24:12.008000759 +0000
+@@ -700,6 +700,18 @@
+ 	/* Initialize the file systems. */
+ 	bsd_init_kprintf("calling vfsinit\n");
+ 	vfsinit();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_amfi_policy_register(void);
++	yukino_amfi_policy_register();
++#endif
++#if YUKINO_HFS
++	extern void yukino_hfs_register(void);
++	yukino_hfs_register();
++	extern void yukino_storage_probe(void);
++	yukino_storage_probe();
++	extern void yukino_sample_start(void);
++	yukino_sample_start();
++#endif
+ 
+ #if CONFIG_PROC_UUID_POLICY
+ 	/* Initial proc_uuid_policy subsystem */
+@@ -948,6 +960,12 @@
+ 			/* enforce sealedness */
+ 			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
+ 			if (autherr) {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++				int unsealed = 0;
++				if (PE_parse_boot_argn("yukino-unsealed-root", &unsealed, sizeof(unsealed)) && unsealed == 1) {
++					printf("YukinoXNU: explicitly admitted unsealed root (auth error %d)\n", autherr);
++				} else
++#endif
+ 				panic("rootvp not authenticated after mounting");
+ 			}
+ 		}
+diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
++++ b/bsd/kern/kern_exec.c	2026-12-08 19:24:11.964000759 +0000
+@@ -8639,6 +8639,13 @@
+ 		struct _posix_spawnattr *psa = (struct _posix_spawnattr *) imgp->ip_px_sa;
+ 		if (psa == NULL || psa->psa_platform == 0) {
+ 			boolean_t no_sandbox_entitled = FALSE;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			/* Explicit native iOS bring-up, limited by the pinned MAC policy. */
++			int ios_bootstrap = 0;
++			if (PE_parse_boot_argn("yukino-ios-userland", &ios_bootstrap, sizeof(ios_bootstrap)) &&
++			    ios_bootstrap == 1 && csproc_get_platform_binary(p)) no_sandbox_entitled = TRUE;
++#endif
++
+ #if DEBUG || DEVELOPMENT
+ 			/*
+ 			 * Allow iOS binaries to spawn on internal systems
+@@ -8658,7 +8665,10 @@
+ 				error = EACCES;
+ 				goto done;
+ 			}
+-			printf("Allowing spawn of iOS binary %s since it has "
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			if (ios_bootstrap != 1)
++#endif
++			printf("Allowing native iOS binary %s via pinned bootstrap policy, or since it has "
+ 			    "com.apple.private.security.no-sandbox entitlement or unentitled_ios_sim_launch "
+ 			    "boot-arg set to true\n", p->p_name);
+ 		} else if (psa->psa_platform != PLATFORM_IOS) {
+diff -ruN pristine/bsd/kern/kern_exit.c migclean/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c	2026-12-08 18:51:42.192000642 +0000
++++ b/bsd/kern/kern_exit.c	2026-12-08 19:24:12.028000759 +0000
+@@ -2084,6 +2084,22 @@
+ 		subcode = ut->uu_subcode;
+ 		etype = ut->uu_exception;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		if (p == current_proc()) {
++			extern bool yukino_crash_log(const char *, int, int, uint64_t, uint64_t, unsigned, uint64_t);
++			bool logged=yukino_crash_log(p->p_comm, proc_getpid(p), WTERMSIG(rv),
++			    ((uint64_t)ut->uu_exception << 32) | (uint32_t)ut->uu_code, ut->uu_subcode,
++			    PROC_HAS_EXITREASON(p) ? p->p_exit_reason->osr_namespace:0,
++			    PROC_HAS_EXITREASON(p) ? p->p_exit_reason->osr_code:0);
++			/* abort_with_payload messages (_objc_fatal, os_crash_fmt, ...) */
++			if (logged && PROC_HAS_EXITREASON(p)) {
++				char *desc = exit_reason_get_string_desc(p->p_exit_reason);
++				printf("CRASH %s reason ns %u code 0x%llx: %s\n", p->p_comm,
++				    p->p_exit_reason->osr_namespace, p->p_exit_reason->osr_code,
++				    desc != NULL ? desc : "(none)");
++			}
++		}
++#endif
+ 		/* Defualt to EXC_CRASH if the exception is not an EXC_RESOURCE or EXC_GUARD */
+ 		if (etype != EXC_RESOURCE && etype != EXC_GUARD) {
+ 			etype = EXC_CRASH;
+diff -ruN pristine/bsd/kern/kern_ktrace.c migclean/bsd/kern/kern_ktrace.c
+--- a/bsd/kern/kern_ktrace.c	2026-12-08 18:51:42.204000642 +0000
++++ b/bsd/kern/kern_ktrace.c	2026-12-08 19:24:11.772000759 +0000
+@@ -208,7 +208,9 @@
+ 	}
+ 
+ 	if (reset_mask & KTRACE_KPERF) {
++#if KPERF
+ 		kperf_reset();
++#endif
+ 	}
+ 	if (reset_mask & KTRACE_KDEBUG) {
+ 		kdebug_reset();
+@@ -366,7 +368,9 @@
+ {
+ 	if (ktrace_state == state_to_match) {
+ 		kernel_debug_disable();
++#if KPERF
+ 		kperf_disable_sampling();
++#endif
+ 	}
+ }
+ 
+@@ -391,7 +395,9 @@
+ 
+ 	if (ktrace_state != KTRACE_STATE_OFF) {
+ 		if (ktrace_active_mask & config_mask & KTRACE_KPERF) {
+-			kperf_reset();
++#if KPERF
++		kperf_reset();
++#endif
+ 		}
+ 		if (ktrace_active_mask & config_mask & KTRACE_KDEBUG) {
+ 			kdebug_reset();
+@@ -503,7 +509,9 @@
+ 		} else {
+ 			if (ktrace_state == KTRACE_STATE_BG) {
+ 				if (ktrace_active_mask & KTRACE_KPERF) {
+-					kperf_reset();
++#if KPERF
++		kperf_reset();
++#endif
+ 				}
+ 				if (ktrace_active_mask & KTRACE_KDEBUG) {
+ 					kdebug_reset();
+diff -ruN pristine/bsd/kern/kern_mib.c migclean/bsd/kern/kern_mib.c
+--- a/bsd/kern/kern_mib.c	2026-12-08 18:51:42.212000642 +0000
++++ b/bsd/kern/kern_mib.c	2026-12-08 19:24:11.996000759 +0000
+@@ -542,7 +542,7 @@
+ 		 * Deprecated variables.  We still support these for
+ 		 * backwards compatibility purposes only.
+ 		 */
+-#if XNU_TARGET_OS_OSX && defined(__arm64__)
++#if XNU_TARGET_OS_OSX && defined(__arm64__) && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	/* The following two are kludged for backward
+ 	 * compatibility. Use hw.product/hw.target for something
+ 	 * consistent instead. */
+diff -ruN pristine/bsd/kern/kern_trustcache.c migclean/bsd/kern/kern_trustcache.c
+--- a/bsd/kern/kern_trustcache.c	2026-12-08 18:51:42.216000642 +0000
++++ b/bsd/kern/kern_trustcache.c	2026-12-08 19:24:11.848000759 +0000
+@@ -579,6 +579,19 @@
+ 	allow_legacy_caches = true;
+ #endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* A standalone core kernel may have neither provider. Keep the service
++	 * explicitly unavailable instead of exposing uninitialized callbacks.
++	 * No trust-cache load or query can succeed in this state. */
++	if (img4if == NULL || amfi == NULL) {
++		trust_cache_rt = NULL;
++		trust_cache_mut_rt = NULL;
++		printf("YukinoXNU: trust-cache service unavailable: Image4=%s AMFI=%s\n",
++		    img4if ? "present" : "missing", amfi ? "present" : "missing");
++		return;
++	}
++#endif
++
+ 	/* Image4 interface needs to be available */
+ 	if (img4if == NULL) {
+ 		panic("image4 interface not available");
+@@ -809,6 +822,10 @@
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !PMAP_CS_PPL_MONITOR
++	if (trust_cache_rt == NULL) return KERN_NOT_FOUND;
++#endif
++
+ #if CONFIG_SPTM
+ 	ret = txm_check_trust_cache_runtime_for_uuid(check_uuid);
+ #elif PMAP_CS_PPL_MONITOR
+@@ -931,6 +948,15 @@
+ 		}
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !PMAP_CS_PPL_MONITOR
++	if (trust_cache_rt == NULL) {
++		if (type == kTCTypeStatic || type == kTCTypeEngineering ||
++		    type == kTCTypeLegacy || type >= kTCTypeTotal)
++			return KERN_INVALID_ARGUMENT;
++		return KERN_NOT_SUPPORTED;
++	}
++#endif
++
+ 	/*
+ 	 * If we don't have an external manifest provided, we expect the img4_object to have
+ 	 * the manifest embedded. In this case, we need to extract the different artifacts
+@@ -1037,6 +1063,10 @@
+ kern_return_t
+ load_legacy_trust_cache(
+ 	const uint8_t *module_data, const size_t module_size)
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !PMAP_CS_PPL_MONITOR
++	if (trust_cache_rt == NULL) return KERN_NOT_SUPPORTED;
++#endif
++
+ {
+ 	kern_return_t ret = KERN_DENIED;
+ 	uintptr_t length_check = 0;
+@@ -1063,6 +1093,13 @@
+ 		printf("successfully loaded legacy trust cache\n");
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !PMAP_CS_PPL_MONITOR
++	if (trust_cache_rt == NULL) {
++		if (query_type >= kTCQueryTypeTotal) return KERN_INVALID_ARGUMENT;
++		return KERN_NOT_FOUND;
++	}
++#endif
++
+ 	return ret;
+ }
+ 
+@@ -1314,6 +1351,10 @@
+ 	*capabilities0_ret = kTCCapabilityNone;
+ 	*capabilities1_ret = kTCCapabilityNone;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !PMAP_CS_PPL_MONITOR
++	if (trust_cache_rt == NULL) return KERN_NOT_SUPPORTED;
++#endif
++
+ 	/* Ensure static trust caches have been initialized */
+ 	if (trust_cache_static_init == false) {
+ 		panic("attempted to query static trust cache capabilities without init");
+diff -ruN pristine/bsd/kern/mach_loader.c migclean/bsd/kern/mach_loader.c
+--- a/bsd/kern/mach_loader.c	2026-12-08 18:51:42.220000642 +0000
++++ b/bsd/kern/mach_loader.c	2026-12-08 19:24:11.908000759 +0000
+@@ -37,6 +37,9 @@
+  *	Started.
+  */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <pexpert/pexpert.h>
++#endif
+ #include <sys/param.h>
+ #include <sys/vnode_internal.h>
+ #include <sys/uio.h>
+@@ -209,6 +212,21 @@
+ /*
+  * Prototypes of static functions.
+  */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++static boolean_t
++yukino_signature_enforced(void)
++{
++	int test_init = 0;
++	/* Require real native signature validation in the explicit test profile. */
++	int ios = 0;
++	return (PE_parse_boot_argn("yukino-ios-userland", &ios, sizeof(ios)) && ios == 1) ||
++	       (PE_parse_boot_argn("yukino-test-init", &test_init, sizeof(test_init)) && test_init) ||
++	       cs_process_global_enforcement();
++}
++#else
++#define yukino_signature_enforced cs_process_global_enforcement
++#endif
++
+ static load_return_t
+ parse_machfile(
+ 	struct vnode            *vp,
+@@ -825,7 +843,7 @@
+ 	 * flag (CS_ENFORCEMENT) is not set yet, but we can use the
+ 	 * global flag.
+ 	 */
+-	if (!cs_process_global_enforcement() && (header->flags & MH_ALLOW_STACK_EXECUTION)) {
++	if (!yukino_signature_enforced() && (header->flags & MH_ALLOW_STACK_EXECUTION)) {
+ 		vm_map_disable_NX(map);
+ 		// TODO: Message Trace or log that this is happening
+ 	}
+@@ -1342,8 +1360,14 @@
+ 		} else {
+ 			/* Check properties of static executables (disallowed except for development) */
+ #if !(DEVELOPMENT || DEBUG)
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			int test_init = 0;
++			if (!PE_parse_boot_argn("yukino-test-init", &test_init, sizeof(test_init)) || !test_init)
++				return LOAD_FAILURE;
++#else
+ 			return LOAD_FAILURE;
+ #endif
++#endif
+ 		}
+ 		break;
+ 	case MH_DYLINKER:
+@@ -1774,7 +1798,7 @@
+ 					/*
+ 					 * Allow injections to be ignored on devices w/o enforcement enabled
+ 					 */
+-					if (!cs_process_global_enforcement()) {
++					if (!yukino_signature_enforced()) {
+ 						ret = LOAD_SUCCESS; /* ignore error */
+ 					}
+ 				} else {
+@@ -1805,7 +1829,7 @@
+ 								printf("CODE SIGNING: %s[%d]: invalid initial page at offset %lld validated:%d tainted:%d csflags:0x%x\n",
+ 								    vp->v_name, proc_getpid(p), (long long)(file_offset + off), valid, tainted, result->csflags);
+ 							}
+-							if (cs_process_global_enforcement() ||
++							if (yukino_signature_enforced() ||
+ 							    (result->csflags & (CS_HARD | CS_KILL | CS_ENFORCEMENT))) {
+ 								ret = LOAD_FAILURE;
+ 							}
+@@ -1932,7 +1956,7 @@
+ 	}
+ 
+ 	if (ret == LOAD_SUCCESS) {
+-		if (!got_code_signatures && cs_process_global_enforcement()) {
++		if (!got_code_signatures && yukino_signature_enforced()) {
+ 			ret = LOAD_FAILURE;
+ 		}
+ 
+diff -ruN pristine/bsd/kern/syscalls.master migclean/bsd/kern/syscalls.master
+--- a/bsd/kern/syscalls.master	2026-12-08 18:51:42.228000642 +0000
++++ b/bsd/kern/syscalls.master	2026-12-08 19:24:12.020000759 +0000
+@@ -650,7 +650,7 @@
+ 432	AUE_NULL	ALL	{ int audit_session_port(au_asid_t asid, user_addr_t portnamep); }
+ 433	AUE_NULL	ALL	{ int pid_suspend(int pid); }
+ 434	AUE_NULL	ALL	{ int pid_resume(int pid); }
+-#if CONFIG_EMBEDDED
++#if CONFIG_EMBEDDED || defined(YUKINO_EXPERIMENTAL_CLANG)
+ 435	AUE_NULL	ALL	{ int pid_hibernate(int pid); }
+ #else
+ 435     AUE_NULL        ALL     { int nosys(void); }
+diff -ruN pristine/bsd/kern/ubc_subr.c migclean/bsd/kern/ubc_subr.c
+--- a/bsd/kern/ubc_subr.c	2026-12-08 18:51:42.232000642 +0000
++++ b/bsd/kern/ubc_subr.c	2026-12-08 19:24:11.876000759 +0000
+@@ -36,6 +36,9 @@
+  *
+  */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <pexpert/pexpert.h>
++#endif
+ #include <sys/types.h>
+ #include <sys/param.h>
+ #include <sys/systm.h>
+@@ -4252,6 +4255,19 @@
+ 	}
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !CODE_SIGNING_MONITOR
++	if (amfi == NULL) {
++		int test_init = 0;
++		/* No entitlements service: accept only the explicit ad-hoc test profile.
++		 * The native CodeDirectory parser and page hash checks remain active.
++		 * No Apple trust or entitlement context is synthesized. */
++		if (!PE_parse_boot_argn("yukino-test-init", &test_init, sizeof(test_init)) || !test_init ||
++		    !(cs_blob->csb_flags & CS_ADHOC) || cs_blob->csb_entitlements ||
++		    cs_blob->csb_entitlements_blob || cs_blob->csb_der_entitlements_blob) return EPERM;
++		return 0;
++	}
++#endif
++
+ #if CODE_SIGNING_MONITOR
+ 
+ /**
+diff -ruN pristine/bsd/kern/yukino_amfi.c migclean/bsd/kern/yukino_amfi.c
+--- a/bsd/kern/yukino_amfi.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/kern/yukino_amfi.c	2026-12-08 19:24:11.984000759 +0000
+@@ -0,0 +1,355 @@
++/*
++ * Experimental iOS XML entitlement provider, adapted from ios-sweet.
++ * Native CodeDirectory and executable page verification remain active.
++ * Native signed executables on the prepared root filesystem are admitted.
++ * Cache hashes below still pin the 20H392 shared cache. This experimental
++ * platform policy does not authenticate Apple certificate/CMS signatures.
++ * Disabled unless yukino-ios-userland=1; no Image4/trust-cache provider.
++ */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <kern/debug.h>
++#include <kern/startup.h>
++#include <libkern/amfi/amfi.h>
++#include <mach/kern_return.h>
++#include <sys/codesign.h>
++#include <pexpert/pexpert.h>
++#include <sys/mount.h>
++#include <sys/proc.h>
++#include <sys/priv.h>
++#include <sys/systm.h>
++#include <sys/ubc_internal.h>
++#include <sys/vnode.h>
++#include <security/mac_policy.h>
++
++static bool
++yukino_ios_enabled(void)
++{
++    int enabled = 0;
++    return PE_parse_boot_argn("yukino-ios-userland", &enabled, sizeof(enabled)) && enabled == 1;
++}
++
++/* iPhone10,3 iOS 16.7.16 / 20H392; ipsw/source.json pins the complete archive. */
++static const uint8_t yukino_ios_boot_hashes[][CS_CDHASH_LEN] = {
++    {0x02, 0xb2, 0xe2, 0xd2, 0xde, 0x66, 0x6e, 0x0e, 0x3c, 0xed, 0x92, 0x52, 0x53, 0xa9, 0xf3, 0x3b, 0x03, 0xcb, 0xe6, 0xd0},
++    {0x0a, 0x34, 0xda, 0xc2, 0xfc, 0xe3, 0x14, 0x12, 0x0d, 0x97, 0x4f, 0xeb, 0x2e, 0x4a, 0xc7, 0x62, 0x1e, 0x5e, 0x8c, 0x2e},
++    {0x13, 0x7f, 0x32, 0x34, 0x05, 0xf3, 0xfe, 0x15, 0x58, 0x08, 0x4d, 0x3a, 0x77, 0xe7, 0x66, 0x4a, 0x60, 0xbe, 0xb0, 0xf8},
++    {0x17, 0xa4, 0x2a, 0x06, 0x21, 0xe9, 0xea, 0x1c, 0x02, 0x0a, 0x88, 0xdc, 0xc1, 0xc5, 0xb1, 0x25, 0x35, 0xb1, 0x5c, 0x9a},
++    {0x25, 0xc8, 0xaf, 0xa5, 0xe4, 0xca, 0x91, 0x6a, 0x42, 0x02, 0xfe, 0xb5, 0x0d, 0xf4, 0xcb, 0xc9, 0xf8, 0x5d, 0xad, 0xf9},
++    {0x2c, 0x91, 0x1e, 0x4d, 0xcd, 0x7f, 0x63, 0x9b, 0x68, 0xba, 0x1e, 0x14, 0xc3, 0x47, 0x33, 0xed, 0x85, 0xe5, 0xc1, 0x33},
++    {0x2e, 0x6a, 0xf9, 0x9c, 0x2b, 0xbd, 0x90, 0x42, 0xf6, 0xb6, 0x58, 0xb5, 0x87, 0x39, 0xb6, 0x26, 0x5c, 0xb3, 0xc4, 0x6d},
++    {0x3a, 0x91, 0x0d, 0xca, 0x34, 0xf3, 0xa8, 0xbd, 0x4b, 0x2b, 0x20, 0x88, 0xe6, 0x09, 0x70, 0x84, 0x23, 0xe7, 0x79, 0x55},
++    {0x46, 0x2c, 0xd6, 0x18, 0xfb, 0x08, 0xf8, 0xc2, 0x6c, 0xcf, 0xa2, 0xec, 0x0e, 0x9b, 0x27, 0x62, 0xee, 0xf5, 0x98, 0x1a},
++    {0x46, 0x8b, 0x3b, 0x52, 0xf2, 0x90, 0x8f, 0xb6, 0x23, 0x1c, 0xe4, 0xc6, 0x95, 0x7c, 0xd1, 0x99, 0xf6, 0xf3, 0x5b, 0xa4},
++    {0x52, 0x4b, 0xe8, 0x90, 0x5e, 0x31, 0x43, 0x85, 0xf5, 0x52, 0x9a, 0x58, 0x8d, 0x91, 0x28, 0x7d, 0x6b, 0xd0, 0x79, 0x6a},
++    {0x5a, 0x36, 0x2e, 0xef, 0x20, 0xaf, 0xdb, 0x47, 0xe4, 0x04, 0x54, 0xad, 0xeb, 0x47, 0x3a, 0x74, 0xf9, 0x02, 0xb1, 0x5f},
++    {0x5e, 0x13, 0xd0, 0xbe, 0x77, 0xa9, 0xf4, 0x3b, 0xc7, 0x8a, 0xd5, 0xd3, 0x20, 0x10, 0x5a, 0x62, 0xa7, 0x68, 0xf0, 0x3a},
++    {0x60, 0xa1, 0x4f, 0xf5, 0x21, 0xed, 0x80, 0x61, 0x3a, 0x92, 0x3e, 0x60, 0x5c, 0xa2, 0xdf, 0x98, 0xe3, 0x1c, 0xbd, 0x25},
++    {0x62, 0x28, 0xf3, 0x5f, 0x0d, 0x62, 0x72, 0xa1, 0x0e, 0x99, 0xa6, 0xac, 0x65, 0x6f, 0x50, 0xd8, 0x3a, 0xbe, 0xa2, 0xaf},
++    {0x68, 0x4d, 0x84, 0x7c, 0x40, 0xe6, 0xe8, 0x73, 0xee, 0xae, 0xc6, 0x93, 0x01, 0x1d, 0x4d, 0x99, 0x7a, 0x86, 0x9d, 0x2a},
++    {0x72, 0x6f, 0x25, 0xbd, 0x5b, 0x71, 0xce, 0xa1, 0xf6, 0x78, 0xbc, 0xb5, 0x59, 0x39, 0x79, 0x8b, 0x15, 0x67, 0x60, 0x49},
++    {0x75, 0x96, 0x77, 0x20, 0x04, 0xee, 0x92, 0x99, 0x28, 0xba, 0x6e, 0xce, 0x28, 0xed, 0x2e, 0x64, 0x4a, 0xc4, 0x9c, 0xaf},
++    {0x7e, 0xcc, 0x56, 0x91, 0x4c, 0xfd, 0x1e, 0x10, 0xde, 0x09, 0x5f, 0xad, 0x74, 0xae, 0xd8, 0xa7, 0x60, 0x28, 0x2b, 0xc5},
++    {0x80, 0xf7, 0xbe, 0x76, 0xcf, 0x65, 0xfd, 0x65, 0x6d, 0xfd, 0x7e, 0xdb, 0xb8, 0x0c, 0x38, 0x4b, 0xb8, 0x96, 0x71, 0x65},
++    {0x84, 0x42, 0x6b, 0xe7, 0x63, 0xc8, 0x60, 0xf7, 0x4b, 0x9e, 0xb9, 0x77, 0x83, 0xc8, 0xb5, 0xb4, 0x2a, 0x22, 0x87, 0x04},
++    {0x85, 0x54, 0xe0, 0x5a, 0x62, 0xcb, 0x07, 0x8b, 0x8f, 0xa4, 0x5e, 0xb8, 0xc5, 0xeb, 0xd4, 0x78, 0x6b, 0x32, 0xcb, 0xe4},
++    {0x89, 0xa1, 0x1f, 0xfc, 0xa3, 0xda, 0x27, 0x5c, 0x06, 0x27, 0x99, 0x66, 0xea, 0x3b, 0xcd, 0x18, 0x45, 0x5f, 0x94, 0xc4},
++    {0x8f, 0x09, 0x66, 0x23, 0x2f, 0x11, 0xec, 0xb3, 0x1c, 0x99, 0x22, 0x87, 0x08, 0x79, 0x01, 0x4b, 0x34, 0xd6, 0x9f, 0x1d},
++    {0x97, 0x08, 0x0b, 0x5b, 0x97, 0xc0, 0xf8, 0x2d, 0x88, 0x74, 0x4a, 0x20, 0x97, 0x8f, 0x57, 0x41, 0x15, 0xa9, 0xe0, 0xf1},
++    {0xa1, 0xc6, 0xa3, 0x1a, 0x1f, 0x8c, 0x6d, 0xa2, 0xc0, 0xc7, 0xe0, 0x60, 0x27, 0xa0, 0xff, 0x1f, 0x6c, 0x35, 0xac, 0x8e},
++    {0xa2, 0x72, 0xa5, 0xed, 0xf5, 0x4f, 0x62, 0xb9, 0xdf, 0xd9, 0x47, 0xbb, 0xb9, 0xe9, 0x33, 0x9f, 0xe9, 0x78, 0xf1, 0x10},
++    {0xa3, 0xb1, 0xc2, 0x1a, 0x71, 0xbb, 0x33, 0x52, 0x75, 0x24, 0xe1, 0xc6, 0xb8, 0x67, 0xbf, 0xf0, 0x05, 0x80, 0x95, 0xad},
++    {0xa5, 0xea, 0x9e, 0xe8, 0x8c, 0x6c, 0x1c, 0x26, 0x05, 0x05, 0x92, 0x2a, 0x2f, 0xf2, 0x3f, 0xe3, 0x12, 0x92, 0xff, 0x4b},
++    {0xa8, 0x3a, 0xb0, 0x2e, 0x88, 0x31, 0xd4, 0x46, 0x55, 0x00, 0x8c, 0xeb, 0x42, 0x66, 0x1c, 0x4e, 0x5f, 0xc4, 0x8a, 0x1c},
++    {0xaa, 0xa3, 0x5f, 0x6e, 0x70, 0x38, 0x59, 0x93, 0x3a, 0xcf, 0x81, 0xaf, 0xe2, 0xb1, 0xa4, 0xd7, 0x81, 0xfb, 0xc0, 0x03},
++    {0xab, 0xbb, 0x60, 0xe1, 0x61, 0xec, 0x4d, 0xac, 0xa3, 0x5d, 0xfc, 0xc6, 0x6c, 0x98, 0x94, 0x6e, 0xdf, 0x86, 0x40, 0x8a},
++    {0xb2, 0x56, 0xbe, 0xad, 0xe2, 0x90, 0x0f, 0x4b, 0x74, 0x80, 0xd1, 0x7a, 0x5f, 0xba, 0x46, 0x98, 0xd3, 0x41, 0xa7, 0x76},
++    {0xb6, 0x5c, 0x36, 0xc9, 0xf5, 0xb2, 0x87, 0xa6, 0xa8, 0xf5, 0xca, 0x83, 0xd9, 0x42, 0x7f, 0xb5, 0x5e, 0xf0, 0x4f, 0x4e},
++    {0xc1, 0x21, 0xe2, 0x36, 0x34, 0x30, 0x6a, 0x9f, 0xca, 0xde, 0x58, 0xe0, 0x90, 0xec, 0x72, 0x0c, 0xa6, 0x95, 0xf7, 0xea},
++    {0xc3, 0x9d, 0x1e, 0xd6, 0x67, 0x36, 0x81, 0x68, 0x20, 0x45, 0x80, 0xdc, 0x25, 0x02, 0x58, 0x5e, 0x92, 0x27, 0x93, 0xc5},
++    {0xc5, 0xc1, 0x69, 0xd7, 0xa1, 0x20, 0x2a, 0x12, 0x83, 0xca, 0x3d, 0xb6, 0x1a, 0x21, 0x99, 0x89, 0xae, 0xa1, 0x4b, 0xe9},
++    {0xcf, 0xfd, 0x10, 0xc8, 0xbf, 0x66, 0x3d, 0x7e, 0x32, 0xae, 0x0c, 0xfe, 0x1e, 0xbc, 0x1a, 0x81, 0xda, 0xf6, 0x00, 0x38},
++    {0xd1, 0x69, 0x31, 0x62, 0xd5, 0x42, 0xd2, 0xd8, 0xf9, 0x66, 0x37, 0x25, 0x29, 0x79, 0xc6, 0x47, 0xc8, 0x46, 0x4e, 0xaa},
++    {0xd4, 0xad, 0xb9, 0x22, 0xf8, 0x80, 0x07, 0xf4, 0x44, 0x9d, 0xcc, 0x60, 0xc1, 0x07, 0xb5, 0x99, 0xdd, 0x7b, 0xc2, 0x1d},
++    {0xda, 0x28, 0xd2, 0x7d, 0x87, 0xea, 0xf3, 0xf9, 0x58, 0x75, 0xa3, 0x48, 0x0e, 0x50, 0xc5, 0xb0, 0x5b, 0x0d, 0x6a, 0xe6},
++    {0xdc, 0xc4, 0xa4, 0xfb, 0x78, 0x9e, 0x79, 0x83, 0x94, 0xd2, 0xea, 0x72, 0xe0, 0x37, 0x68, 0xe3, 0x84, 0x2e, 0xda, 0x86},
++    {0xee, 0x46, 0xb4, 0xab, 0xf9, 0x94, 0xd2, 0x44, 0xf8, 0xca, 0x4c, 0xcc, 0xaa, 0x11, 0x81, 0x60, 0xf2, 0x8e, 0xb9, 0xb2},
++    {0xf2, 0xe2, 0x12, 0xc7, 0xf2, 0x44, 0xa6, 0x6b, 0xe3, 0xfc, 0x58, 0xa2, 0x56, 0x21, 0xef, 0xb8, 0x70, 0x42, 0x13, 0xde},
++    {0xfd, 0xa3, 0x92, 0x78, 0x79, 0x1c, 0x70, 0xe3, 0xb1, 0x40, 0x86, 0xbe, 0xc5, 0x0d, 0x2c, 0x5c, 0x36, 0xaf, 0x18, 0x90},
++};
++
++/* iokit/Kernel/arm/YukinoEntitlements.cpp */
++void *yukino_entitlements_create(const CS_GenericBlob *blob, size_t blob_len);
++void *yukino_entitlements_copy_dict(const void *ent);
++bool yukino_entitlements_copy_xml(const void *ent, CS_GenericBlob **out);
++bool yukino_entitlements_bool(const void *ent, const char *name);
++bool yukino_entitlements_string(const void *ent, const char *name, const char *value);
++void *yukino_entitlements_copy_object(const void *ent, const char *name);
++unsigned int yukino_entitlements_count(const void *ent);
++extern void osobject_release(void *object);
++
++/* The entitlements object of a process's main binary, or NULL. */
++static void *
++yukino_proc_entitlements(proc_t proc)
++{
++	struct cs_blob *blob = csproc_get_blob(proc);
++	return blob != NULL ? csblob_os_entitlements_get(blob) : NULL;
++}
++
++static void
++yukino_amfi_entitlements_invalidate(__unused void *os_entitlements)
++{
++	/* Queries already require a valid signature (csblob_get_entitlements). */
++}
++
++static void *
++yukino_amfi_entitlements_as_dict(void *os_entitlements)
++{
++	return yukino_entitlements_copy_dict(os_entitlements);
++}
++
++static CEError_t
++yukino_amfi_entitlements_query(__unused void *os_entitlements,
++    __unused uint8_t cdhash[CS_CDHASH_LEN], __unused CEQuery_t query,
++    __unused size_t query_length)
++{
++	panic("YUKINO_EXPERIMENTAL_CLANG AMFI: CoreEntitlements queries are not implemented");
++}
++
++static bool
++yukino_amfi_entitlements_get_transmuted(__unused void *os_entitlements,
++    __unused const CS_GenericBlob **blob)
++{
++	return false;
++}
++
++static bool
++yukino_amfi_entitlements_get_xml(void *os_entitlements, CS_GenericBlob **blob)
++{
++	return yukino_entitlements_copy_xml(os_entitlements, blob);
++}
++
++static bool
++yukino_amfi_get_legacy_profile_exemptions(__unused const uint8_t **profile,
++    __unused size_t *profile_length)
++{
++	return false;
++}
++
++static bool
++yukino_amfi_get_udid(__unused const uint8_t **udid, __unused size_t *udid_length)
++{
++	return false;
++}
++
++static void *
++yukino_amfi_query_context_to_object(__unused CEQueryContext_t ctx)
++{
++	panic("YUKINO_EXPERIMENTAL_CLANG AMFI: CoreEntitlements query contexts are not implemented");
++}
++
++static kern_return_t
++yukino_amfi_adjust_with_monitor(__unused void *os_entitlements,
++    __unused const CEQueryContext_t ce_ctx, __unused const void *monitor_sig_obj,
++    __unused const char *identity, __unused const uint32_t code_signing_flags)
++{
++	/* YUKINO_EXPERIMENTAL_CLANG has no code signing monitor. */
++	return KERN_NOT_SUPPORTED;
++}
++
++static kern_return_t
++yukino_amfi_adjust_without_monitor(__unused void *os_entitlements,
++    __unused struct cs_blob *code_signing_blob)
++{
++	/* Entitlements were attached by the native root signature policy. */
++	return KERN_SUCCESS;
++}
++
++static kern_return_t
++yukino_amfi_query_boolean(const void *os_entitlements, const char *entitlement_name)
++{
++	return yukino_entitlements_bool(os_entitlements, entitlement_name) ? KERN_SUCCESS : KERN_DENIED;
++}
++
++static kern_return_t
++yukino_amfi_query_boolean_with_proc(const proc_t proc, const char *entitlement_name)
++{
++	return yukino_amfi_query_boolean(yukino_proc_entitlements(proc), entitlement_name);
++}
++
++static kern_return_t
++yukino_amfi_query_string(const void *os_entitlements,
++    const char *entitlement_name, const char *entitlement_value)
++{
++	return yukino_entitlements_string(os_entitlements, entitlement_name, entitlement_value) ?
++	       KERN_SUCCESS : KERN_DENIED;
++}
++
++static kern_return_t
++yukino_amfi_query_string_with_proc(const proc_t proc,
++    const char *entitlement_name, const char *entitlement_value)
++{
++	return yukino_amfi_query_string(yukino_proc_entitlements(proc), entitlement_name,
++	           entitlement_value);
++}
++
++static kern_return_t
++yukino_amfi_copy_object(const void *os_entitlements,
++    const char *entitlement_name, void **entitlement_object)
++{
++	void *obj = yukino_entitlements_copy_object(os_entitlements, entitlement_name);
++	if (entitlement_object) {
++		*entitlement_object = obj;
++	} else if (obj) {
++		osobject_release(obj);
++	}
++	return obj ? KERN_SUCCESS : KERN_NOT_FOUND;
++}
++
++static kern_return_t
++yukino_amfi_copy_object_with_proc(const proc_t proc,
++    const char *entitlement_name, void **entitlement_object)
++{
++	return yukino_amfi_copy_object(yukino_proc_entitlements(proc), entitlement_name,
++	           entitlement_object);
++}
++
++static const amfi_t yukino_amfi = {
++	.OSEntitlements_invalidate = yukino_amfi_entitlements_invalidate,
++	.OSEntitlements_asdict = yukino_amfi_entitlements_as_dict,
++	.OSEntitlements_query = yukino_amfi_entitlements_query,
++	.OSEntitlements_get_transmuted = yukino_amfi_entitlements_get_transmuted,
++	.OSEntitlements_get_xml = yukino_amfi_entitlements_get_xml,
++	/* CoreEntitlements is only used by the PMAP_CS code signing monitor. */
++	.get_legacy_profile_exemptions = yukino_amfi_get_legacy_profile_exemptions,
++	.get_udid = yukino_amfi_get_udid,
++	.query_context_to_object = yukino_amfi_query_context_to_object,
++	/* .TrustCache stays version 0: trust caches are unavailable without Image4. */
++	.OSEntitlements = {
++		.version = OSENTITLEMENTS_INTERFACE_VERSION,
++		.adjustContextWithMonitor = yukino_amfi_adjust_with_monitor,
++		.adjustContextWithoutMonitor = yukino_amfi_adjust_without_monitor,
++		.queryEntitlementBoolean = yukino_amfi_query_boolean,
++		.queryEntitlementBooleanWithProc = yukino_amfi_query_boolean_with_proc,
++		.queryEntitlementString = yukino_amfi_query_string,
++		.queryEntitlementStringWithProc = yukino_amfi_query_string_with_proc,
++		.copyEntitlementAsOSObject = yukino_amfi_copy_object,
++		.copyEntitlementAsOSObjectWithProc = yukino_amfi_copy_object_with_proc,
++	},
++};
++
++__startup_func
++static void
++yukino_amfi_register(void)
++{
++	if (!yukino_ios_enabled()) return;
++	amfi_interface_register(&yukino_amfi);
++	printf("YukinoXNU iOS: built-in interface registered (XML entitlements)\n");
++}
++STARTUP(EARLY_BOOT, STARTUP_RANK_MIDDLE, yukino_amfi_register);
++
++/*
++ * The signature reached this hook validated, so mark it CS_SIGNED like AMFI
++ * does: exec copies the flag to the process, and csproc_get_blob() (csops
++ * status, cdhash, platform and entitlement queries by process) ignores
++ * processes without it. Every signed binary on the root filesystem is a
++ * platform binary. New signatures (ubc_cs_blob_add passes its writable copy;
++ * revalidation passes the read-only blob itself) get their entitlements here.
++ */
++static int
++yukino_amfi_vnode_check_signature(struct vnode *vp, __unused struct label *label,
++    __unused cpu_type_t cpu_type, struct cs_blob *cs_blob,
++    unsigned int *cs_flags, __unused unsigned int *signer_type,
++    __unused int flags, __unused unsigned int platform,
++    __unused char **fatal_failure_desc, __unused size_t *fatal_failure_desc_len)
++{
++	if (!yukino_ios_enabled() || !vp || !cs_blob || !cs_flags ||
++	    !(*cs_flags & CS_VALID) || !cs_blob->csb_cd) return EPERM;
++	mount_t mp = vnode_mount(vp);
++	if (mp == NULL || !(vfs_flags(mp) & MNT_ROOTFS)) return EPERM;
++	*cs_flags |= CS_SIGNED | CS_PLATFORM_BINARY | CS_HARD | CS_KILL;
++	if (cs_blob != cs_blob->csb_ro_addr && cs_blob->csb_entitlements == NULL) {
++		void *xml = NULL;
++		size_t len = 0;
++		if (csblob_get_entitlements(cs_blob, &xml, &len) || len > 65536) return EPERM;
++		if (xml) {
++			void *ent = yukino_entitlements_create(xml, len);
++			if (!ent) return EPERM;
++			csblob_os_entitlements_set(cs_blob, ent);
++			osobject_release(ent);
++		}
++	}
++	return 0;
++}
++
++/* HFS bootstrap roots do not carry APFS/SIP flags. Admit only the same pinned
++ * CodeDirectories after native signature validation, with root ownership and
++ * native per-page verification still enforced by the shared-region path.
++ * This deliberately does not install an Apple trust-cache provider. */
++bool yukino_ios_pinned_shared_cache(vnode_t vp);
++bool
++yukino_ios_pinned_shared_cache(vnode_t vp)
++{
++	if (!yukino_ios_enabled() || !vp) return false;
++	mount_t mp = vnode_mount(vp);
++	struct cs_blob *blob = csvnode_get_blob(vp, 0);
++	if (!mp || !(vfs_flags(mp) & MNT_ROOTFS) || !blob ||
++	    (csblob_get_flags(blob) & (CS_VALID | CS_PLATFORM_BINARY)) !=
++	    (CS_VALID | CS_PLATFORM_BINARY)) return false;
++	const uint8_t *hash = csblob_get_cdhash(blob);
++	if (!hash) return false;
++	for (unsigned i = 0; i < sizeof(yukino_ios_boot_hashes)/CS_CDHASH_LEN; ++i)
++		if (!memcmp(hash, yukino_ios_boot_hashes[i], CS_CDHASH_LEN)) return true;
++	return false;
++}
++
++/* Explicit unconfined iOS development policy, not a sandbox engine.
++ * Unconfined development mode: access checks allow; paths/extensions are absent. */
++static int yukino_sandbox_call(struct proc *p __unused,int call,user_addr_t argument __unused)
++{
++    switch(call){
++    case 0:case 1:case 2:case 3:case 0x15:return 0;
++    case 4:case 5:case 6:case 7:case 8:case 0x43:return ENOENT;
++    default:return 0;
++    }
++}
++static int yukino_sandbox_privilege(kauth_cred_t cred __unused,int privilege)
++{
++    return privilege==PRIV_WORK_INTERVAL && csproc_get_platform_binary(current_proc()) ? 0:EPERM;
++}
++static const struct mac_policy_ops yukino_sandbox_ops={
++    .mpo_policy_syscall=yukino_sandbox_call,.mpo_priv_grant=yukino_sandbox_privilege,
++};
++static struct mac_policy_conf yukino_sandbox_conf={
++    .mpc_name="Sandbox",.mpc_fullname="YukinoXNU unconfined iOS development policy",.mpc_ops=&yukino_sandbox_ops,
++};
++static mac_policy_handle_t yukino_sandbox_handle;
++
++static const struct mac_policy_ops yukino_amfi_mac_ops = {
++	.mpo_vnode_check_signature = yukino_amfi_vnode_check_signature,
++};
++
++static struct mac_policy_conf yukino_amfi_mac_conf = {
++	.mpc_name = "YukinoXNU iOS",
++	.mpc_fullname = "YukinoXNU native iOS root policy",
++	.mpc_ops = &yukino_amfi_mac_ops,
++};
++
++static mac_policy_handle_t yukino_amfi_mac_handle;
++
++/* Called from bsd_init once MAC policies can register, before any exec. */
++void yukino_amfi_policy_register(void);
++
++void
++yukino_amfi_policy_register(void)
++{
++	if (!yukino_ios_enabled()) return;
++	int error = mac_policy_register(&yukino_amfi_mac_conf, &yukino_amfi_mac_handle, NULL);
++	printf("YukinoXNU iOS: platform binary policy %s (%d)\n",
++	    error ? "NOT registered" : "registered", error);
++    int enabled=0;
++    if(PE_parse_boot_argn("yukino-sandbox-test",&enabled,sizeof(enabled)) && enabled==1){
++        error=mac_policy_register(&yukino_sandbox_conf,&yukino_sandbox_handle,NULL);
++        printf("YukinoXNU: unconfined Sandbox test policy status=%d\n",error);
++    }
++}
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/bsd/miscfs/mockfs/mockfs_fsnode.c migclean/bsd/miscfs/mockfs/mockfs_fsnode.c
+--- a/bsd/miscfs/mockfs/mockfs_fsnode.c	2026-12-08 18:51:42.268000642 +0000
++++ b/bsd/miscfs/mockfs/mockfs_fsnode.c	2026-12-08 19:24:11.868000759 +0000
+@@ -85,7 +85,7 @@
+ 		goto done;
+ 	}
+ 
+-	*fsnpp = kalloc_type(mockfs_fsnode_t, Z_WAITOK | Z_ZERO | Z_NOFAIL);
++	*fsnpp = kalloc_type(struct mockfs_fsnode, Z_WAITOK | Z_ZERO | Z_NOFAIL);
+ 	(*fsnpp)->size = new_size;
+ 	(*fsnpp)->type = type;
+ 	(*fsnpp)->mnt = mp;
+@@ -154,7 +154,7 @@
+ 		}
+ 	}
+ 
+-	kfree_type(mockfs_fsnode_t, fsnp);
++	kfree_type(struct mockfs_fsnode, fsnp);
+ done:
+ 	return rvalue;
+ }
+@@ -345,7 +345,7 @@
+ 				panic("mockfs_fsvnode failed to get ubc_mem_object for a new vnode");
+ 			}
+ 
+-			rvalue = pager_map_to_phys_contiguous(ubc_mem_object, 0, (mockfs_mnt->mockfs_memdev_base << PAGE_SHIFT), fsnp->size);
++			rvalue = pager_map_to_phys_contiguous(ubc_mem_object, 0, ((uint64_t)mockfs_mnt->mockfs_memdev_base << 12), fsnp->size);
+ 
+ 			if (rvalue) {
+ 				panic("mockfs_fsnode_vnode failed to create fictitious pages for a memory-backed device; rvalue = %d", rvalue);
+diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/mockfs_vfsops.c
+--- a/bsd/miscfs/mockfs/mockfs_vfsops.c	2026-12-08 18:51:42.268000642 +0000
++++ b/bsd/miscfs/mockfs/mockfs_vfsops.c	2026-12-08 19:24:11.896000759 +0000
+@@ -38,6 +38,9 @@
+ #include <sys/malloc.h>
+ #include <sys/mount_internal.h>
+ #include <sys/vnode_internal.h>
++#include <sys/buf.h>
++#include <mach-o/loader.h>
++#include <mach-o/fat.h>
+ 
+ static LCK_GRP_DECLARE(mockfs_mtx_grp, "mockfs-mutex");
+ 
+@@ -61,6 +64,43 @@
+  *
+  * Returns 0 on success, or an error.
+  */
++/*
++ * mockfs_check_macho:
++ *   mockfs serves the whole root device as one executable, so it would claim
++ *   any device. Accept only a Mach-O (thin or fat) image, so that a device
++ *   holding a real filesystem is left to the next filesystem in mountroot.
++ */
++static int
++mockfs_check_macho(vnode_t rvp)
++{
++	buf_t bp = NULL;
++	uint32_t magic = 0;
++	int error;
++
++	error = (int)buf_meta_bread(rvp, 0, DEV_BSIZE, NOCRED, &bp);
++	if (!error) {
++		memcpy(&magic, (const void *)buf_dataptr(bp), sizeof(magic));
++		switch (magic) {
++		case MH_MAGIC:
++		case MH_CIGAM:
++		case MH_MAGIC_64:
++		case MH_CIGAM_64:
++		case FAT_MAGIC:
++		case FAT_CIGAM:
++			break;
++		default:
++			error = EINVAL;
++			break;
++		}
++	}
++	if (bp) {
++		/* Do not leave a DEV_BSIZE block cached for the next filesystem's reads. */
++		buf_markinvalid(bp);
++		buf_brelse(bp);
++	}
++	return error;
++}
++
+ int
+ mockfs_mountroot(mount_t mp, vnode_t rvp, __unused vfs_context_t ctx)
+ {
+@@ -70,6 +110,7 @@
+ 	mockfs_fsnode_t file_fsnode = NULL;
+ 	mockfs_mount_t mockfs_mount_data = NULL;
+ 	dk_memdev_info_t memdev_info;
++	if ((rvalue = mockfs_check_macho(rvp))) return rvalue;
+ 
+ 	/*
+ 	 * TODO: Validate that the device at least LOOKS like a mach-o (has a sane header); this would prevent us
+@@ -102,7 +143,8 @@
+ 		 * For the moment, we won't try to optimize when mi_phys is true.
+ 		 */
+ 		if (!mockfs_mount_data->mockfs_physical_memory) {
+-			mockfs_mount_data->mockfs_memory_backed = memdev_info.mi_mdev;
++			/* Virtual mdev uses device I/O; only physical mdev supports direct paging. */
++			mockfs_mount_data->mockfs_memory_backed = memdev_info.mi_mdev && memdev_info.mi_phys;
+ 			mockfs_mount_data->mockfs_physical_memory = memdev_info.mi_phys;
+ 			mockfs_mount_data->mockfs_memdev_base = memdev_info.mi_base;
+ 			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
+diff -ruN pristine/bsd/pthread/yukino_pthread_compat.h migclean/bsd/pthread/yukino_pthread_compat.h
+--- a/bsd/pthread/yukino_pthread_compat.h	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_compat.h	2026-12-08 19:24:11.860000759 +0000
+@@ -0,0 +1,25 @@
++/*
++ * Compile the matching libpthread provider with its kext view of BSD headers.
++ * It owns its full ksyn_waitq_element layout; the kernel's opaque counterpart
++ * reserves this layout. All communication with private BSD state uses callbacks.
++ */
++#ifndef YUKINO_PTHREAD_COMPAT_H
++#define YUKINO_PTHREAD_COMPAT_H
++#undef BSD_KERNEL_PRIVATE
++#undef XNU_KERNEL_PRIVATE
++#define __PTHREAD_EXPOSE_INTERNALS__ 1
++#define NEEDS_SCHED_CALL_T 1
++
++/* The seven-argument kext API forwards to the eight-argument kernel vm_fault. */
++#define vm_fault vm_fault_external
++
++/* Avoid collisions with the kernel side of the callback interface. */
++#define pthread_kern yukino_pthread_kern
++#define current_uthread yukino_pthread_current_uthread
++#define pthread_start yukino_pthread_start
++#define pthread_stop yukino_pthread_stop
++
++/* os/log passes &__dso_handle as the containing Mach-O image address. */
++extern void *yukino_pthread_log_image __asm("__mh_execute_header");
++#define __dso_handle yukino_pthread_log_image
++#endif
+diff -ruN pristine/bsd/pthread/yukino_pthread_init.c migclean/bsd/pthread/yukino_pthread_init.c
+--- a/bsd/pthread/yukino_pthread_init.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_init.c	2026-12-08 19:24:11.860000759 +0000
+@@ -0,0 +1,26 @@
++/* Built-in provider: Apple libpthread-514.100.2, paired with xnu-8796.141.3. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_pthread_compat.h"
++#include "yukino_provider/kern/kern_init.c"
++
++/* Keep the provider's full layout within the kernel's reserved storage. */
++_Static_assert(sizeof(struct ksyn_waitq_element) == 56,
++    "update YukinoXNU ksyn storage in sys/pthread_internal.h");
++
++/* Restore the startup interface after compiling the provider's kext code. */
++#define XNU_KERNEL_PRIVATE 1
++#include <kern/startup.h>
++#include <pexpert/pexpert.h>
++
++__startup_func
++static void
++yukino_pthread_register(void)
++{
++    kern_return_t kr = yukino_pthread_start(NULL, NULL);
++    if (kr != KERN_SUCCESS || yukino_pthread_kern == NULL) {
++        panic("YukinoXNU: pthread provider registration failed: %d", kr);
++    }
++    kprintf("YukinoXNU pthread: libpthread-514.100.2 registered\n");
++}
++STARTUP(EARLY_BOOT, STARTUP_RANK_SECOND, yukino_pthread_register);
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/bsd/pthread/yukino_pthread_support.c migclean/bsd/pthread/yukino_pthread_support.c
+--- a/bsd/pthread/yukino_pthread_support.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_support.c	2026-12-08 19:24:11.860000759 +0000
+@@ -0,0 +1,5 @@
++/* Built-in provider: Apple libpthread-514.100.2, paired with xnu-8796.141.3. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_pthread_compat.h"
++#include "yukino_provider/kern/kern_support.c"
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/bsd/pthread/yukino_pthread_synch.c migclean/bsd/pthread/yukino_pthread_synch.c
+--- a/bsd/pthread/yukino_pthread_synch.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/pthread/yukino_pthread_synch.c	2026-12-08 19:24:11.860000759 +0000
+@@ -0,0 +1,5 @@
++/* Built-in provider: Apple libpthread-514.100.2, paired with xnu-8796.141.3. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_pthread_compat.h"
++#include "yukino_provider/kern/kern_synch.c"
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/bsd/sys/pthread_internal.h migclean/bsd/sys/pthread_internal.h
+--- a/bsd/sys/pthread_internal.h	2026-12-08 18:51:42.456000642 +0000
++++ b/bsd/sys/pthread_internal.h	2026-12-08 19:24:11.860000759 +0000
+@@ -34,7 +34,12 @@
+ 
+ struct ksyn_waitq_element {
+ #if __LP64__
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* libpthread-514.100.2 includes the trailing kwe_uth pointer. */
++	char opaque[56];
++#else
+ 	char opaque[48];
++#endif
+ #else
+ 	char opaque[32];
+ #endif
+diff -ruN pristine/bsd/sys/uio_internal.h migclean/bsd/sys/uio_internal.h
+--- a/bsd/sys/uio_internal.h	2026-12-08 18:51:42.460000642 +0000
++++ b/bsd/sys/uio_internal.h	2026-12-08 19:24:50.540000761 +0000
+@@ -196,6 +196,7 @@
+ #define P2ROUNDUP(x, align)     (-(-((long)x) & -((long)align)))
+ #endif
+ #define UIO_SIZEOF( a_iovcount ) \
++#define uio_stackbuf_t _Alignas(union iovecs) char
+ 	( P2ROUNDUP(sizeof(struct uio), sizeof(uint64_t)) \
+ 	  + UIO_SIZEOF_IOVS(a_iovcount) )
+ 
+diff -ruN pristine/bsd/vfs/kpi_vfs.c migclean/bsd/vfs/kpi_vfs.c
+--- a/bsd/vfs/kpi_vfs.c	2026-12-08 18:51:42.472000642 +0000
++++ b/bsd/vfs/kpi_vfs.c	2026-12-08 19:24:12.000000759 +0000
+@@ -78,6 +78,9 @@
+ 
+ 
+ #include <sys/param.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <pexpert/pexpert.h>
++#endif
+ #include <sys/systm.h>
+ #include <sys/proc_internal.h>
+ #include <sys/kauth.h>
+@@ -4660,6 +4663,22 @@
+ 					_err = VNOP_RENAME(fdvp, *fvpp, fcnp, tdvp, *tvpp, tcnp, ctx);
+ 				}
+ 			}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			/*
++			 * YukinoXNU bootstrap: HFS has no RENAME_SWAP, which Foundation's atomic
++			 * writes use (usermanagerd: "Failed to atomically swap writing
++			 * file: Operation not supported"). Swapping two regular files
++			 * on one volume is what exchangedata does: each name ends up
++			 * with the other file's data and attributes.
++			 */
++			int ios=0;
++			if (PE_parse_boot_argn("yukino-ios-userland",&ios,sizeof(ios)) && ios==1 &&
++			    (vfs_flags(vnode_mount(*fvpp)) & MNT_ROOTFS) && _err == ENOTSUP && flags == VFS_RENAME_SWAP && *tvpp != NULLVP &&
++			    vnode_isreg(*fvpp) && vnode_isreg(*tvpp) &&
++			    vnode_mount(*fvpp) == vnode_mount(*tvpp)) {
++				_err = VNOP_EXCHANGE(*fvpp, *tvpp, 0, ctx);
++			}
++#endif
+ 		} else {
+ 			_err = VNOP_RENAME(fdvp, *fvpp, fcnp, tdvp, *tvpp, tcnp, ctx);
+ 		}
+diff -ruN pristine/bsd/vfs/vfs_subr.c migclean/bsd/vfs/vfs_subr.c
+--- a/bsd/vfs/vfs_subr.c	2026-12-08 18:51:42.480000642 +0000
++++ b/bsd/vfs/vfs_subr.c	2026-12-08 19:24:11.956000759 +0000
+@@ -1250,6 +1250,13 @@
+ 
+ 		mp = vfs_rootmountalloc_internal(vfsp, "root_device");
+ 		mp->mnt_devvp = rootvp;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		/* A writable prepared HFS root is explicit. The block adapter has
++		 * already bounded physical writes to the selected GPT root interval. */
++		int writable_root=0;
++		if (PE_parse_boot_argn("yukino-root-rw",&writable_root,sizeof(writable_root)) && writable_root==1)
++			mp->mnt_flag &= ~MNT_RDONLY;
++#endif
+ 
+ 		if (vfsp->vfc_mountroot) {
+ 			error = (*vfsp->vfc_mountroot)(mp, rootvp, ctx);
+diff -ruN pristine/bsd/vm/vm_unix.c migclean/bsd/vm/vm_unix.c
+--- a/bsd/vm/vm_unix.c	2026-12-08 18:51:42.484000642 +0000
++++ b/bsd/vm/vm_unix.c	2026-12-08 19:24:11.960000759 +0000
+@@ -1629,6 +1629,11 @@
+ 			    tc_type == kTCTypeEngineering));
+ 		}
+ 		if (!in_trust_cache) {
++			/* A pinned cache still takes all root/file checks below. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			extern bool yukino_ios_pinned_shared_cache(vnode_t);
++			if (!yukino_ios_pinned_shared_cache(srfmp->vp))
++#endif
+ 			SHARED_REGION_TRACE_ERROR(
+ 				("shared_region: %p [%d(%s)] map(%p:'%s'): "
+ 				"not in trust cache\n",
+@@ -1692,7 +1697,13 @@
+ 				goto done;
+ 			}
+ 
+-			if (!(va.va_flags & SF_RESTRICTED)) {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			extern bool yukino_ios_pinned_shared_cache(vnode_t);
++			bool pinned_bootstrap = yukino_ios_pinned_shared_cache(srfmp->vp);
++#else
++			bool pinned_bootstrap = false;
++#endif
++			if (!(va.va_flags & SF_RESTRICTED) && !pinned_bootstrap) {
+ 				/*
+ 				 * CSR is not configured in CSR_ALLOW_UNRESTRICTED_FS mode, and
+ 				 * the shared cache file is NOT SIP-protected, so reject the
+@@ -1910,6 +1921,10 @@
+ 
+ 	/* map the file(s) into that shared region's submap */
+ 	kr = vm_shared_region_map_file(shared_region, files_count, sr_file_mappings);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (kr == KERN_SUCCESS && proc_getpid(p) == 1)
++		printf("YukinoXNU: launchd shared cache mapped files=%u\n", files_count);
++#endif
+ 	if (kr != KERN_SUCCESS) {
+ 		SHARED_REGION_TRACE_ERROR(("shared_region: %p [%d(%s)] map(): "
+ 		    "vm_shared_region_map_file() failed kr=0x%x\n",
+diff -ruN pristine/bsd/yukino_hfs/yukino_hfs_compat.h migclean/bsd/yukino_hfs/yukino_hfs_compat.h
+--- a/bsd/yukino_hfs/yukino_hfs_compat.h	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/yukino_hfs/yukino_hfs_compat.h	2026-12-08 19:24:11.896000759 +0000
+@@ -0,0 +1,32 @@
++/*
++ * Compile Apple's HFS kext sources inside YukinoXNU the way the kext is built:
++ * with the kext (KPI) view of the kernel headers, and with only HFS's own
++ * kext-config.h deciding features. The kernel's -DCONFIG_* options are not
++ * visible to a kext build, so the ones HFS tests are cleared first. YukinoXNU
++ * has no AppleKeyStore, so content protection stays off.
++ */
++#ifndef YUKINO_HFS_COMPAT_H
++#define YUKINO_HFS_COMPAT_H
++#if defined(__clang__)
++/* Keep legacy-provider diagnostics local to the original HFS translation units. */
++#pragma clang diagnostic ignored "-Waddress-of-packed-member"
++#pragma clang diagnostic ignored "-Wdeprecated-non-prototype"
++#pragma clang diagnostic ignored "-Wmisleading-indentation"
++#endif
++#undef BSD_KERNEL_PRIVATE
++#undef XNU_KERNEL_PRIVATE
++#undef CONFIG_PROTECT
++#undef CONFIG_SEARCHFS
++#undef CONFIG_HFS_DIRLINK
++#undef CONFIG_SECLUDED_RENAME
++#undef CONFIG_MACF
++#undef CONFIG_HFS_RBTREE
++#undef QUOTA
++#undef NAMEDSTREAMS
++#undef FIFO
++#undef HFS_COMPRESSION
++#include "core/kext-config.h"
++
++/* Built in, not a loadable kext (see yukino_hfs_iokit.c). */
++#define OSKextGetCurrentLoadTag yukino_hfs_current_load_tag
++#endif
+diff -ruN pristine/bsd/yukino_hfs/yukino_hfs_iokit.c migclean/bsd/yukino_hfs/yukino_hfs_iokit.c
+--- a/bsd/yukino_hfs/yukino_hfs_iokit.c	1970-01-01 00:00:00.000000000 +0000
++++ b/bsd/yukino_hfs/yukino_hfs_iokit.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,132 @@
++/*
++ * Built-in replacement for HFS's IOKit glue (core/hfs_iokit.cpp and
++ * hfs_encodings/hfs_encodings_kext.cpp) on YukinoXNU.
++ *
++ * On Apple platforms HFS is a kext: IOKit matches its IOService on
++ * IOResources and start() registers the filesystem. YukinoXNU links HFS into
++ * the kernel instead, so bsd_init calls yukino_hfs_register() right after
++ * vfsinit(), before the root filesystem is mounted. The registration is the
++ * kext's start() sequence.
++ *
++ * The helpers that query IOKit storage keep their answers for YukinoXNU, which
++ * has no IOStorageFamily and therefore no IOMedia objects: nothing is
++ * ejectable and no media carries an external journal. The platform expert
++ * publishes no serial number. Content protection (AppleKeyStore) is not
++ * built (yukino_hfs_compat.h).
++ */
++#include <libkern/OSKextLib.h>
++#include <pexpert/pexpert.h>
++#include <sys/sysctl.h>
++
++#include "hfs.h"
++#include "hfs_cnode.h"
++#include "hfs_dbg.h"
++#include "hfs_iokit.h"
++#include "hfs_encodings/hfs_encodings_internal.h"
++
++#ifndef panic_on_assert
++bool panic_on_assert;
++#endif
++
++#if DEBUG
++bool hfs_corruption_panics = true;
++#endif
++
++extern struct vnodeopv_desc hfs_vnodeop_opv_desc;
++extern struct vnodeopv_desc hfs_specop_opv_desc;
++extern struct vnodeopv_desc hfs_fifoop_opv_desc;
++extern struct vfsops hfs_vfsops;
++
++void yukino_hfs_register(void);
++
++static vfstable_t yukino_hfs_vfs_handle;
++
++void
++yukino_hfs_register(void)
++{
++#ifndef panic_on_assert
++	panic_on_assert = PE_i_can_has_kernel_configuration() & kPEICanHasAssertions;
++#endif
++
++#if DEBUG
++	PE_parse_boot_argn("hfs_corruption_panics", &hfs_corruption_panics, sizeof(hfs_corruption_panics));
++#endif
++
++	/* The HFSEncodings kext's start(): its converters must exist before any mount. */
++	hfs_converterinit();
++
++	struct vnodeopv_desc *op_descs[] = {
++		&hfs_vnodeop_opv_desc,
++		&hfs_specop_opv_desc,
++#if FIFO
++		&hfs_fifoop_opv_desc,
++#endif
++	};
++
++#ifndef VFS_TBLVNOP_SECLUDE_RENAME
++#define VFS_TBLVNOP_SECLUDE_RENAME 0
++#endif
++
++	struct vfs_fsentry vfe = {
++		.vfe_vfsops = &hfs_vfsops,
++		.vfe_vopcnt = sizeof(op_descs) / sizeof(op_descs[0]),
++		.vfe_opvdescs = op_descs,
++		.vfe_fsname = "hfs",
++		.vfe_flags = (VFS_TBLNOTYPENUM | VFS_TBLLOCALVOL | VFS_TBLREADDIR_EXTENDED
++		    | VFS_TBL64BITREADY | VFS_TBLVNOP_PAGEOUTV2 | VFS_TBLVNOP_PAGEINV2
++		    | VFS_TBLTHREADSAFE | VFS_TBLCANMOUNTROOT | VFS_TBLVNOP_SECLUDE_RENAME
++		    | VFS_TBLNATIVEXATTR)
++	};
++
++	int ret = vfs_fsadd(&vfe, &yukino_hfs_vfs_handle);
++	if (ret) {
++		panic("YukinoXNU HFS: vfs_fsadd failed: %d", ret);
++	}
++
++	hfs_init_zones();
++	hfs_sysctl_register();
++
++	uint32_t num_cpus;
++	size_t sz = sizeof(num_cpus);
++
++	if (sysctlbyname("hw.physicalcpu", &num_cpus, &sz, NULL, 0) == 0) {
++		if ((2 * num_cpus) > MAX_CACHED_ORIGINS_DEFAULT) {
++			_hfs_max_origins = 2 * num_cpus;
++			_hfs_max_file_origins = 2 * num_cpus;
++		} else if ((2 * num_cpus) > MAX_CACHED_FILE_ORIGINS_DEFAULT) {
++			_hfs_max_file_origins = 2 * num_cpus;
++		}
++	}
++
++	printf("YukinoXNU HFS: hfs-627.100.6 registered\n");
++}
++
++/* Built in, not a loadable kext: there is no kext to retain per mount. */
++OSKextLoadTag
++yukino_hfs_current_load_tag(void)
++{
++	return kOSKextInvalidLoadTag;
++}
++
++int
++hfs_is_ejectable(__unused const char *cdev_name)
++{
++	return 0;
++}
++
++void
++hfs_iterate_media_with_content(__unused const char *content_uuid_cstring,
++    __unused int (*func)(const char *bsd_name, const char *uuid_str, void *arg),
++    __unused void *arg)
++{
++}
++
++kern_return_t
++hfs_get_platform_serial_number(char *serial_number_str, uint32_t len)
++{
++	if (len < 1) {
++		return 0;
++	}
++	serial_number_str[0] = '\0';
++	return KERN_NOT_SUPPORTED;
++}
+diff -ruN pristine/config/MASTER migclean/config/MASTER
+--- a/config/MASTER	2026-12-08 18:51:42.484000642 +0000
++++ b/config/MASTER	2026-12-08 19:24:11.896000759 +0000
+@@ -112,6 +112,7 @@
+ #	4.4 filesystems
+ #
+ options		MOCKFS		# Boot from an executable	# <mockfs>
++options		YUKINO_HFS	# Built-in Apple OSS HFS	# <yukino_hfs>
+ options		FIFO		# fifo support			# <fifo>
+ options		FDESC		# fdesc_fs support		# <fdesc>
+ options		DEVFS		# devfs support			# <devfs>
+diff -ruN pristine/config/MASTER.arm64.MacOSX migclean/config/MASTER.arm64.MacOSX
+--- a/config/MASTER.arm64.MacOSX	2026-12-08 18:51:42.488000642 +0000
++++ b/config/MASTER.arm64.MacOSX	2026-12-08 19:24:50.540000761 +0000
+@@ -12,6 +12,8 @@
+ #
+ ######################################################################
+ #  Standard Apple OS Configurations:
++#  KERNEL_BASE =    [ arm64 nos_arm_asm nos_arm_pmap config_pmap_ppl medium msgb_large config_requires_u32_munging config_delay_idle_sleep config_proc_udata_storage config_uexc config_darkboot ARM_EXTRAS_BASE ]
++#  BSD_BASE =       [ mach_bsd sysv_sem sysv_msg sysv_shm config_netboot config_imageboot psynch config_proc_uuid_policy config_coredump config_personas ]
+ #  -------- ----- -- ---------------
+ #
+ #if MASTER_CONFIG_ENABLE_EXCLAVES
+@@ -29,7 +31,7 @@
+ #  BSD_RELEASE =    [ BSD_BASE ]
+ #  BSD_DEV =        [ BSD_BASE config_vnguard ]
+ #  BSD_DEBUG =      [ BSD_BASE config_vnguard ]
+-#  FILESYS_BASE =   [ devfs fdesc fifo fs_compression config_protect config_mnt_rootsnap config_rosv_startup config_mount_vm config_mount_prebootrecovery config_basesystemroot config_fse quota namedstreams config_imgsrc_access config_triggers config_ext_resolver config_searchfs config_volfs config_appledouble nullfs config_mnt_suid config_firmlinks config_dataless_files config_union_mounts config_file_leases ]
++#  FILESYS_BASE =   [ devfs fdesc fifo mockfs yukino_hfs fs_compression config_protect config_mnt_rootsnap config_rosv_startup config_mount_vm config_mount_prebootrecovery config_basesystemroot config_fse quota namedstreams config_imgsrc_access config_triggers config_searchfs config_volfs config_appledouble nullfs bindfs config_mnt_suid config_firmlinks config_dataless_files config_union_mounts config_file_leases ]
+ #  FILESYS_RELEASE= [ FILESYS_BASE ]
+ #  FILESYS_DEV =    [ FILESYS_BASE config_iocount_trace ]
+ #  FILESYS_DEBUG =  [ FILESYS_BASE config_iocount_trace ]
+@@ -56,6 +58,7 @@
+ #  IOKIT_DEBUG =    [ IOKIT_BASE iotracking ]
+ #  LIBKERN_BASE =   [ libkerncpp config_blocks config_kec_fips crypto_sha2 config_img4 ]
+ #  LIBKERN_RELEASE =[ LIBKERN_BASE zlib ]
++#  PERF_DBG_BASE =  [ config_dtrace mach_kdp config_serial_kdp kdp_interactive_debugging config_kdp_coredump_encryption config_pervasive_energy PERFMON_BASE ]
+ #  LIBKERN_DEV =    [ LIBKERN_BASE zlib iotracking ]
+ #  LIBKERN_DEBUG =  [ LIBKERN_BASE zlib iotracking ]
+ #if SOC_IS_VIRTUALIZED
+@@ -69,7 +72,7 @@
+ #  PERF_DBG_DEBUG = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger sched_hygiene_debug config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
+ #  PERF_DBG_KASAN = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
+ #if SOC_IS_VIRTUALIZED
+-#  PARAVIRT_BASE =  [ config_pv_ticket ]
++#  PARAVIRT_BASE =  [ ]
+ #else
+ #  PARAVIRT_BASE =  [ ]
+ #endif /*SOC_IS_VIRTUALIZED*/
+diff -ruN pristine/iokit/bsddev/IOKitBSDInit.cpp migclean/iokit/bsddev/IOKitBSDInit.cpp
+--- a/iokit/bsddev/IOKitBSDInit.cpp	2026-12-08 18:51:42.544000642 +0000
++++ b/iokit/bsddev/IOKitBSDInit.cpp	2026-12-08 19:24:11.912000759 +0000
+@@ -703,6 +703,16 @@
+ 
+ 	int xchar, dchar;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	int test_init = 0;
++	char ram_root[16] = {};
++	/* The explicit md0 test root uses built-in mockfs/devfs and no storage
++	 * kexts. With no IOBSD-matching personalities there is nothing to wait
++	 * for; retain the original barrier for every other boot profile. */
++	bool builtin_ram_root = PE_parse_boot_argn("yukino-test-init", &test_init, sizeof(test_init)) && test_init &&
++	    PE_parse_boot_argn("rd", ram_root, sizeof(ram_root)) && (!strcmp(ram_root, "md0") || !strcmp(ram_root, "yukino0"));
++	if (!builtin_ram_root) {
++#endif
+ 	// stall here for anyone matching on the IOBSD resource to finish (filesystems)
+ 	matching = IOService::serviceMatching(gIOResourcesKey);
+ 	assert(matching);
+@@ -715,6 +725,9 @@
+ 	}
+ 	matching->release();
+ 	matching = NULL;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	}
++#endif
+ 
+ 	if (mountAttempts++) {
+ 		IOLog("mount(%d) failed\n", mountAttempts);
+@@ -799,6 +812,19 @@
+ //	Now check if we are trying to root on a memory device
+ //
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (!strcmp(rdBootVar,"yukino0")) {
++		extern int yukino_storage_rootdev(dev_t *);
++		OSSafeReleaseNULL(matching);
++		int error=yukino_storage_rootdev(root);
++		if (error) panic("YukinoXNU: block root unavailable: %d",error);
++		strlcpy(rootName,"yukino0",rootNameSize);
++		IOLog("BSD root: %s, major %d, minor %d\n",rootName,major(*root),minor(*root));
++		*oflags=0;
++		goto iofrootx;
++	}
++#endif
++
+ 	if ((rdBootVar[0] == 'm') && (rdBootVar[1] == 'd') && (rdBootVar[3] == 0)) {
+ 		dchar = xchar = rdBootVar[2];                                                   /* Get the actual device */
+ 		if ((xchar >= '0') && (xchar <= '9')) {
+@@ -1572,6 +1598,9 @@
+ 	if (task == kernel_task || entitlement == NULL || value == NULL) {
+ 		return false;
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (amfi == NULL) return false;
++#endif
+ 	proc_t proc = (proc_t)get_bsdtask_info(task);
+ 
+ 	if (proc == NULL) {
+@@ -1615,6 +1644,9 @@
+ 	if (task == kernel_task || entitlement == NULL) {
+ 		return false;
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (amfi == NULL) return false;
++#endif
+ 	proc_t proc = (proc_t)get_bsdtask_info(task);
+ 
+ 	if (proc == NULL) {
+@@ -1695,6 +1727,9 @@
+ 	if (task == kernel_task || entitlement == NULL) {
+ 		return NULL;
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (amfi == NULL) return NULL;
++#endif
+ 	proc_t proc = (proc_t)get_bsdtask_info(task);
+ 
+ 	if (proc == NULL) {
+diff -ruN pristine/iokit/conf/files.arm64 migclean/iokit/conf/files.arm64
+--- a/iokit/conf/files.arm64	2026-12-08 18:51:42.544000642 +0000
++++ b/iokit/conf/files.arm64	2026-12-08 19:24:12.052000759 +0000
+@@ -6,3 +6,42 @@
+ # SMP
+ iokit/Kernel/arm/AppleARMSMP.cpp    					optional iokitcpp
+ 
++iokit/Kernel/arm/YukinoPlatformExpert.cpp optional iokitcpp
++iokit/Kernel/arm/YukinoCPU.cpp optional iokitcpp
++
++iokit/Kernel/arm/YukinoEntitlements.cpp                         optional iokitcpp
++
++libkern/yukino/kernel_keystore.cpp optional iokitcpp
++
++libkern/yukino/kernel_watchdog.cpp optional iokitcpp
++
++libkern/yukino/kernel_surface.cpp optional iokitcpp
++libkern/yukino/kernel_framebuffer.cpp optional iokitcpp
++
++libkern/yukino/kernel_hid.cpp optional iokitcpp
++iokit/Kernel/arm/yukino_hid/IOHIDEvent.cpp optional iokitcpp
++iokit/Kernel/arm/yukino_hid/IOHIDEventServiceQueue.cpp optional iokitcpp
++iokit/Kernel/arm/yukino_hid/IOHIDEventServiceUserClient.cpp optional iokitcpp
++libkern/yukino/kernel_battery.cpp optional iokitcpp
++libkern/yukino/bq28z610.c optional iokitcpp
++libkern/yukino/mt6375.c optional iokitcpp
++libkern/yukino/i2c_mediatek.c optional iokitcpp
++libkern/yukino/kernel_i2c.c optional iokitcpp
++libkern/yukino/xnu_power.c optional iokitcpp
++libkern/yukino/kernel_wifi.cpp optional iokitcpp
++libkern/yukino/firmware.c optional iokitcpp
++libkern/yukino/bundle.c optional iokitcpp
++libkern/yukino/mt6639.c optional iokitcpp
++libkern/yukino/mediatek_gen3.c optional iokitcpp
++libkern/yukino/platform_pcie.c optional iokitcpp
++libkern/yukino/xnu_wifi.c optional iokitcpp
++libkern/yukino/gpio_mediatek.c optional iokitcpp
++libkern/yukino/power.c optional iokitcpp
++libkern/yukino/rom.c optional iokitcpp
++libkern/yukino/command.c optional iokitcpp
++libkern/yukino/wfdma.c optional iokitcpp
++libkern/yukino/kernel_dma.c optional iokitcpp
++libkern/yukino/runtime.c optional iokitcpp
++libkern/yukino/read.c optional iokitcpp
++libkern/yukino/nvram.c optional iokitcpp
++
+diff -ruN pristine/iokit/Kernel/arm/YukinoEntitlements.cpp migclean/iokit/Kernel/arm/YukinoEntitlements.cpp
+--- a/iokit/Kernel/arm/YukinoEntitlements.cpp	1970-01-01 00:00:00.000000000 +0000
++++ b/iokit/Kernel/arm/YukinoEntitlements.cpp	2026-12-08 19:24:11.904000759 +0000
+@@ -0,0 +1,184 @@
++/*
++ * Entitlements for the YUKINO_EXPERIMENTAL_CLANG built-in AMFI interface (bsd/kern/yukino_amfi.c).
++ *
++ * Apple's AMFI keeps a CoreEntitlements context per code signature; that
++ * library is closed. Here each signature with an XML entitlements blob gets
++ * a YukinoEntitlements object: the blob parsed into an OSDictionary (the
++ * representation IOKit and the kernel KPIs hand out) plus the original XML,
++ * which csops(CS_OPS_ENTITLEMENTS_BLOB) returns. The blob was already
++ * checked against the code directory by csblob_get_entitlements().
++ */
++#include <pexpert/arm64/board_config.h>
++
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <IOKit/IOLib.h>
++#include <libkern/c++/OSArray.h>
++#include <libkern/c++/OSBoolean.h>
++#include <libkern/c++/OSDictionary.h>
++#include <libkern/c++/OSString.h>
++#include <libkern/c++/OSUnserialize.h>
++#include <kern/cs_blobs.h>
++
++class YukinoEntitlements : public OSObject {
++	OSDeclareDefaultStructors(YukinoEntitlements);
++
++public:
++	OSDictionary *dict;
++	CS_GenericBlob *xml;            /* the signature's blob, header included */
++	size_t xml_len;
++
++	bool init(void) APPLE_KEXT_OVERRIDE;
++	void free(void) APPLE_KEXT_OVERRIDE;
++};
++
++OSDefineMetaClassAndStructors(YukinoEntitlements, OSObject);
++
++bool
++YukinoEntitlements::init(void)
++{
++	return OSObject::init();
++}
++
++void
++YukinoEntitlements::free(void)
++{
++	OSSafeReleaseNULL(dict);
++	if (xml) {
++		kfree_data(xml, xml_len);
++		xml = NULL;
++	}
++	OSObject::free();
++}
++
++static YukinoEntitlements *
++yukino_ent(const void *obj)
++{
++	return OSDynamicCast(YukinoEntitlements, (OSObject *)(uintptr_t)obj);
++}
++
++extern "C" {
++/* Parsed entitlements for one XML blob (header included), or NULL. Retained. */
++void *
++yukino_entitlements_create(const CS_GenericBlob *blob, size_t blob_len)
++{
++	if (blob == NULL || blob_len <= sizeof(CS_GenericBlob) || blob_len > 65536 ||
++	    ntohl(blob->magic) != CSMAGIC_EMBEDDED_ENTITLEMENTS ||
++	    ntohl(blob->length) != blob_len) {
++		return NULL;
++	}
++
++	/* OSUnserializeXML needs a terminating NUL inside the buffer. */
++	size_t text_len = blob_len - sizeof(CS_GenericBlob);
++	char *text = (char *)kalloc_data(text_len + 1, Z_WAITOK);
++	if (text == NULL) {
++		return NULL;
++	}
++	memcpy(text, blob->data, text_len);
++	text[text_len] = '\0';
++	OSObject *parsed = OSUnserializeXML(text, text_len + 1);
++	kfree_data(text, text_len + 1);
++
++	OSDictionary *dict = OSDynamicCast(OSDictionary, parsed);
++	if (dict == NULL) {
++		OSSafeReleaseNULL(parsed);
++		return NULL;
++	}
++
++	YukinoEntitlements *ent = OSTypeAlloc(YukinoEntitlements);
++	CS_GenericBlob *xml = (CS_GenericBlob *)kalloc_data(blob_len, Z_WAITOK);
++	if (ent == NULL || !ent->init() || xml == NULL) {
++		OSSafeReleaseNULL(ent);
++		if (xml) {
++			kfree_data(xml, blob_len);
++		}
++		dict->release();
++		return NULL;
++	}
++	memcpy(xml, blob, blob_len);
++	ent->dict = dict;
++	ent->xml = xml;
++	ent->xml_len = blob_len;
++	return ent;
++}
++
++/* The entitlements as an OSDictionary. Retained. */
++void *
++yukino_entitlements_copy_dict(const void *obj)
++{
++	YukinoEntitlements *ent = yukino_ent(obj);
++	if (ent == NULL) {
++		return NULL;
++	}
++	ent->dict->retain();
++	return ent->dict;
++}
++
++/* A kalloc_data copy of the XML blob; the caller frees it (blob length). */
++bool
++yukino_entitlements_copy_xml(const void *obj, CS_GenericBlob **out)
++{
++	YukinoEntitlements *ent = yukino_ent(obj);
++	if (ent == NULL || out == NULL) {
++		return false;
++	}
++	CS_GenericBlob *copy = (CS_GenericBlob *)kalloc_data(ent->xml_len, Z_WAITOK);
++	if (copy == NULL) {
++		return false;
++	}
++	memcpy(copy, ent->xml, ent->xml_len);
++	*out = copy;
++	return true;
++}
++
++/* name is true (a boolean entitlement). */
++bool
++yukino_entitlements_bool(const void *obj, const char *name)
++{
++	YukinoEntitlements *ent = yukino_ent(obj);
++	return ent != NULL && name != NULL && ent->dict->getObject(name) == kOSBooleanTrue;
++}
++
++/* name is the string value, or an array containing it. */
++bool
++yukino_entitlements_string(const void *obj, const char *name, const char *value)
++{
++	YukinoEntitlements *ent = yukino_ent(obj);
++	if (ent == NULL || name == NULL || value == NULL) {
++		return false;
++	}
++	OSObject *v = ent->dict->getObject(name);
++	OSString *s = OSDynamicCast(OSString, v);
++	if (s != NULL) {
++		return s->isEqualTo(value);
++	}
++	OSArray *a = OSDynamicCast(OSArray, v);
++	for (unsigned int i = 0; a != NULL && i < a->getCount(); i++) {
++		s = OSDynamicCast(OSString, a->getObject(i));
++		if (s != NULL && s->isEqualTo(value)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++/* Number of entitlements. */
++unsigned int
++yukino_entitlements_count(const void *obj)
++{
++	YukinoEntitlements *ent = yukino_ent(obj);
++	return ent != NULL ? ent->dict->getCount() : 0;
++}
++
++/* The value of name, or NULL. Retained. */
++void *
++yukino_entitlements_copy_object(const void *obj, const char *name)
++{
++	YukinoEntitlements *ent = yukino_ent(obj);
++	OSObject *v = ent != NULL && name != NULL ? ent->dict->getObject(name) : NULL;
++	if (v != NULL) {
++		v->retain();
++	}
++	return v;
++}
++}
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/iokit/Kernel/IOPMrootDomain.cpp migclean/iokit/Kernel/IOPMrootDomain.cpp
+--- a/iokit/Kernel/IOPMrootDomain.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOPMrootDomain.cpp	2026-12-08 19:24:11.784000759 +0000
+@@ -445,6 +445,42 @@
+ 	uint32_t    value;
+ };
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* Generic Clang cannot reflect record members. These pinned, scalar-only
++ * records are the only explicit OSData value exceptions; unknown records
++ * remain mixed. Member summaries and sizes fail compilation if they change. */
++template <> struct yukino_type_summary<AggressivesRecord> {
++    static_assert(sizeof(AggressivesRecord) == 12, "AggressivesRecord layout changed");
++    static constexpr unsigned long value =
++        yukino_type_summary<decltype(AggressivesRecord::flags)>::value |
++        yukino_type_summary<decltype(AggressivesRecord::type)>::value |
++        yukino_type_summary<decltype(AggressivesRecord::value)>::value;
++};
++template <> struct yukino_type_summary<IOPMCalendarStruct> {
++    static_assert(sizeof(IOPMCalendarStruct) == 12, "IOPMCalendarStruct layout changed");
++    static constexpr unsigned long value =
++        yukino_type_summary<decltype(IOPMCalendarStruct::year)>::value |
++        yukino_type_summary<decltype(IOPMCalendarStruct::month)>::value |
++        yukino_type_summary<decltype(IOPMCalendarStruct::day)>::value |
++        yukino_type_summary<decltype(IOPMCalendarStruct::hour)>::value |
++        yukino_type_summary<decltype(IOPMCalendarStruct::minute)>::value |
++        yukino_type_summary<decltype(IOPMCalendarStruct::second)>::value |
++        yukino_type_summary<decltype(IOPMCalendarStruct::selector)>::value;
++};
++template <> struct yukino_type_summary<PMStatsBounds> {
++    static_assert(sizeof(PMStatsBounds) == 16, "PMStatsBounds layout changed");
++    static constexpr unsigned long value =
++        yukino_type_summary<decltype(PMStatsBounds::start)>::value |
++        yukino_type_summary<decltype(PMStatsBounds::stop)>::value;
++};
++template <> struct yukino_type_summary<PMStatsStruct> {
++    static_assert(sizeof(PMStatsStruct) == 32, "PMStatsStruct layout changed");
++    static constexpr unsigned long value =
++        yukino_type_summary<decltype(PMStatsStruct::hibWrite)>::value |
++        yukino_type_summary<decltype(PMStatsStruct::hibRead)>::value;
++};
++#endif
++
+ struct AggressivesRequest {
+ 	queue_chain_t           chain;
+ 	uint32_t                options;
+diff -ruN pristine/iokit/Kernel/IOPolledInterface.cpp migclean/iokit/Kernel/IOPolledInterface.cpp
+--- a/iokit/Kernel/IOPolledInterface.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOPolledInterface.cpp	2026-12-08 19:24:11.784000759 +0000
+@@ -46,6 +46,15 @@
+ 
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++template <> struct yukino_type_summary<IOPolledFileExtent> {
++    static_assert(sizeof(IOPolledFileExtent) == 16, "IOPolledFileExtent layout changed");
++    static constexpr unsigned long value =
++        yukino_type_summary<decltype(IOPolledFileExtent::start)>::value |
++        yukino_type_summary<decltype(IOPolledFileExtent::length)>::value;
++};
++#endif
++
+ OSDefineMetaClassAndAbstractStructors(IOPolledInterface, OSObject);
+ 
+ OSMetaClassDefineReservedUsedX86(IOPolledInterface, 0);
+diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cpp
+--- a/iokit/Kernel/IOService.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOService.cpp	2026-12-08 19:24:11.872000759 +0000
+@@ -5396,7 +5396,9 @@
+ 	bool                wasHiding;
+ 
+ 	iomediaClass = OSMetaClass::getMetaClassWithName(gIOMediaKey);
++#if !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	assert(iomediaClass);
++#endif
+ 
+ 	LOCKWRITENOTIFY();
+ 	wasHiding = gIOServiceHideIOMedia;
+@@ -5405,6 +5407,11 @@
+ 	}
+ 	UNLOCKNOTIFY();
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Without IOStorageFamily no media can be hidden or unhidden. */
++	if (!iomediaClass) wasHiding = false;
++#endif
++
+ 	FindRootMediaContext ctx = { .services = NULL, .parent = parent };
+ 
+ 	if (wasHiding) {
+@@ -5449,7 +5456,12 @@
+ 	bool unhide;
+ 
+ 	ioblockstoragedriverClass = OSMetaClass::getMetaClassWithName(gIOBlockStorageDriverKey);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* RAM mdev is not block storage and has no IOStorageFamily parent. */
++	if (!ioblockstoragedriverClass) root = NULL;
++#else
+ 	assert(ioblockstoragedriverClass);
++#endif
+ 
+ 	while (root) {
+ 		if (root->metaCast(ioblockstoragedriverClass)) {
+diff -ruN pristine/iokit/Kernel/IOStartIOKit.cpp migclean/iokit/Kernel/IOStartIOKit.cpp
+--- a/iokit/Kernel/IOStartIOKit.cpp	2026-12-08 18:51:42.536000642 +0000
++++ b/iokit/Kernel/IOStartIOKit.cpp	2026-12-08 19:24:11.880000759 +0000
+@@ -79,6 +79,18 @@
+ 
+ 	IOService::waitForService(
+ 		IOService::resourceMatching("IORTC"), &t );
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	int no_rtc = 0;
++	PE_parse_boot_argn("yukino-no-rtc", &no_rtc, sizeof(no_rtc));
++	if (no_rtc) {
++		/* Preserve real platform/resource synchronization without waiting for
++		 * an RTC driver that this bring-up profile does not supply. */
++		IOService *platform = IOService::waitForService(
++		    IOService::serviceMatching("IOPlatformExpert"), &t);
++		if (!platform) panic("YukinoXNU: platform startup timed out");
++		printf("YukinoXNU: RTC unavailable; calendar starts at epoch\n");
++	} else
++#endif
+ #if defined(__i386__) || defined(__x86_64__)
+ 	IOService::waitForService(
+ 		IOService::resourceMatching("IONVRAM"), &t );
+diff -ruN pristine/iokit/Kernel/IOUserClient.cpp migclean/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp	2026-12-08 18:51:42.540000642 +0000
++++ b/iokit/Kernel/IOUserClient.cpp	2026-12-08 19:24:11.892000759 +0000
+@@ -1585,6 +1585,9 @@
+ 	if (task == kernel_task || entitlement == NULL) {
+ 		return NULL;
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (amfi == NULL) return NULL;
++#endif
+ 	proc_t proc = (proc_t)get_bsdtask_info(task);
+ 
+ 	if (proc == NULL) {
+diff -ruN pristine/iokit/KernelConfigTables.cpp migclean/iokit/KernelConfigTables.cpp
+--- a/iokit/KernelConfigTables.cpp	2026-12-08 18:51:42.540000642 +0000
++++ b/iokit/KernelConfigTables.cpp	2026-12-08 19:24:12.036000759 +0000
+@@ -34,6 +34,29 @@
+ 
+ const char * gIOKernelConfigTables =
+     "("
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    "   { 'IOClass' = YukinoPlatformExpert;"
++    "     'IOProviderClass' = IOPlatformExpertDevice;"
++    "     'IONameMatch' = 'yukino,arm64'; 'IOProbeScore' = 10000:32; },"
++    "   { 'IOClass' = YukinoCPU; 'IOProviderClass' = IOPlatformDevice;"
++    "     'IONameMatch' = 'arm,armv8'; 'IOProbeScore' = 10000:32; },"
++    "   { 'IOClass' = AppleKeyStore; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = AppleKeyStore; },"
++    "   { 'IOClass' = IOWatchdog; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = IOWatchdog; },"
++    "   { 'IOClass' = IOCoreSurfaceRoot; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = IOCoreSurfaceRoot; },"
++    "   { 'IOClass' = AppleCLCD; 'IOProviderClass' = IOPlatformDevice;"
++    "     'IONameMatch' = 'yukino,framebuffer'; },"
++    "   { 'IOClass' = YukinoHIDButtons; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = YukinoHIDButtons; },"
++    "   { 'IOClass' = YukinoHIDTouch; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = YukinoHIDTouch; },"
++    "   { 'IOClass' = AppleSmartBattery; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = AppleSmartBattery; },"
++    "   { 'IOClass' = YukinoWiFiHardware; 'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = YukinoWiFiHardware; },"
++#endif
+     "   {"
+     "     'IOClass'         = IOPanicPlatform;"
+     "     'IOProviderClass' = IOPlatformExpertDevice;"
+diff -ruN pristine/libkern/c++/OSKext.cpp migclean/libkern/c++/OSKext.cpp
+--- a/libkern/c++/OSKext.cpp	2026-12-08 18:51:42.552000642 +0000
++++ b/libkern/c++/OSKext.cpp	2026-12-08 19:24:11.788000759 +0000
+@@ -273,6 +273,15 @@
+ 		uint32_t sect_size;
+ 	} sections[0];
+ } osLogDataHeaderRef;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++template <> struct yukino_type_summary<osLogDataHeader> {
++    static_assert(sizeof(osLogDataHeader) == 8, "osLogDataHeader layout changed");
++    static constexpr unsigned long value =
++        yukino_type_summary<decltype(osLogDataHeader::version)>::value |
++        yukino_type_summary<decltype(osLogDataHeader::sect_count)>::value;
++};
++#endif
++
+ 
+ /*********************************************************************
+ * MkextEntryRef describes the contents of an OSData object
+@@ -11087,6 +11096,7 @@
+ #pragma mark Profile-Guided-Optimization Support
+ #endif
+ 
++#if PGO
+ // #include <InstrProfiling.h>
+ extern "C" {
+ uint64_t __llvm_profile_get_size_for_buffer_internal(
+@@ -11213,6 +11223,8 @@
+ 	return position;
+ }
+ 
++#endif /* PGO */
++
+ int
+ OSKextGrabPgoDataLocked(OSKext *kext,
+     bool metadata,
+@@ -11221,6 +11233,7 @@
+     char *pBuffer,
+     uint64_t bufferSize)
+ {
++#if PGO
+ 	int err = 0;
+ 
+ 	kernel_section_t *sect_prf_data = NULL;
+@@ -11312,6 +11325,11 @@
+ 
+ out:
+ 	return err;
++#else
++	if (pSize) { *pSize = 0; }
++	return ENOTSUP;
++#endif
++
+ }
+ 
+ 
+diff -ruN pristine/libkern/conf/files migclean/libkern/conf/files
+--- a/libkern/conf/files	2026-12-08 18:51:42.552000642 +0000
++++ b/libkern/conf/files	2026-12-08 19:24:12.012000759 +0000
+@@ -97,8 +97,39 @@
+ libkern/crypto/corecrypto_md5.c			optional crypto
+ libkern/crypto/corecrypto_des.c			optional crypto
+ libkern/crypto/corecrypto_aes.c			optional crypto
++libkern/crypto/yukino_aes.c optional crypto
++libkern/crypto/yukino_aes_ct.c optional crypto
++libkern/crypto/yukino_aes_ct_enc.c optional crypto
++libkern/crypto/yukino_aes_ct_dec.c optional crypto
++libkern/crypto/yukino_aes_ct_cbcenc.c optional crypto
++libkern/crypto/yukino_aes_ct_cbcdec.c optional crypto
++libkern/crypto/yukino_enc32le.c optional crypto
++libkern/crypto/yukino_sha1.c optional crypto
++libkern/crypto/yukino_enc64be.c optional crypto
++libkern/crypto/yukino_dec64be.c optional crypto
++libkern/crypto/yukino_enc32be.c optional crypto
++libkern/crypto/yukino_dec32le.c optional crypto
++libkern/crypto/yukino_dec32be.c optional crypto
++libkern/crypto/yukino_md5.c optional crypto
++libkern/crypto/yukino_sha2big.c optional crypto
+ libkern/crypto/corecrypto_aesxts.c		optional crypto
+ libkern/crypto/corecrypto_rand.c		optional crypto
++libkern/yukino/kernel_random.c		optional crypto
++libkern/yukino/affinity.c			optional crypto
++libkern/yukino/group1.c			optional crypto
++libkern/yukino/random.c			optional crypto
++libkern/yukino/seed.c			optional crypto
++libkern/yukino/arm64.c			optional crypto
++libkern/yukino/secure_provider.c optional crypto
++libkern/yukino/smccc.s optional crypto
++libkern/yukino/display.c optional crypto
++libkern/yukino/layout.c optional crypto
++libkern/yukino/blit.c optional crypto
++libkern/yukino/mediatek.c		standard
++libkern/yukino/goodix.c		standard
++libkern/yukino/pmif.c		standard
++libkern/yukino/kernel_pmif.c		standard
++libkern/yukino/block_cache.c		standard
+ libkern/crypto/corecrypto_rsa.c		    optional crypto
+ libkern/crypto/corecrypto_chacha20poly1305.c	optional	crypto
+ 
+@@ -137,3 +168,10 @@
+ libkern/libclosure/libclosuredata.c optional config_blocks
+ 
+ libkern/compression/compression.c	standard
++
++libkern/yukino/block_io.c		standard
++libkern/yukino/block_gpt.c		standard
++libkern/yukino/ufs_uic.c		standard
++libkern/yukino/virtio_block.c		standard
++libkern/yukino/ufs_host.c		standard
++libkern/yukino/ufs_scsi.c		standard
+diff -ruN pristine/libkern/conf/Makefile.template migclean/libkern/conf/Makefile.template
+--- a/libkern/conf/Makefile.template	2026-12-08 18:51:42.552000642 +0000
++++ b/libkern/conf/Makefile.template	2026-12-08 19:24:11.924000759 +0000
+@@ -19,6 +19,48 @@
+ CFLAGS+= -include meta_features.h -DLIBKERN_KERNEL_PRIVATE -DOSALLOCDEBUG=1
+ SFLAGS+= -include meta_features.h
+ 
++ifeq ($(CURRENT_MACHINE_CONFIG),VMAPPLE)
++YUKINO_AES_ROOT = $(SRCROOT)/libkern/crypto/yukino_bearssl
++YUKINO_AES_INC = -I$(YUKINO_AES_ROOT)/inc -I$(YUKINO_AES_ROOT)/src
++yukino_aes.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_aes_ct.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_aes_ct_enc.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_aes_ct_dec.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_aes_ct_cbcenc.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_aes_ct_cbcdec.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_aes.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_aes_ct.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_aes_ct_enc.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_aes_ct_dec.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_aes_ct_cbcenc.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_aes_ct_cbcdec.o_CFLAGS_ADD += -mgeneral-regs-only
++corecrypto_aes.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_enc32le.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_enc32le.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_sha1.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_sha1.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_enc64be.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_enc64be.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_dec64be.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_dec64be.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_enc32be.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_enc32be.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_dec32le.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_dec32le.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_dec32be.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_dec32be.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_md5.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_md5.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_sha2big.o_INCFLAGS = $(YUKINO_AES_INC)
++yukino_sha2big.o_CFLAGS_ADD += -mgeneral-regs-only
++corecrypto_md5.o_INCFLAGS = $(YUKINO_AES_INC)
++corecrypto_md5.o_CFLAGS_ADD += -mgeneral-regs-only
++corecrypto_sha1.o_INCFLAGS = $(YUKINO_AES_INC)
++corecrypto_sha1.o_CFLAGS_ADD += -mgeneral-regs-only
++corecrypto_sha2.o_INCFLAGS = $(YUKINO_AES_INC)
++corecrypto_sha2.o_CFLAGS_ADD += -mgeneral-regs-only
++endif
++
+ # Runtime support functions don't interact well with LTO (9294679)
+ stack_protector.o_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)
+ 
+@@ -182,3 +224,12 @@
+ 
+ include $(MakeInc_rule)
+ include $(MakeInc_dir)
++
++ifeq ($(CURRENT_MACHINE_CONFIG),VMAPPLE)
++block_io.o_CFLAGS_ADD += -mgeneral-regs-only
++block_gpt.o_CFLAGS_ADD += -mgeneral-regs-only
++ufs_uic.o_CFLAGS_ADD += -mgeneral-regs-only
++virtio_block.o_CFLAGS_ADD += -mgeneral-regs-only
++ufs_host.o_CFLAGS_ADD += -mgeneral-regs-only
++ufs_scsi.o_CFLAGS_ADD += -mgeneral-regs-only
++endif
+diff -ruN pristine/libkern/crypto/corecrypto_aes.c migclean/libkern/crypto/corecrypto_aes.c
+--- a/libkern/crypto/corecrypto_aes.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_aes.c	2026-12-08 19:24:11.880000759 +0000
+@@ -32,10 +32,21 @@
+ #include <corecrypto/ccaes.h>
+ #include <kern/debug.h>
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* YukinoXNU has a built-in portable AES provider for the legacy CBC/ECB API. */
++extern const struct ccmode_cbc yukino_aes_cbc_encrypt;
++extern const struct ccmode_cbc yukino_aes_cbc_decrypt;
++#define AES_CBC_ENCRYPT_MODE (&yukino_aes_cbc_encrypt)
++#define AES_CBC_DECRYPT_MODE (&yukino_aes_cbc_decrypt)
++#else
++#define AES_CBC_ENCRYPT_MODE (g_crypto_funcs->ccaes_cbc_encrypt)
++#define AES_CBC_DECRYPT_MODE (g_crypto_funcs->ccaes_cbc_decrypt)
++#endif
++
+ aes_rval
+ aes_encrypt_key(const unsigned char *key, int key_len, aes_encrypt_ctx cx[1])
+ {
+-	const struct ccmode_cbc *cbc = g_crypto_funcs->ccaes_cbc_encrypt;
++	const struct ccmode_cbc *cbc = AES_CBC_ENCRYPT_MODE;
+ 
+ 	/* Make sure the context size for the mode fits in the one we have */
+ 	if (cbc->size > sizeof(aes_encrypt_ctx)) {
+@@ -49,7 +60,7 @@
+ aes_encrypt_cbc(const unsigned char *in_blk, const unsigned char *in_iv, unsigned int num_blk,
+     unsigned char *out_blk, aes_encrypt_ctx cx[1])
+ {
+-	const struct ccmode_cbc *cbc = g_crypto_funcs->ccaes_cbc_encrypt;
++	const struct ccmode_cbc *cbc = AES_CBC_ENCRYPT_MODE;
+ 	cccbc_iv_decl(cbc->block_size, ctx_iv);
+ 
+ 	int rc = cccbc_set_iv(cbc, ctx_iv, in_iv);
+@@ -72,7 +83,7 @@
+ aes_rval
+ aes_decrypt_key(const unsigned char *key, int key_len, aes_decrypt_ctx cx[1])
+ {
+-	const struct ccmode_cbc *cbc = g_crypto_funcs->ccaes_cbc_decrypt;
++	const struct ccmode_cbc *cbc = AES_CBC_DECRYPT_MODE;
+ 
+ 	/* Make sure the context size for the mode fits in the one we have */
+ 	if (cbc->size > sizeof(aes_decrypt_ctx)) {
+@@ -86,7 +97,7 @@
+ aes_decrypt_cbc(const unsigned char *in_blk, const unsigned char *in_iv, unsigned int num_blk,
+     unsigned char *out_blk, aes_decrypt_ctx cx[1])
+ {
+-	const struct ccmode_cbc *cbc = g_crypto_funcs->ccaes_cbc_decrypt;
++	const struct ccmode_cbc *cbc = AES_CBC_DECRYPT_MODE;
+ 	cccbc_iv_decl(cbc->block_size, ctx_iv);
+ 
+ 	int rc = cccbc_set_iv(cbc, ctx_iv, in_iv);
+diff -ruN pristine/libkern/crypto/corecrypto_md5.c migclean/libkern/crypto/corecrypto_md5.c
+--- a/libkern/crypto/corecrypto_md5.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_md5.c	2026-12-08 19:24:11.900000759 +0000
+@@ -17,6 +17,62 @@
+ }
+ 
+ /* Copy a ccdigest ctx into a legacy MD5 context */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/*
++ * YukinoXNU has no corecrypto kext (g_crypto_funcs stays NULL). MD5 uses
++ * BearSSL's portable implementation (libkern/crypto/yukino_md5.c), with
++ * MD5_CTX carrying exactly its state: chaining value, byte count and the
++ * partial block, converted around each call like the corecrypto path does.
++ */
++#include "yukino_bearssl/inc/bearssl_hash.h"
++
++static void
++MD5ToBr(MD5_CTX *md5_ctx, br_md5_context *br_ctx)
++{
++	br_md5_init(br_ctx);
++	memcpy(br_ctx->val, md5_ctx->state, sizeof(br_ctx->val));
++	br_ctx->count = getCount(md5_ctx);
++	memcpy(br_ctx->buf, md5_ctx->buffer, sizeof(br_ctx->buf));
++}
++
++static void
++BrToMD5(const br_md5_context *br_ctx, MD5_CTX *md5_ctx)
++{
++	memcpy(md5_ctx->state, br_ctx->val, sizeof(md5_ctx->state));
++	setCount(md5_ctx, br_ctx->count);
++	memcpy(md5_ctx->buffer, br_ctx->buf, sizeof(md5_ctx->buffer));
++}
++
++void
++MD5Init(MD5_CTX *ctx)
++{
++	br_md5_context br_ctx;
++
++	br_md5_init(&br_ctx);
++	BrToMD5(&br_ctx, ctx);
++}
++
++void
++MD5Update(MD5_CTX *ctx, const void *data, unsigned int len)
++{
++	br_md5_context br_ctx;
++
++	MD5ToBr(ctx, &br_ctx);
++	br_md5_update(&br_ctx, data, len);
++	BrToMD5(&br_ctx, ctx);
++}
++
++void
++MD5Final(unsigned char digest[MD5_DIGEST_LENGTH], MD5_CTX *ctx)
++{
++	br_md5_context br_ctx;
++
++	MD5ToBr(ctx, &br_ctx);
++	br_md5_out(&br_ctx, digest);
++}
++
++#else /* !YUKINO_EXPERIMENTAL_CLANG */
++
+ static void
+ DiToMD5(const struct ccdigest_info *di, struct ccdigest_ctx *di_ctx, MD5_CTX *md5_ctx)
+ {
+@@ -68,3 +124,5 @@
+ 	MD5ToDi(di, ctx, di_ctx);
+ 	ccdigest_final(di, di_ctx, digest);
+ }
++
++#endif /* !YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/libkern/crypto/corecrypto_rand.c migclean/libkern/crypto/corecrypto_rand.c
+--- a/libkern/crypto/corecrypto_rand.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_rand.c	2026-12-08 19:24:11.796000759 +0000
+@@ -29,6 +29,10 @@
+ #include <libkern/crypto/crypto_internal.h>
+ #include <corecrypto/ccrng.h>
+ #include <libkern/crypto/rand.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/entropy.h>
++#include <lk/xnu_random.h>
++#endif
+ 
+ int
+ cc_rand_generate(void *out, size_t outlen)
+@@ -36,6 +40,11 @@
+ 	struct ccrng_state *rng_state = NULL;
+ 	int error = -1;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (!g_crypto_funcs) {
++		return lk_entropy_fill(out, outlen);
++	}
++#endif
+ 	if (g_crypto_funcs) {
+ 		rng_state = g_crypto_funcs->ccrng_fn(&error);
+ 		if (rng_state != NULL) {
+@@ -58,7 +67,14 @@
+ 	void *random,
+ 	size_t random_size)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Keep kmem's source fixed for the lifetime of its allocated contexts,
++	 * even if a full provider is registered later. */
++	(void)ctx;
++	yukino_random_require(random, random_size);
++#else
+ 	g_crypto_funcs->random_generate_fn(ctx, random, random_size);
++#endif
+ }
+ 
+ void
+@@ -67,18 +83,31 @@
+ 	uint64_t bound,
+ 	uint64_t *random)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	(void)ctx;
++	yukino_random_uniform(bound, random);
++#else
+ 	g_crypto_funcs->random_uniform_fn(ctx, bound, random);
++#endif
+ }
+ 
+ size_t
+ crypto_random_kmem_ctx_size(void)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	return sizeof(uint64_t);
++#else
+ 	return g_crypto_funcs->random_kmem_ctx_size_fn();
++#endif
+ }
+ 
+ void
+ crypto_random_kmem_init(
+ 	crypto_random_ctx_t ctx)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	*(uint64_t *)ctx = 0;
++#else
+ 	g_crypto_funcs->random_kmem_init_fn(ctx);
++#endif
+ }
+diff -ruN pristine/libkern/crypto/corecrypto_sha1.c migclean/libkern/crypto/corecrypto_sha1.c
+--- a/libkern/crypto/corecrypto_sha1.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_sha1.c	2026-12-08 19:24:11.900000759 +0000
+@@ -16,6 +16,62 @@
+ 	ctx->c.b64[0] = count;
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/*
++ * YukinoXNU has no corecrypto kext (g_crypto_funcs stays NULL). SHA-1 uses
++ * BearSSL's portable implementation (libkern/crypto/yukino_sha1.c), with
++ * SHA1_CTX carrying exactly its state: chaining value, byte count and the
++ * partial block, converted around each call like the corecrypto path does.
++ */
++#include "yukino_bearssl/inc/bearssl_hash.h"
++
++static void
++SHA1ToBr(SHA1_CTX *sha1_ctx, br_sha1_context *br_ctx)
++{
++	br_sha1_init(br_ctx);
++	memcpy(br_ctx->val, sha1_ctx->h.b32, sizeof(br_ctx->val));
++	br_ctx->count = getCount(sha1_ctx);
++	memcpy(br_ctx->buf, sha1_ctx->m.b8, sizeof(br_ctx->buf));
++}
++
++static void
++BrToSHA1(const br_sha1_context *br_ctx, SHA1_CTX *sha1_ctx)
++{
++	memcpy(sha1_ctx->h.b32, br_ctx->val, sizeof(sha1_ctx->h.b32));
++	setCount(sha1_ctx, br_ctx->count);
++	memcpy(sha1_ctx->m.b8, br_ctx->buf, sizeof(sha1_ctx->m.b8));
++}
++
++void
++SHA1Init(SHA1_CTX *ctx)
++{
++	br_sha1_context br_ctx;
++
++	br_sha1_init(&br_ctx);
++	BrToSHA1(&br_ctx, ctx);
++}
++
++void
++SHA1Update(SHA1_CTX *ctx, const void *data, size_t len)
++{
++	br_sha1_context br_ctx;
++
++	SHA1ToBr(ctx, &br_ctx);
++	br_sha1_update(&br_ctx, data, len);
++	BrToSHA1(&br_ctx, ctx);
++}
++
++void
++SHA1Final(void *digest, SHA1_CTX *ctx)
++{
++	br_sha1_context br_ctx;
++
++	SHA1ToBr(ctx, &br_ctx);
++	br_sha1_out(&br_ctx, digest);
++}
++
++#else /* !YUKINO_EXPERIMENTAL_CLANG */
++
+ /* Copy a ccdigest ctx into a legacy SHA1 context */
+ static void
+ DiToSHA1(const struct ccdigest_info *di, struct ccdigest_ctx *di_ctx, SHA1_CTX *sha1_ctx)
+@@ -69,6 +125,8 @@
+ 	ccdigest_final(di, di_ctx, digest);
+ }
+ 
++#endif /* !YUKINO_EXPERIMENTAL_CLANG */
++
+ /* This is not publicised in header, but exported in libkern.exports */
+ void SHA1Final_r(SHA1_CTX *context, void *digest);
+ void
+diff -ruN pristine/libkern/crypto/corecrypto_sha2.c migclean/libkern/crypto/corecrypto_sha2.c
+--- a/libkern/crypto/corecrypto_sha2.c	2026-12-08 18:51:42.556000642 +0000
++++ b/libkern/crypto/corecrypto_sha2.c	2026-12-08 19:24:11.900000759 +0000
+@@ -34,38 +34,101 @@
+ 
+ #if defined(CRYPTO_SHA2)
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/*
++ * YukinoXNU has no corecrypto kext, so g_crypto_funcs stays NULL. SHA-256 uses
++ * XNU's built-in implementation directly, as the YukinoXNU PRNG does; this also
++ * serves code-signing page hashes. SHA-384/512 use BearSSL's portable
++ * implementation (libkern/crypto/yukino_sha2big.c), its context stored in
++ * the caller's SHA384_CTX/SHA512_CTX.
++ */
++#include <corecrypto/ccsha2.h>
++#define SHA256_DI()                     (&ccsha256_ltc_di)
++#define SHA256_INIT(di, ctx)            ccdigest_init(di, ctx)
++#define SHA256_UPDATE(di, ctx, len, d)  ccdigest_update(di, ctx, len, d)
++#else
++#define SHA256_DI()                     (g_crypto_funcs->ccsha256_di)
++#define SHA256_INIT(di, ctx)            g_crypto_funcs->ccdigest_init_fn(di, ctx)
++#define SHA256_UPDATE(di, ctx, len, d)  g_crypto_funcs->ccdigest_update_fn(di, ctx, len, d)
++#endif
++
+ void
+ SHA256_Init(SHA256_CTX *ctx)
+ {
+ 	const struct ccdigest_info *di;
+-	di = g_crypto_funcs->ccsha256_di;
++	di = SHA256_DI();
+ 
+ 	/* Make sure the context size for the digest info fits in the one we have */
+ 	if (ccdigest_di_size(di) > sizeof(SHA256_CTX)) {
+ 		panic("%s: inconsistent size for SHA256 context", __FUNCTION__);
+ 	}
+ 
+-	g_crypto_funcs->ccdigest_init_fn(di, ctx->ctx);
++	SHA256_INIT(di, ctx->ctx);
+ }
+ 
+ void
+ SHA256_Update(SHA256_CTX *ctx, const void *data, size_t len)
+ {
+ 	const struct ccdigest_info *di;
+-	di = g_crypto_funcs->ccsha256_di;
++	di = SHA256_DI();
+ 
+-	g_crypto_funcs->ccdigest_update_fn(di, ctx->ctx, len, data);
++	SHA256_UPDATE(di, ctx->ctx, len, data);
+ }
+ 
+ void
+ SHA256_Final(void *digest, SHA256_CTX *ctx)
+ {
+ 	const struct ccdigest_info *di;
+-	di = g_crypto_funcs->ccsha256_di;
++	di = SHA256_DI();
+ 
+ 	ccdigest_final(di, ctx->ctx, digest);
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/inc/bearssl_hash.h"
++
++_Static_assert(sizeof(br_sha384_context) <= sizeof(SHA512_CTX),
++    "BearSSL SHA-384/512 context must fit in SHA512_CTX");
++#define BR_CTX(ctx) ((br_sha384_context *)(void *)(ctx))
++
++void
++SHA384_Init(SHA384_CTX *ctx)
++{
++	br_sha384_init(BR_CTX(ctx));
++}
++
++void
++SHA384_Update(SHA384_CTX *ctx, const void *data, size_t len)
++{
++	br_sha384_update(BR_CTX(ctx), data, len);
++}
++
++void
++SHA384_Final(void *digest, SHA384_CTX *ctx)
++{
++	br_sha384_out(BR_CTX(ctx), digest);
++}
++
++void
++SHA512_Init(SHA512_CTX *ctx)
++{
++	br_sha512_init(BR_CTX(ctx));
++}
++
++void
++SHA512_Update(SHA512_CTX *ctx, const void *data, size_t len)
++{
++	br_sha512_update(BR_CTX(ctx), data, len);
++}
++
++void
++SHA512_Final(void *digest, SHA512_CTX *ctx)
++{
++	br_sha512_out(BR_CTX(ctx), digest);
++}
++
++#else /* !YUKINO_EXPERIMENTAL_CLANG */
++
+ void
+ SHA384_Init(SHA384_CTX *ctx)
+ {
+@@ -131,6 +194,8 @@
+ 	ccdigest_final(di, ctx->ctx, digest);
+ }
+ 
++#endif /* !YUKINO_EXPERIMENTAL_CLANG */
++
+ #else
+ 
+ /* As these are part of the KPI, we need to stub them out for any kernel configuration that does not support SHA2. */
+diff -ruN pristine/libkern/crypto/yukino_aes.c migclean/libkern/crypto/yukino_aes.c
+--- a/libkern/crypto/yukino_aes.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes.c	2026-12-08 19:24:11.880000759 +0000
+@@ -0,0 +1,111 @@
++/*
++ * YukinoXNU legacy AES CBC/ECB provider backed by BearSSL's portable bitslice AES.
++ * Upstream sources and MIT license are staged by the pinned Linux build recipe.
++ * No heap, SIMD or CPU crypto extension is needed. Contexts can be copied:
++ * their only pointer is the immutable BearSSL class descriptor.
++ */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <libkern/libkern.h>
++#include <libkern/crypto/aes.h>
++#include <corecrypto/ccmode.h>
++#include <corecrypto/cc_error.h>
++#include "yukino_bearssl/inc/bearssl_block.h"
++
++_Static_assert(sizeof(br_aes_ct_cbcenc_keys) <= sizeof(aes_encrypt_ctx),
++    "BearSSL encryption context does not fit the XNU AES ABI");
++_Static_assert(sizeof(br_aes_ct_cbcdec_keys) <= sizeof(aes_decrypt_ctx),
++    "BearSSL decryption context does not fit the XNU AES ABI");
++
++static int
++yukino_aes_encrypt_init(const struct ccmode_cbc *mode, cccbc_ctx *ctx,
++    size_t key_len, const void *key)
++{
++    (void)mode;
++    if (ctx == NULL) {
++        return CCERR_PARAMETER;
++    }
++    cc_clear(sizeof(br_aes_ct_cbcenc_keys), ctx);
++    if (key == NULL || (key_len != 16 && key_len != 24 && key_len != 32)) {
++        return CCERR_PARAMETER;
++    }
++    br_aes_ct_cbcenc_init((br_aes_ct_cbcenc_keys *)(void *)ctx, key, key_len);
++    return CCERR_OK;
++}
++
++static int
++yukino_aes_decrypt_init(const struct ccmode_cbc *mode, cccbc_ctx *ctx,
++    size_t key_len, const void *key)
++{
++    (void)mode;
++    if (ctx == NULL) {
++        return CCERR_PARAMETER;
++    }
++    cc_clear(sizeof(br_aes_ct_cbcdec_keys), ctx);
++    if (key == NULL || (key_len != 16 && key_len != 24 && key_len != 32)) {
++        return CCERR_PARAMETER;
++    }
++    br_aes_ct_cbcdec_init((br_aes_ct_cbcdec_keys *)(void *)ctx, key, key_len);
++    return CCERR_OK;
++}
++
++static int
++yukino_aes_check(const void *ctx, const void *iv, size_t nblocks,
++    const void *in, void *out, unsigned rounds)
++{
++    if (ctx == NULL || iv == NULL ||
++        (rounds != 10 && rounds != 12 && rounds != 14)) {
++        return CCERR_PARAMETER;
++    }
++    if (nblocks > SIZE_MAX / 16) {
++        return CCERR_OVERFLOW;
++    }
++    if (nblocks != 0 && (in == NULL || out == NULL)) {
++        return CCERR_PARAMETER;
++    }
++    return CCERR_OK;
++}
++
++static int
++yukino_aes_encrypt_cbc(const cccbc_ctx *ctx, cccbc_iv *iv, size_t nblocks,
++    const void *in, void *out)
++{
++    const br_aes_ct_cbcenc_keys *key = (const void *)ctx;
++    int error = yukino_aes_check(ctx, iv, nblocks, in, out,
++        key == NULL ? 0 : key->num_rounds);
++    if (error != CCERR_OK || nblocks == 0) {
++        return error;
++    }
++    /* BearSSL is in-place; copy first so both corecrypto API forms work. */
++    memmove(out, in, nblocks * 16);
++    br_aes_ct_cbcenc_run(key, iv, out, nblocks * 16);
++    return CCERR_OK;
++}
++
++static int
++yukino_aes_decrypt_cbc(const cccbc_ctx *ctx, cccbc_iv *iv, size_t nblocks,
++    const void *in, void *out)
++{
++    const br_aes_ct_cbcdec_keys *key = (const void *)ctx;
++    int error = yukino_aes_check(ctx, iv, nblocks, in, out,
++        key == NULL ? 0 : key->num_rounds);
++    if (error != CCERR_OK || nblocks == 0) {
++        return error;
++    }
++    memmove(out, in, nblocks * 16);
++    br_aes_ct_cbcdec_run(key, iv, out, nblocks * 16);
++    return CCERR_OK;
++}
++
++const struct ccmode_cbc yukino_aes_cbc_encrypt = {
++    .size = sizeof(br_aes_ct_cbcenc_keys),
++    .block_size = 16,
++    .init = yukino_aes_encrypt_init,
++    .cbc = yukino_aes_encrypt_cbc,
++};
++const struct ccmode_cbc yukino_aes_cbc_decrypt = {
++    .size = sizeof(br_aes_ct_cbcdec_keys),
++    .block_size = 16,
++    .init = yukino_aes_decrypt_init,
++    .cbc = yukino_aes_decrypt_cbc,
++};
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/libkern/crypto/yukino_aes_ct.c migclean/libkern/crypto/yukino_aes_ct.c
+--- a/libkern/crypto/yukino_aes_ct.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct.c	2026-12-08 19:24:11.880000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/symcipher/aes_ct.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_aes_ct_cbcdec.c migclean/libkern/crypto/yukino_aes_ct_cbcdec.c
+--- a/libkern/crypto/yukino_aes_ct_cbcdec.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_cbcdec.c	2026-12-08 19:24:11.880000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/symcipher/aes_ct_cbcdec.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_aes_ct_cbcenc.c migclean/libkern/crypto/yukino_aes_ct_cbcenc.c
+--- a/libkern/crypto/yukino_aes_ct_cbcenc.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_cbcenc.c	2026-12-08 19:24:11.880000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/symcipher/aes_ct_cbcenc.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_aes_ct_dec.c migclean/libkern/crypto/yukino_aes_ct_dec.c
+--- a/libkern/crypto/yukino_aes_ct_dec.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_dec.c	2026-12-08 19:24:11.880000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/symcipher/aes_ct_dec.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_aes_ct_enc.c migclean/libkern/crypto/yukino_aes_ct_enc.c
+--- a/libkern/crypto/yukino_aes_ct_enc.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_aes_ct_enc.c	2026-12-08 19:24:11.880000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/symcipher/aes_ct_enc.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_dec32be.c migclean/libkern/crypto/yukino_dec32be.c
+--- a/libkern/crypto/yukino_dec32be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_dec32be.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/codec/dec32be.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_dec32le.c migclean/libkern/crypto/yukino_dec32le.c
+--- a/libkern/crypto/yukino_dec32le.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_dec32le.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/codec/dec32le.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_dec64be.c migclean/libkern/crypto/yukino_dec64be.c
+--- a/libkern/crypto/yukino_dec64be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_dec64be.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/codec/dec64be.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_enc32be.c migclean/libkern/crypto/yukino_enc32be.c
+--- a/libkern/crypto/yukino_enc32be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_enc32be.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/codec/enc32be.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_enc32le.c migclean/libkern/crypto/yukino_enc32le.c
+--- a/libkern/crypto/yukino_enc32le.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_enc32le.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/codec/enc32le.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_enc64be.c migclean/libkern/crypto/yukino_enc64be.c
+--- a/libkern/crypto/yukino_enc64be.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_enc64be.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/codec/enc64be.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_md5.c migclean/libkern/crypto/yukino_md5.c
+--- a/libkern/crypto/yukino_md5.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_md5.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/hash/md5.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_sha1.c migclean/libkern/crypto/yukino_sha1.c
+--- a/libkern/crypto/yukino_sha1.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_sha1.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/hash/sha1.c"
++#endif
+diff -ruN pristine/libkern/crypto/yukino_sha2big.c migclean/libkern/crypto/yukino_sha2big.c
+--- a/libkern/crypto/yukino_sha2big.c	1970-01-01 00:00:00.000000000 +0000
++++ b/libkern/crypto/yukino_sha2big.c	2026-12-08 19:24:11.900000759 +0000
+@@ -0,0 +1,4 @@
++/* BearSSL sources are fetched at an immutable commit by the pinned Linux build recipe. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include "yukino_bearssl/src/hash/sha2big.c"
++#endif
+diff -ruN pristine/makedefs/MakeInc.def migclean/makedefs/MakeInc.def
+--- a/makedefs/MakeInc.def	2026-12-08 18:51:42.608000642 +0000
++++ b/makedefs/MakeInc.def	2026-12-08 19:24:50.544000761 +0000
+@@ -1149,6 +1149,7 @@
+ #
+ LD_KERNEL_LIBS	   = -lcc_kext
+ LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
++ifneq ($(YUKINO_NO_KDK),1)
+ 
+ # Link binary support library
+ ifneq ($(CURRENT_MACHINE_CONFIG),NONE)
+diff -ruN pristine/makedefs/MakeInc.top migclean/makedefs/MakeInc.top
+--- a/makedefs/MakeInc.top	2026-12-08 18:51:42.608000642 +0000
++++ b/makedefs/MakeInc.top	2026-12-08 19:24:11.756000759 +0000
+@@ -298,7 +298,7 @@
+ # $(warning PRIMARY_KERNEL_CONFIGS is $(PRIMARY_KERNEL_CONFIGS))
+ # $(warning VARIANT_CONFIGS is $(VARIANT_CONFIGS))
+ 
+-MEMORY_SIZE := $(shell /usr/sbin/sysctl -n hw.memsize)
++MEMORY_SIZE ?= $(shell /usr/sbin/sysctl -n hw.memsize)
+ 
+ # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
+ LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
+diff -ruN pristine/Makefile migclean/Makefile
+--- a/Makefile	2026-12-08 18:51:42.140000642 +0000
++++ b/Makefile	2026-12-08 19:24:11.756000759 +0000
+@@ -143,8 +143,8 @@
+ 
+ else ifneq ($(findstring xnu_tests,$(RC_ProjectName)),)
+ 
+-export SYSCTL_HW_PHYSICALCPU := $(shell /usr/sbin/sysctl -n hw.physicalcpu)
+-export SYSCTL_HW_LOGICALCPU  := $(shell /usr/sbin/sysctl -n hw.logicalcpu)
++export SYSCTL_HW_PHYSICALCPU ?= $(shell /usr/sbin/sysctl -n hw.physicalcpu)
++export SYSCTL_HW_LOGICALCPU  ?= $(shell /usr/sbin/sysctl -n hw.logicalcpu)
+ MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
+ 
+ default: install
+@@ -160,8 +160,8 @@
+ 
+ else ifeq ($(RC_ProjectName),xnu_tests_driverkit)
+ 
+-export SYSCTL_HW_PHYSICALCPU := $(shell /usr/sbin/sysctl -n hw.physicalcpu)
+-export SYSCTL_HW_LOGICALCPU  := $(shell /usr/sbin/sysctl -n hw.logicalcpu)
++export SYSCTL_HW_PHYSICALCPU ?= $(shell /usr/sbin/sysctl -n hw.physicalcpu)
++export SYSCTL_HW_LOGICALCPU  ?= $(shell /usr/sbin/sysctl -n hw.logicalcpu)
+ MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
+ 
+ default: install
+@@ -193,8 +193,8 @@
+ # CPUs. If the system does not support SMT, use N+1.
+ # If MAKEJOBS or -jN is passed on the make line, that takes precedence.
+ #
+-export SYSCTL_HW_PHYSICALCPU := $(shell /usr/sbin/sysctl -n hw.physicalcpu)
+-export SYSCTL_HW_LOGICALCPU  := $(shell /usr/sbin/sysctl -n hw.logicalcpu)
++export SYSCTL_HW_PHYSICALCPU ?= $(shell /usr/sbin/sysctl -n hw.physicalcpu)
++export SYSCTL_HW_LOGICALCPU  ?= $(shell /usr/sbin/sysctl -n hw.logicalcpu)
+ MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
+ 
+ TOP_TARGETS = \
+diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
+--- a/osfmk/arm/arm_init.c	2026-12-08 18:51:42.608000642 +0000
++++ b/osfmk/arm/arm_init.c	2026-12-08 19:24:50.544000761 +0000
+@@ -376,10 +376,36 @@
+ #endif /* defined(HAS_APPLE_PAC) */
+ 
+ 	PE_init_platform(FALSE, args); /* Get platform expert set up */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_random_init(void);
++	yukino_random_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(6);
++#endif
++#endif
+ 
+ #if __arm64__
+ 	configure_timer_apple_regs();
+ 	wfe_timeout_configure();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x70);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x71);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x72);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x73);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x74);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x75);
++	/* What the kernel actually received, and what it will hand to
++	 * SecureDTInit(). A zero here is why every SecureDT* call refuses. */
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x77, (uint64_t)(uintptr_t)args->deviceTreeP,
++		    (uint64_t)args->deviceTreeLength, 0);
++	}
+ 	wfe_timeout_init();
+ 
+ 	configure_misc_apple_boot_args();
+@@ -458,7 +484,13 @@
+ 	}
+ #endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x76);
++#endif
+ 	ml_parse_cpu_topology();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(7);
++#endif
+ 
+ 
+ 	boot_cpu_id = ml_get_boot_cpu_number();
+@@ -490,11 +522,17 @@
+ 	 */
+ 	thread->machine.preemption_count = 0;
+ 	cpu_bootstrap();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(8);
++#endif
+ 
+ 	rtclock_early_init();
+ 
+ 	kernel_debug_string_early("kernel_startup_bootstrap");
+ 	kernel_startup_bootstrap();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(9);
++#endif
+ 
+ 	/*
+ 	 * Initialize the timer callout world
+@@ -502,6 +540,9 @@
+ 	timer_call_init();
+ 
+ 	cpu_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(10);
++#endif
+ 
+ 	processor_bootstrap();
+ 
+@@ -569,7 +610,13 @@
+ 	gDramSize = *dram_size;
+ 	pmap_first_pnum = (ppnum_t)atop(gDramBase);
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(11);
++#endif
+ 	arm_vm_init(xmaxmem, args);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x1f);
++#endif
+ 
+ 	if (debug_boot_arg) {
+ 		patch_low_glo();
+@@ -582,7 +629,13 @@
+ 	PE_consistent_debug_inherit();
+ 
+ 	/* Setup debugging output. */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x20);
++#endif
+ 	const unsigned int serial_exists = serial_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x21);
++#endif
+ 	kernel_startup_initialize_upto(STARTUP_SUB_KPRINTF);
+ 	kprintf("kprintf initialized\n");
+ 
+diff -ruN pristine/osfmk/arm/io_map.c migclean/osfmk/arm/io_map.c
+--- a/osfmk/arm/io_map.c	2026-12-08 18:51:42.620000642 +0000
++++ b/osfmk/arm/io_map.c	2026-12-08 19:24:11.844000759 +0000
+@@ -89,7 +89,7 @@
+ 		virtual_space_start = round_page(virtual_space_start);
+ 
+ 		start = virtual_space_start;
+-		virtual_space_start += round_page(size);
++		virtual_space_start += alloc_size;
+ 
+ 		assert(flags == VM_WIMG_WCOMB || flags == VM_WIMG_IO);
+ 
+diff -ruN pristine/osfmk/arm/machine_routines_apple.c migclean/osfmk/arm/machine_routines_apple.c
+--- a/osfmk/arm/machine_routines_apple.c	2026-12-08 18:51:42.620000642 +0000
++++ b/osfmk/arm/machine_routines_apple.c	2026-12-08 19:24:12.092000759 +0000
+@@ -249,6 +249,13 @@
+ #if HAS_PARAVIRTUALIZED_PAC
+ 	vmapple_pac_get_default_keys();
+ 	return vmapple_default_jop_pid;
++#elif HAS_NATIVE_PAC
++	/*
++	 * Every process signs with the one architectural key set, so this value
++	 * selects no key. It must not be 0: the shared region and dyld pagers sign
++	 * pointers only for a nonzero key and leave arm64 processes on key 0.
++	 */
++	return 1;
+ #else
+ 	return 0;
+ #endif /* HAS_PARAVIRTUALIZED_PAC */
+diff -ruN pristine/osfmk/arm/pmap/pmap.c migclean/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c	2026-12-08 18:51:42.624000642 +0000
++++ b/osfmk/arm/pmap/pmap.c	2026-12-08 19:24:50.548000761 +0000
+@@ -84,8 +84,10 @@
+ 
+ #include <arm64/proc_reg.h>
+ #include <pexpert/arm64/boot.h>
++#if !VMAPPLE
+ #include <arm64/ppl/sart.h>
+ #include <arm64/ppl/uat.h>
++#endif
+ 
+ #if defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR)
+ #include <arm64/amcc_rorgn.h>
+@@ -113,6 +115,8 @@
+ #include <IOKit/IOHibernatePrivate.h>
+ #endif /* HIBERNATION */
+ 
++MARK_AS_PMAP_TEXT static void pmap_phys_write_disable(vm_address_t va);
++
+ #define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
+ #define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
+ 
+@@ -2333,6 +2337,10 @@
+ 
+ 	/**
+ 	 * Bootstrap any necessary SART data structures and values needed from the device tree.
++#if !VMAPPLE
++#endif
++#if !VMAPPLE
++#endif
+ 	 */
+ 	sart_bootstrap();
+ 
+@@ -2708,6 +2716,45 @@
+ 
+ static unsigned int avail_page_count = 0;
+ static bool need_ram_ranges_init = true;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++static uint64_t yukino_ram_ranges[160][2];
++static unsigned yukino_ram_count;
++static bool yukino_page_scan;
++
++static bool yukino_ram_owned(pmap_paddr_t address)
++{
++	if (!yukino_ram_count) return true;
++	for (unsigned i=0;i<yukino_ram_count;++i)
++		if (address>=yukino_ram_ranges[i][0] &&
++		    address-yukino_ram_ranges[i][0]<yukino_ram_ranges[i][1]) return true;
++	return false;
++}
++/* Keep ARM vm_page array indices physically contiguous: reserved pages get
++ * descriptors but are retired before fill/free, never put on a free queue. */
++void yukino_memory_begin_page_scan(void);
++void yukino_memory_begin_page_scan(void) { yukino_page_scan=true; }
++
++static void yukino_ram_init(void)
++{
++	DTEntry node;const void *value;unsigned bytes;
++	if (SecureDTLookupEntry(NULL,"/yukino-memory",&node)!=kSuccess) return;
++	if (SecureDTGetProperty(node,"usable-ranges",&value,&bytes)!=kSuccess ||
++	    !bytes || bytes%16 || bytes>sizeof(yukino_ram_ranges))
++		panic("YukinoXNU: invalid usable RAM ranges");
++	memcpy(yukino_ram_ranges,value,bytes);yukino_ram_count=bytes/16;
++	uint64_t previous=gPhysBase,total=0;
++	for(unsigned i=0;i<yukino_ram_count;++i){
++		uint64_t base=yukino_ram_ranges[i][0],size=yukino_ram_ranges[i][1];
++		if (!size || (base&PAGE_MASK) || (size&PAGE_MASK) || base<previous ||
++		    base<gPhysBase || base-gPhysBase>gPhysSize || size>gPhysSize-(base-gPhysBase))
++			panic("YukinoXNU: RAM range bounds/order failure");
++		previous=base+size;total+=size;
++	}
++	printf("YukinoXNU: RAM usable=%llu MiB span=%llu MiB ranges=%u\n",
++	    total>>20,(uint64_t)gPhysSize>>20,yukino_ram_count);
++}
++#endif
++
+ 
+ /*
+  * Initialize the count of available pages. No lock needed here,
+@@ -2785,6 +2832,9 @@
+ bool
+ pmap_is_page_restricted(__unused ppnum_t pn)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	return !yukino_ram_owned(ptoa(ppn));
++#endif
+ 	return false;
+ }
+ 
+@@ -2806,6 +2856,9 @@
+ 
+ 	pmap_initialized = TRUE;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_ram_init();
++#endif
+ 	/*
+ 	 *	Create the zone of physical maps
+ 	 *	and the physical-to-virtual entries.
+@@ -2849,7 +2902,12 @@
+ 	const pmap_paddr_t pa = ptoa(ppnum);
+ 
+ 	assert(pa != vm_page_fictitious_addr);
+-
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Bootstrap steal allocators must never receive an excluded page. */
++	while (!yukino_page_scan && first_avail<avail_end && !yukino_ram_owned(first_avail)) {
++		first_avail+=PAGE_SIZE;assert(avail_page_count>0);--avail_page_count;
++	}
++#endif
+ 	/* Only mappings to kernel-managed physical memory are tracked. */
+ 	if (!pa_valid(pa)) {
+ 		return false;
+@@ -4948,12 +5006,12 @@
+ #if XNU_MONITOR
+ 			if (__improbable(pvh_flags & PVH_FLAG_LOCKDOWN_MASK)) {
+ 				panic("pmap_page_protect: ppnum 0x%x locked down, cannot be owned by iommu %p, pve_p=%p",
+-				    ppnum, ptep_get_iommu(pte_p), pve_p);
++				    ppnum, pte_p, pve_p);
+ 			}
+ #endif
+ 			if (remove && (options & PMAP_OPTIONS_COMPRESSOR)) {
+ 				panic("pmap_page_protect: attempt to compress ppnum 0x%x owned by iommu %p, pve_p=%p",
+-				    ppnum, ptep_get_iommu(pte_p), pve_p);
++				    ppnum, pte_p, pve_p);
+ 			}
+ 			goto protect_skip_pve_pass1;
+ 		}
+@@ -11055,7 +11113,7 @@
+ 				panic("%s: page is not managed; addr: 0x%016llx", __func__, paddr);
+ 			}
+ 
+-			CleanPoC_DcacheRegion_Force_nopreempt_nohid(phystokv(paddr), PAGE_SIZE);
++			CleanPoC_DcacheRegion_Force(phystokv(paddr), PAGE_SIZE);
+ 
+ 			page_index++;
+ 
+@@ -12237,6 +12295,7 @@
+ #endif /* !XNU_MONITOR */
+ 
+ 
++#if PMAP_CS_INCLUDE_CODE_SIGNING || PMAP_CS_PPL_MONITOR
+ MARK_AS_PMAP_TEXT static inline void
+ pmap_cs_lockdown_pages(vm_address_t kva, vm_size_t size, bool ppl_writable)
+ {
+@@ -12257,6 +12316,8 @@
+ #endif
+ }
+ 
++#endif
++
+ /**
+  * Perform basic validation checks on the destination only and
+  * corresponding offset/sizes prior to writing to a read only allocation.
+diff -ruN pristine/osfmk/arm/pmap/pmap.h migclean/osfmk/arm/pmap/pmap.h
+--- a/osfmk/arm/pmap/pmap.h	2026-12-08 18:51:42.624000642 +0000
++++ b/osfmk/arm/pmap/pmap.h	2026-12-08 19:24:12.072000759 +0000
+@@ -115,6 +115,11 @@
+  * Upper limit on how many pages can be consumed by bootstrap page tables
+  */
+ #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 34)
++#elif !defined(APPLE_ARM64_ARCH_FAMILY)
++/* Native: two roots plus one L2 page per 64 GiB region on each side. The
++ * physical and virtual bases may each straddle a boundary, so budget sixteen
++ * pages instead of the four the barest case needs. */
++#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 16)
+ #else /* defined(ARM_LARGE_MEMORY) */
+ #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 8)
+ #endif /* defined(ARM_LARGE_MEMORY) */
+@@ -428,7 +433,7 @@
+ 	/* Whether the pmap is used for Rosetta. */
+ 	bool is_rosetta;
+ #else
+-	bool reserved10;
++	bool reserved10_unused;
+ #endif /* defined(CONFIG_ROSETTA) */
+ 
+ #if DEVELOPMENT || DEBUG
+diff -ruN pristine/osfmk/arm64/arm64_hypercall.c migclean/osfmk/arm64/arm64_hypercall.c
+--- a/osfmk/arm64/arm64_hypercall.c	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/arm64_hypercall.c	2026-12-08 19:24:11.800000759 +0000
+@@ -32,7 +32,7 @@
+ 
+ #include "hv_hvc.h"
+ 
+-#if APPLEVIRTUALPLATFORM
++#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 
+ static inline void
+ regs_to_uuid(const uint32_t (*const regs)[4], uuid_string_t uuid_str)
+diff -ruN pristine/osfmk/arm64/arm_vm_init.c migclean/osfmk/arm64/arm_vm_init.c
+--- a/osfmk/arm64/arm_vm_init.c	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/arm_vm_init.c	2026-12-08 19:24:11.840000759 +0000
+@@ -1807,9 +1807,106 @@
+ #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
+ #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_console.h>
++/* Keep low globals untouched. Only use the unmapped gap below gVirtBase;
++ * never expose the LK executable capsule in the final kernel page tables.
++ * Exact 16 KiB pages avoid mapping unrelated RAM or entire MMIO blocks.
++ * Called only before arm_vm_physmap_init changes phystokv's interpretation.
++ */
++static void *
++yukino_console_map(uint64_t pa, uint64_t size, int framebuffer_memory)
++{
++    static vm_offset_t next = VM_MIN_KERNEL_ADDRESS + ARM_TT_L2_SIZE;
++    if (!pa || !size || size > UINT64_MAX - pa || pa + size > UINT64_MAX - ARM_PGMASK) return NULL;
++    const uint64_t offset = pa & ARM_PGMASK;
++    const uint64_t length = (offset + size + ARM_PGMASK) & ~((uint64_t)ARM_PGMASK);
++    const vm_offset_t start = next;
++    if (start >= gVirtBase || length > gVirtBase - start) return NULL;
++    init_ptpages(cpu_tte, start, start + length, TRUE,
++        ARM_DYNAMIC_TABLE_XN | ARM_TTE_TABLE_AP(ARM_TTE_TABLE_AP_USER_NA));
++    for (uint64_t n = 0; n < length; n += ARM_PGBYTES) {
++        const vm_offset_t va = start + n;
++        const tt_entry_t l1 = cpu_tte[(va & ARM_TT_L1_INDEX_MASK) >> ARM_TT_L1_SHIFT];
++        if ((l1 & (ARM_TTE_VALID | ARM_TTE_TYPE_MASK)) != (ARM_TTE_VALID | ARM_TTE_TYPE_TABLE)) return NULL;
++        tt_entry_t *l2 = (tt_entry_t *)phystokv(l1 & ARM_TTE_TABLE_MASK);
++        tt_entry_t *slot = &l2[(va & ARM_TT_L2_INDEX_MASK) >> ARM_TT_L2_SHIFT];
++        if (*slot == ARM_TTE_EMPTY) {
++            vm_offset_t page = alloc_ptpage(TRUE);
++            bzero((void *)page, ARM_PGBYTES);
++            *slot = (kvtophys(page) & ARM_TTE_TABLE_MASK) | ARM_TTE_TYPE_TABLE |
++                ARM_TTE_VALID | ARM_DYNAMIC_TABLE_XN | ARM_TTE_TABLE_AP(ARM_TTE_TABLE_AP_USER_NA);
++        }
++        if ((*slot & (ARM_TTE_VALID | ARM_TTE_TYPE_MASK)) != (ARM_TTE_VALID | ARM_TTE_TYPE_TABLE)) return NULL;
++        pt_entry_t *l3 = (pt_entry_t *)phystokv(*slot & ARM_TTE_TABLE_MASK);
++        pt_entry_t *pte = &l3[(va & ARM_TT_L3_INDEX_MASK) >> ARM_TT_L3_SHIFT];
++        if (*pte != ARM_PTE_EMPTY) return NULL;
++        *pte = ((pa & ~((uint64_t)ARM_PGMASK)) + n) | ARM_PTE_TYPE_VALID |
++            ARM_PTE_AP(AP_RWNA) | ARM_PTE_SH(SH_OUTER_MEMORY) | ARM_PTE_AF |
++            ARM_PTE_PNX | ARM_PTE_NX | ARM_PTE_ATTRINDX(framebuffer_memory ?
++                CACHE_ATTRINDX_WRITECOMB : CACHE_ATTRINDX_DISABLE);
++    }
++    next += length;
++    __asm__ volatile("dsb ishst" ::: "memory");
++    return (void *)(start + offset);
++}
++#endif
++
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_trace.h>
++static struct {
++    uint64_t va, pa, size;
++    unsigned attributes;
++} yukino_console_mappings[8];
++static unsigned yukino_console_mapping_count;
++
++static void *
++yukino_checked_console_map(uint64_t pa, uint64_t size, int framebuffer_memory)
++{
++    if (yukino_console_mapping_count >= 8) return NULL;
++    void *va = yukino_console_map(pa, size, framebuffer_memory);
++    if (!va) return NULL;
++    const unsigned i = yukino_console_mapping_count++;
++    yukino_console_mappings[i].va = (uintptr_t)va;
++    yukino_console_mappings[i].pa = pa;
++    yukino_console_mappings[i].size = size;
++    yukino_console_mappings[i].attributes = framebuffer_memory ? MAIR_WRITECOMB : MAIR_DISABLE;
++    return va;
++}
++
++static void
++yukino_check_console_mappings(boot_args *args)
++{
++    /* Exercise AT on UART-only QEMU too, without inventing a framebuffer
++     * node or touching MT6985 registers in a test machine. */
++    const uint64_t text = (uintptr_t)&yukino_trace_stage;
++    if (yukino_trace_translation(text, args->physBase + text - args->virtBase, MAIR_WRITEBACK, 0))
++        panic("YukinoXNU: final kernel text translation mismatch");
++    for (unsigned i = 0; i < yukino_console_mapping_count; ++i) {
++        const uint64_t va = yukino_console_mappings[i].va;
++        const uint64_t pa = yukino_console_mappings[i].pa;
++        const uint64_t size = yukino_console_mappings[i].size;
++        for (uint64_t n = 0; n < size; ) {
++            if (yukino_trace_translation(va + n, pa + n, yukino_console_mappings[i].attributes, 1))
++                panic("YukinoXNU: final console translation mismatch bank=%u", i);
++            const uint64_t step = ARM_PGBYTES - ((va + n) & ARM_PGMASK);
++            if (step >= size - n) break;
++            n += step;
++        }
++        if (yukino_trace_translation(va + size - 1, pa + size - 1, yukino_console_mappings[i].attributes, 1))
++            panic("YukinoXNU: final console tail translation mismatch bank=%u", i);
++    }
++}
++#endif
++
+ void
+ arm_vm_init(uint64_t memory_size, boot_args * args)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_trace_stage(unsigned);
++	extern void yukino_trace_disable(void);
++	yukino_trace_stage(12);
++#endif
+ 	vm_map_address_t va_l1, va_l1_end;
+ 	tt_entry_t       *cpu_l1_tte;
+ 	vm_map_address_t va_l2, va_l2_end;
+@@ -1866,6 +1963,9 @@
+ 	assert(physmap_slide < ARM64_PHYSMAP_SLIDE_RANGE);
+ 
+ 	physmap_base += physmap_slide;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(13);
++#endif
+ 
+ #if XNU_MONITOR
+ 	physmap_base = ROUND_TWIG(physmap_base);
+@@ -2161,19 +2261,50 @@
+ 	kasan_init();
+ #endif /* KASAN */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    const int yukino_fb = yukino_console_prepare(yukino_checked_console_map);
++    if (yukino_fb < 0) panic("YukinoXNU: final console mapping refused");
++    yukino_trace_stage(14);
++#endif
+ 	arm_vm_physmap_init(args);
+ 	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
+ 
++#if XNU_MONITOR
+ 	ml_enable_monitor();
++#endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(15);
++    yukino_trace_fault_enter();
++    /* A new TTBR1 does not invalidate cached translations/walk entries.
++     * Retire bootstrap TLB state before touching any new console VA. */
++    flush_mmu_tlb();
++    yukino_trace_stage(0x10);
++    uint64_t sctlr, tcr, cpacr;
++    __asm__ volatile("mrs %0, sctlr_el1\n\tmrs %1, tcr_el1\n\tmrs %2, cpacr_el1"
++        : "=r"(sctlr), "=r"(tcr), "=r"(cpacr));
++    yukino_trace_values(0xfd, sctlr, tcr, cpacr);
++    yukino_check_console_mappings(args);
++    yukino_trace_stage(0x11);
++    if (yukino_fb && yukino_console_activate() != 1)
++        panic("YukinoXNU: final console activation failed");
++    yukino_trace_fault_leave();
++	yukino_trace_disable();
++#endif
+ 	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
+ 
+ 	flush_mmu_tlb();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x1a);
++#endif
+ 	kva_active = TRUE;
+ 	// global table pointers may need to be different due to physical aperture remapping
+ 	cpu_tte = (tt_entry_t*)(phystokv(cpu_ttep));
+ 	invalid_tte = (tt_entry_t*)(phystokv(invalid_ttep));
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x1b);
++#endif
+ 	// From here on out, we're off the bootstrap translation tables.
+ 
+ 
+@@ -2265,7 +2396,13 @@
+     }
+ #endif
+ #endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x1c);
++#endif
+ 	pmap_bootstrap(dynamic_memory_begin);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x1d);
++#endif
+ 
+ 	disable_preemption();
+ 
+@@ -2380,6 +2517,9 @@
+ 	}
+ 
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_trace_stage(0x1e);
++#endif
+ 	/*
+ 	 * Adjust avail_start so that the range that the VM owns
+ 	 * starts on a PAGE_SIZE aligned boundary.
+diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
+--- a/osfmk/arm64/copyio.c	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/copyio.c	2026-12-08 19:24:12.016000759 +0000
+@@ -29,6 +29,11 @@
+ #include <arm/cpu_data_internal.h>
+ #include <arm/misc_protos.h>
+ #include <kern/thread.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <kern/backtrace.h>
++extern int proc_selfpid(void);
++extern void proc_selfname(char *, int);
++#endif
+ #include <kern/zalloc_internal.h>
+ #include <sys/errno.h>
+ #include <vm/pmap.h>
+@@ -215,6 +220,34 @@
+  */
+ const int copysize_limit_panic = (64 * 1024 * 1024);
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* Failure-only diagnostics. Keep the validation and rejection intact.
++ * Print through panic itself: ordinary printf is hidden after vc yields to
++ * graphics. Raw addresses and a bounded backtrace identify the bad caller. */
++static void __attribute__((noinline,noreturn))
++yukino_copyio_bad_range(user_addr_t user, uintptr_t kernel, vm_size_t bytes,
++    copyio_flags_t flags)
++{
++    uintptr_t trace[12];char text[384],name[32];int used=0;text[0]=0;
++    proc_selfname(name,sizeof(name));
++    uintptr_t stripped=VM_KERNEL_STRIP_UPTR(kernel);
++    pmap_paddr_t mapped=kvtophys(stripped);
++    unsigned count=backtrace(trace,12,NULL,NULL);
++    for(unsigned i=0;i<count && used<(int)sizeof(text)-32;++i)
++        used+=snprintf(text+used,sizeof(text)-used,"bt%u=0x%llx\n",i,
++            (uint64_t)trace[i]);
++    panic("copy_validate(0x%llx, 0x%llx, %llu) - kaddr not in kernel\n"
++        "COPYIO proc=%s pid=%d flags=0x%x\n"
++        "stripped=0x%llx mapped_PA=0x%llx\n"
++        "kva=0x%llx..0x%llx\nphysmap=0x%llx..0x%llx\n%s",
++        (uint64_t)user,(uint64_t)kernel,(uint64_t)bytes,name,proc_selfpid(),(unsigned)flags,
++        (uint64_t)stripped,(uint64_t)mapped,
++        (uint64_t)VM_MIN_KERNEL_ADDRESS,(uint64_t)VM_MAX_KERNEL_ADDRESS,
++        (uint64_t)physmap_base,(uint64_t)physmap_end,text);
++}
++#endif
++
++
+ static inline bool
+ is_kernel_to_kernel_copy(pmap_t pmap)
+ {
+@@ -255,6 +288,9 @@
+ 	 * Since we're modifying the address past the validation point, let's be
+ 	 * sure we didn't erroneously change address spaces.
+ 	 *
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++            yukino_copyio_bad_range(user_addr,kernel_addr,nbytes,flags);
++#endif
+ 	 * We have to be careful to hide this check from the optimizer as if it
+ 	 * learns that new_addr == addr, then it is free to (and, indeed, does) use
+ 	 * addr everywhere that new_addr is referenced, which breaks our hardening.
+@@ -265,6 +301,9 @@
+ 		panic("copy_ensure_address_space_spec changed address: 0x%llx->0x%llx",
+ 		    addr, new_addr);
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++            yukino_copyio_bad_range(user_addr,kernel_addr,nbytes,flags);
++#endif
+ 
+ 	return new_addr;
+ }
+diff -ruN pristine/osfmk/arm64/corecrypto/arm64_isa_compatibility.h migclean/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
+--- a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 18:51:42.628000642 +0000
++++ b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 19:24:11.760000759 +0000
+@@ -37,7 +37,7 @@
+ // #include <Availability.h>
+ #include <sys/cdefs.h>
+ 
+-#if defined(__clang__) && ((defined(__apple_build_version__) && __apple_build_version__ > 5010000))
++#if defined(__clang__) && (!defined(__apple_build_version__) || __apple_build_version__ > 5010000)
+ #define __USES_V_CRYPTO_INTRINSICS 1
+ #else
+ #define __USES_V_CRYPTO_INTRINSICS 0
+diff -ruN pristine/osfmk/arm64/cpu.c migclean/osfmk/arm64/cpu.c
+--- a/osfmk/arm64/cpu.c	2026-12-08 18:51:42.632000642 +0000
++++ b/osfmk/arm64/cpu.c	2026-12-08 19:24:11.932000759 +0000
+@@ -94,7 +94,7 @@
+ extern vm_offset_t reset_vector_vaddr;
+ #endif /* APPLEVIRTUALPLATFORM */
+ 
+-#if APPLEVIRTUALPLATFORM
++#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ extern void __attribute__((noreturn)) arm64_prepare_for_sleep(boolean_t deep_sleep, unsigned int cpu, uint64_t entry_pa);
+ #else
+ extern void __attribute__((noreturn)) arm64_prepare_for_sleep(boolean_t deep_sleep);
+@@ -347,7 +347,7 @@
+ 		cpu_data_ptr->cpu_reset_handler = (uintptr_t)0;
+ 		__builtin_arm_dsb(DSB_ISH);
+ 		CleanPoU_Dcache();
+-#if APPLEVIRTUALPLATFORM
++#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 		arm64_prepare_for_sleep(deep_sleep, cpu_data_ptr->cpu_number, ml_vtophys(reset_vector_vaddr));
+ #else /* APPLEVIRTUALPLATFORM */
+ 		arm64_prepare_for_sleep(deep_sleep);
+@@ -922,6 +922,19 @@
+ 		if (processor->startup_thread != THREAD_NULL) {
+ 			first_thread = processor->startup_thread;
+ 		} else {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		/* Secondary reset runs with caches off; coherent-I/O wrappers do not
++		 * publish these structures to PoC on this profile. */
++		extern uint8_t bootstrap_pagetables[BOOTSTRAP_TABLE_SIZE];
++		FlushPoC_DcacheRegion((vm_offset_t)CpuDataEntries, sizeof(CpuDataEntries));
++		FlushPoC_DcacheRegion((vm_offset_t)cpu_data_ptr, sizeof(cpu_data_t));
++		FlushPoC_DcacheRegion((vm_offset_t)&ResetHandlerData, sizeof(ResetHandlerData));
++		FlushPoC_DcacheRegion((vm_offset_t)BootArgs, sizeof(*BootArgs));
++		FlushPoC_DcacheRegion((vm_offset_t)&sysreg_restore, sizeof(sysreg_restore));
++		FlushPoC_DcacheRegion((vm_offset_t)&cpu_ttep, sizeof(cpu_ttep));
++		FlushPoC_DcacheRegion((vm_offset_t)bootstrap_pagetables, BOOTSTRAP_TABLE_SIZE);
++		__builtin_arm_dsb(DSB_SY);
++#endif
+ 			first_thread = processor->idle_thread;
+ 		}
+ 		cpu_data_ptr->cpu_active_thread = first_thread;
+@@ -1110,7 +1123,7 @@
+ 		mt_sleep();
+ #endif /* CONFIG_CPU_COUNTERS */
+ 		/* ARM64-specific preparation */
+-#if APPLEVIRTUALPLATFORM
++#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 		extern bool test_sleep_in_vm;
+ 		if (test_sleep_in_vm) {
+ 			/*
+@@ -1152,7 +1165,7 @@
+ 		}
+ 
+ 		/* ARM64-specific preparation */
+-#if APPLEVIRTUALPLATFORM
++#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 		arm64_prepare_for_sleep(true, cpu_data_ptr->cpu_number, ml_vtophys(reset_vector_vaddr));
+ #else /* APPLEVIRTUALPLATFORM */
+ 		arm64_prepare_for_sleep(true);
+@@ -1311,3 +1324,13 @@
+ 	}
+ }
+ #endif
++
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++boolean_t yukino_cpu_signal_ready(unsigned int cpu);
++boolean_t yukino_cpu_signal_ready(unsigned int cpu)
++{
++	if (cpu >= MAX_CPUS) return FALSE;
++	cpu_data_t *data = CpuDataEntries[cpu].cpu_data_vaddr;
++	return data && !(os_atomic_load(&data->cpu_signal, acquire) & SIGPdisabled);
++}
++#endif
+diff -ruN pristine/osfmk/arm64/genassym.c migclean/osfmk/arm64/genassym.c
+--- a/osfmk/arm64/genassym.c	2026-12-08 18:51:42.632000642 +0000
++++ b/osfmk/arm64/genassym.c	2026-12-08 19:24:12.072000759 +0000
+@@ -300,6 +300,7 @@
+ 
+ 
+ 	DECLARE("PGBYTES", ARM_PGBYTES);
++	DECLARE("BOOTSTRAP_TABLE_BYTES", BOOTSTRAP_TABLE_SIZE);
+ 	DECLARE("PGSHIFT", ARM_PGSHIFT);
+ 
+ 	DECLARE("VM_MIN_KERNEL_ADDRESS", VM_MIN_KERNEL_ADDRESS);
+diff -ruN pristine/osfmk/arm64/machine_routines_asm.s migclean/osfmk/arm64/machine_routines_asm.s
+--- a/osfmk/arm64/machine_routines_asm.s	2026-12-08 18:51:42.636000642 +0000
++++ b/osfmk/arm64/machine_routines_asm.s	2026-12-08 19:24:12.092000759 +0000
+@@ -93,6 +93,11 @@
+ 
+ #if defined(HAS_APPLE_PAC)
+ 
++#if HAS_NATIVE_PAC
++	/* The kernel and every process share one key set; nothing to switch. */
++	mov		x0, #0
++	ret
++#endif /* HAS_NATIVE_PAC */
+ 
+ .macro LOAD_CPU_JOP_KEY	dst, tmp
+ 	mrs		\tmp, TPIDR_EL1
+@@ -108,6 +113,9 @@
+ LEXT(ml_enable_user_jop_key)
+ 	ARM64_PROLOG
+ #if HAS_PARAVIRTUALIZED_PAC
++#if HAS_NATIVE_PAC
++	ret
++#endif /* HAS_NATIVE_PAC */
+ 	mov 	x2, x0
+ 	MOV64	x0, VMAPPLE_PAC_SET_EL0_DIVERSIFIER_AT_EL1
+ 	mov		x1, #1
+@@ -359,7 +367,7 @@
+ 	.globl EXT(set_tcr)
+ LEXT(set_tcr)
+ 	ARM64_PROLOG
+-#if defined(APPLE_ARM64_ARCH_FAMILY)
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ #if DEBUG || DEVELOPMENT
+ 	// Assert that T0Z is always equal to T1Z
+ 	eor		x1, x0, x0, lsr #(TCR_T1SZ_SHIFT - TCR_T0SZ_SHIFT)
+@@ -1534,7 +1542,7 @@
+ 	ARM64_PROLOG
+ 	PANIC_UNIMPLEMENTED
+ 
+-#if defined(APPLE_ARM64_ARCH_FAMILY)
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ /*
+  * Note: still have to ISB before executing wfi!
+  *
+@@ -1549,7 +1557,7 @@
+ 	ARM64_PROLOG
+ 	PUSH_FRAME
+ 
+-#if APPLEVIRTUALPLATFORM
++#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
+ 
+ #define PSCI_FN_ID_CPU_OFF			0x84000002
+ #define PSCI_FN_ID_SYSTEM_SUSPEND	0xC400000E
+@@ -1642,6 +1650,7 @@
+ not_deep_sleep:
+ #if !NO_CPU_OVRD
+ 	// Set "OK to power down" (<rdar://problem/12390433>)
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ 	mrs		x9, CPU_OVRD
+ 	orr		x9, x9, #(ARM64_REG_CYC_OVRD_ok2pwrdn_force_down)
+ #if HAS_RETENTION_STATE
+@@ -1649,6 +1658,7 @@
+ #endif
+ 	msr		CPU_OVRD, x9
+ #endif
++#endif
+ 
+ 	EXEC_END
+ 
+@@ -1675,10 +1685,12 @@
+ 	PUSH_FRAME
+ 
+ #if !NO_CPU_OVRD
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ 	mrs		x0, CPU_OVRD
+ 	orr		x0, x0, #(ARM64_REG_CYC_OVRD_ok2pwrdn_force_up)
+ 	msr		CPU_OVRD, x0
+ #endif
++#endif
+ 	
+ 	POP_FRAME
+ 	ARM64_STACK_EPILOG EXT(arm64_force_wfi_clock_gate)
+diff -ruN pristine/osfmk/arm64/machine_routines.c migclean/osfmk/arm64/machine_routines.c
+--- a/osfmk/arm64/machine_routines.c	2026-12-08 18:51:42.636000642 +0000
++++ b/osfmk/arm64/machine_routines.c	2026-12-08 19:24:50.548000761 +0000
+@@ -1168,9 +1168,21 @@
+ 
+ 	err = SecureDTLookupEntry(NULL, "/cpus", &entry);
+ 	assert(err == kSuccess);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7c, (uint64_t)err, (uint64_t)(uintptr_t)entry, 0);
++	}
++#endif
+ 
+ 	err = SecureDTInitEntryIterator(entry, &iter);
+ 	assert(err == kSuccess);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7b, (uint64_t)err, (uint64_t)(uintptr_t)entry, (uint64_t)(uintptr_t)&iter);
++	}
++#endif
+ 
+ 	for (int i = 0; i <= MAX_CPU_CLUSTER_PHY_ID; i++) {
+ 		cluster_offsets[i] = -1;
+@@ -1290,6 +1302,10 @@
+ #endif
+ 
+ 		cpu->die_cluster_id = (int)ml_readprop(child, "die-cluster-id", MPIDR_CLUSTER_ID(cpu->phys_id));
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		cpu->die_cluster_id = (int)ml_readprop(child, "die-cluster-id", 0);
++		cpu->cluster_core_id = (int)ml_readprop(child, "cluster-core-id", cpu->cpu_id);
++#else
+ 		cluster->die_cluster_id = cpu->die_cluster_id;
+ 
+ 		cpu->cluster_core_id = (int)ml_readprop(child, "cluster-core-id", MPIDR_CPU_ID(cpu->phys_id));
+@@ -1309,6 +1325,13 @@
+ 		sptm_register_cpu(cpu->phys_id);
+ #endif
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7d, topology_info.num_cpus, topology_info.num_clusters,
++		    (uint64_t)(uintptr_t)topology_info.boot_cpu);
++	}
++#endif
+ 
+ #if HAS_CLUSTER
+ 	/*
+@@ -1343,6 +1366,12 @@
+ 	 * the current CPU number through this register. For non-boot
+ 	 * cores, this is done in start.s (start_cpu) using the per-cpu
+ 	 * data object.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7e, (uint64_t)(uintptr_t)topology_info.boot_cpu, 0, 0);
++	}
++#endif
+ 	 */
+ 	ml_topology_cpu_t *boot_cpu = topology_info.boot_cpu;
+ 	uint64_t tpidr_el0 = ((boot_cpu->cpu_id << MACHDEP_TPIDR_CPUNUM_SHIFT) & MACHDEP_TPIDR_CPUNUM_MASK) | \
+@@ -2434,6 +2463,12 @@
+ cpu_kcov_data(int cpuid)
+ {
+ 	return &cpu_datap(cpuid)->cpu_kcov_data;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x79, bit_index, 0, 0);
++	}
++#endif
+ }
+ 
+ #endif /* CONFIG_KCOV */
+@@ -2791,6 +2826,12 @@
+ 		bit_index--;
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		yukino_trace_values(0x7a, gPEClockFrequencyInfo.timebase_frequency_hz, bit_index, 0);
++	}
++#endif
+ 	arm64_eventi = bit_index;
+ }
+ 
+diff -ruN pristine/osfmk/arm64/pac_asm.h migclean/osfmk/arm64/pac_asm.h
+--- a/osfmk/arm64/pac_asm.h	2026-12-08 18:51:42.640000642 +0000
++++ b/osfmk/arm64/pac_asm.h	2026-12-08 19:24:12.088000759 +0000
+@@ -41,6 +41,13 @@
+ #endif
+ #include "assym.s"
+ 
++#if HAS_NATIVE_PAC
++/* IA, IB, DA, DB and GA keys, two words each. Defined outside the HAS_APPLE_PAC
++ * block: start.s reserves the storage even when the Apple PAC code is compiled
++ * out, and an undefined symbol here is a .space expression error. */
++#define NATIVE_PAC_KEY_WORDS	10
++#endif /* HAS_NATIVE_PAC */
++
+ #if defined(HAS_APPLE_PAC)
+ 
+ 
+@@ -146,6 +153,55 @@
+  *   tmp2 - scratch register
+  */
+ .macro PAC_INIT_KEY_STATE	tmp, tmp2
++#if HAS_NATIVE_PAC
++	/*
++	 * ARMv8.3 keys are shared by EL0 and EL1, so the kernel and every process
++	 * use one key set per boot. The first CPU through here derives it from the
++	 * counter with splitmix64; every later entry, including a warm reset, loads
++	 * the stored set. The MMU is off on this path, so the stores reach memory
++	 * and the later CPUs read them there. Clobbers x2-x6.
++	 */
++	adrp	\tmp, EXT(native_pac_keys)@page
++	add		\tmp, \tmp, EXT(native_pac_keys)@pageoff
++	ldr		\tmp2, [\tmp, #(NATIVE_PAC_KEY_WORDS * 8)]
++	cbnz	\tmp2, 2f
++	mrs		\tmp2, CNTPCT_EL0
++	MOV64	x3, 0x9e3779b97f4a7c15
++	MOV64	x4, 0xbf58476d1ce4e5b9
++	MOV64	x5, 0x94d049bb133111eb
++	mov		x2, #0
++1:
++	add		\tmp2, \tmp2, x3
++	eor		x6, \tmp2, \tmp2, lsr #30
++	mul		x6, x6, x4
++	eor		x6, x6, x6, lsr #27
++	mul		x6, x6, x5
++	eor		x6, x6, x6, lsr #31
++	str		x6, [\tmp, x2, lsl #3]
++	add		x2, x2, #1
++	cmp		x2, #(NATIVE_PAC_KEY_WORDS)
++	b.lo	1b
++	mov		x2, #1
++	str		x2, [\tmp, #(NATIVE_PAC_KEY_WORDS * 8)]
++	dsb		sy
++2:
++	ldp		x2, x3, [\tmp, #0]
++	msr		APIAKeyLo_EL1, x2
++	msr		APIAKeyHi_EL1, x3
++	ldp		x2, x3, [\tmp, #16]
++	msr		APIBKeyLo_EL1, x2
++	msr		APIBKeyHi_EL1, x3
++	ldp		x2, x3, [\tmp, #32]
++	msr		APDAKeyLo_EL1, x2
++	msr		APDAKeyHi_EL1, x3
++	ldp		x2, x3, [\tmp, #48]
++	msr		APDBKeyLo_EL1, x2
++	msr		APDBKeyHi_EL1, x3
++	ldp		x2, x3, [\tmp, #64]
++	msr		APGAKeyLo_EL1, x2
++	msr		APGAKeyHi_EL1, x3
++	isb		sy
++#endif /* HAS_NATIVE_PAC */
+ #if HAS_PARAVIRTUALIZED_PAC
+ #if HIBERNATION
+ 	#error PAC_INIT_KEY_STATE is not implemented for HAS_PARAVIRTUALIZED_PAC && HIBERNATION
+diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c	2026-12-08 18:51:42.644000642 +0000
++++ b/osfmk/arm64/sleh.c	2026-12-08 19:24:11.856000759 +0000
+@@ -277,7 +277,7 @@
+ #define WT_REASON_REG_VIOLATION  8
+ #endif
+ 
+-#if defined(HAS_IPI)
++#if defined(HAS_IPI) || defined(YUKINO_EXPERIMENTAL_CLANG)
+ void cpu_signal_handler(void);
+ extern unsigned int gFastIPI;
+ #endif /* defined(HAS_IPI) */
+@@ -3008,6 +3008,40 @@
+ #endif
+ 
+ 
++#if HAS_GIC_V3 && defined(YUKINO_EXPERIMENTAL_CLANG)
++	uint64_t iar = __builtin_arm_rsr64("ICC_IAR1_EL1");
++	uint32_t intid = iar & 0xffffff;
++	/* Special INTIDs are not acknowledged interrupts and must not be EOI'd. */
++	if (intid >= 1020 && intid <= 1023) {
++		return;
++	}
++	sleh_interrupt_handler_prologue(state, intid == 27 ? DBG_INTR_TYPE_TIMER :
++	    intid == 1 ? DBG_INTR_TYPE_IPI : DBG_INTR_TYPE_OTHER);
++	if (intid == 1) {
++		/* Retire the edge before clearing CPU signals, so a new self-IPI
++		 * cannot be lost while cpu_signal_handler is processing the old one. */
++		__builtin_arm_dsb(DSB_SY);
++		__builtin_arm_wsr64("ICC_EOIR1_EL1", iar);
++		__builtin_arm_isb(ISB_SY);
++		cpu_signal_handler();
++	}
++	if (intid == 27) {
++		cdp->cpu_decrementer = -1;
++		INTERRUPT_MASKED_DEBUG_START(rtclock_intr, DBG_INTR_TYPE_TIMER);
++		rtclock_intr(TRUE);
++		INTERRUPT_MASKED_DEBUG_END();
++	}
++	if (intid != 1) {
++		__builtin_arm_dsb(DSB_SY);
++		__builtin_arm_wsr64("ICC_EOIR1_EL1", iar);
++		__builtin_arm_isb(ISB_SY);
++	}
++	if (intid != 27 && intid != 1) {
++		/* External IRQ/IPI dispatch is a separate platform service. Never call
++		 * an unregistered handler or misreport an unknown interrupt as timer. */
++		panic("YukinoXNU: unsupported Group1 INTID %u", intid);
++	}
++#else
+ 	sleh_interrupt_handler_prologue(state, DBG_INTR_TYPE_OTHER);
+ 
+ #if USE_APPLEARMSMP
+@@ -3020,6 +3054,8 @@
+ 	    cdp->interrupt_source);
+ #endif
+ 
++#endif /* native Group1 timer */
++
+ 	entropy_collect();
+ 
+ 
+@@ -3034,6 +3070,10 @@
+ void
+ sleh_fiq(arm_saved_state_t *state)
+ {
++#if HAS_GIC_V3 && defined(YUKINO_EXPERIMENTAL_CLANG)
++	(void)state;
++	panic("YukinoXNU: unexpected FIQ on native Group1 platform");
++#else
+ 	unsigned int type   = DBG_INTR_TYPE_UNKNOWN;
+ #if MACH_ASSERT
+ 	int preemption_level = sleh_get_preemption_level();
+@@ -3132,6 +3172,7 @@
+ 		panic("fiq type %u changed preemption level from %d to %d", type, preemption_level, sleh_get_preemption_level());
+ 	}
+ #endif
++#endif /* native Group1 timer */
+ }
+ 
+ void
+diff -ruN pristine/osfmk/arm64/start.s migclean/osfmk/arm64/start.s
+--- a/osfmk/arm64/start.s	2026-12-08 18:51:42.648000642 +0000
++++ b/osfmk/arm64/start.s	2026-12-08 19:24:50.548000761 +0000
+@@ -33,8 +33,13 @@
+ #include <pexpert/arm64/board_config.h>
+ #include <mach_assert.h>
+ #include <machine/asm.h>
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ #include <arm64/tunables/tunables.s>
++#endif
+ #include <arm64/exception_asm.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_trace_asm.h>
++#endif
+ 
+ #if __ARM_KERNEL_PROTECT__
+ #include <arm/pmap.h>
+@@ -50,6 +55,7 @@
+ #else
+ 	msr		VBAR_EL1, x0
+ #endif
++	isb
+ .endmacro
+ 
+ .macro MSR_TCR_EL1_X1
+@@ -143,8 +149,8 @@
+ 	adrp	x19, EXT(ResetHandlerData)@page			// Get address of the reset handler data
+ 	add		x19, x19, EXT(ResetHandlerData)@pageoff
+ 	mrs		x15, MPIDR_EL1						// Load MPIDR to get CPU number
+-#if HAS_CLUSTER
+-	and		x0, x15, #0xFFFF					// CPU number in Affinity0, cluster ID in Affinity1
++#if HAS_CLUSTER || defined(YUKINO_EXPERIMENTAL_CLANG)
++	and		x0, x15, #0xFFFF					// Full Aff1:Aff0 (YUKINO_EXPERIMENTAL_CLANG: core in Aff1)
+ #else
+ 	and		x0, x15, #0xFF						// CPU number is in MPIDR Affinity Level 0
+ #endif
+@@ -243,42 +249,153 @@
+ 	.global	EXT(LowExceptionVectorBase)
+ LEXT(LowExceptionVectorBase)
+ 	/* EL1 SP 0 */
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	/* EL1 SP1 */
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* PSCI CPU_ON entry (physical): x0=context_id, no stack, MMU/caches off.
++ * Keep this separate from __start (which requires x0=boot_args PA).
++ * Firmware may return at EL1 or EL2; check before accessing EL1 state.
++ * The EL2 path assumes no resident hypervisor and CNTVOFF_EL2=0 on boot.
++ */
++#include <lk/arm64_el2.h>
++	.align 2
++	.globl EXT(yukino_secondary_entry)
++LEXT(yukino_secondary_entry)
++	msr		DAIFSet, #0xf
++	mrs		x1, CurrentEL
++	cmp		x1, #0x4
++	b.eq	Lyukino_secondary_el1
++	cmp		x1, #0x8
++	b.ne	Lyukino_secondary_bad_el
++	adrp	x1, EXT(LowExceptionVectorBase)@page
++	add		x1, x1, EXT(LowExceptionVectorBase)@pageoff
++	msr		VBAR_EL2, x1
++	/* Shared with the boot CPU: timer/GIC traps and real PE identity. */
++	lk_el2_prepare x1, x2
++	/* Known Armv8 SCTLR RES1 bits, M/C/I off, little endian. */
++	MOV64	x1, 0x30d00800
++	msr		SCTLR_EL1, x1
++	isb
++	adrp	x1, Lyukino_secondary_el1@page
++	add		x1, x1, Lyukino_secondary_el1@pageoff
++	msr		ELR_EL2, x1
++	mov		x1, #0x3c5			// DAIF masked, AArch64 EL1h
++	msr		SPSR_EL2, x1
++	eret
++Lyukino_secondary_bad_el:
+ 	b		.
++Lyukino_secondary_el1:
++	/* x0 is deliberately unused; reset_vector selects CPU data by MPIDR. */
++	msr		SPSel, #1
++	b		EXT(LowResetVectorBase)
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
++
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	/* EL0 64 */
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	/* EL0 32 */
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
+ 	.align	7
+-	b		.
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	b Lyukino_early_fault
++#else
++	b .
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++Lyukino_early_fault:
++	cbnz x21, 9f
++	yukino_trace_mark 255
++9:	wfe
++	b 9b
++#endif
+ 	.align 12, 0
+ 
++
+ #if defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR)
+ /*
+  * Provide a global symbol so that we can narrow the V=P mapping to cover
+@@ -433,6 +550,12 @@
+ 
+ 	/* allocate an L2 table */
+ 3:	add	$4, $4, PGBYTES
++	/* Refuse before a new table can overwrite the globals that follow the
++	 * pool. This loop has no other bound: a window that crosses more L1 slots
++	 * than the pool has pages would silently scribble on whatever is behind. */
++	add	$6, x25, #(BOOTSTRAP_TABLE_BYTES >> 12), lsl #12
++	cmp	$4, $6
++	b.hs	Lbootstrap_tables_exhausted
+ 
+ 	/* create_l1_table_entry(virt_base, L1 table, L2 table, scratch1, scratch2, scratch3) */
+ 	create_l1_table_entry	$0, $3, $4, $6, $7, $8
+@@ -467,17 +590,17 @@
+ 	.globl EXT(start_first_cpu)
+ LEXT(start_first_cpu)
+ 
+-	// Unlock the core for debugging
+-	msr		OSLAR_EL1, xzr
+-	msr		DAIFSet, #(DAIFSC_ALL)				// Disable all interrupts
+-
+-	mov		x20, x0
+-	mov		x21, #0
+-
+-	// Set low reset vector before attempting any loads
+-	adrp	x0, EXT(LowExceptionVectorBase)@page
+-	add		x0, x0, EXT(LowExceptionVectorBase)@pageoff
++	mov x20, x0
++	mov x21, #0
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_mark 1
++#endif
++	// Physical fault reporting is available before debug-register access.
++	adrp x0, EXT(LowExceptionVectorBase)@page
++	add x0, x0, EXT(LowExceptionVectorBase)@pageoff
+ 	MSR_VBAR_EL1_X0
++	msr OSLAR_EL1, xzr
++	msr DAIFSet, #(DAIFSC_ALL)
+ 
+ 
+ 	// Get the kernel memory parameters from the boot args
+@@ -535,8 +658,8 @@
+ 	// Invalidate all entries in the bootstrap page tables
+ 	mov		x0, #(ARM_TTE_EMPTY)				// Load invalid entry template
+ 	mov		x1, x25								// Start at V=P pagetable root
+-	mov		x2, #(TTE_PGENTRIES)				// Load number of entries per page
+-	lsl		x2, x2, #2							// Shift by 2 for num entries on 4 pages
++	mov		x2, #(BOOTSTRAP_TABLE_BYTES / ARM_PGBYTES)
++	lsl		x2, x2, #(ARM_PGSHIFT - TTE_SHIFT)	// Clear every reserved page
+ 
+ Linvalidate_bootstrap:							// do {
+ 	str		x0, [x1], #(1 << TTE_SHIFT)			//   Invalidate and advance
+@@ -619,7 +742,20 @@
+ 	/* Setup the KVA bootstrap mapping */
+ 	lsr		x5,  x24, #(ARM_TT_L2_SHIFT)
+ 	create_bootstrap_mapping x14, x15, x5, x3, x2, x9, x10, x11, x12, x13
++	b		Lbootstrap_tables_ready
+ 
++Lbootstrap_tables_exhausted:
++	/* Translation is still off and there is no console yet. Stop here with the
++	 * cursors intact: a debugger, or the watchdog, is the only way out, and
++	 * neither loses the evidence by corrupting memory first. */
++	b		Lbootstrap_tables_exhausted
++
++Lbootstrap_tables_ready:
++
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_map
++	yukino_trace_mark 2
++#endif
+ 	/* Ensure TTEs are visible */
+ 	dsb		ish
+ 
+@@ -643,6 +779,11 @@
+  *	TPIDRRO_EL0 - CPU number
+  */
+ common_start:
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	cbnz x21, 90f
++	yukino_trace_mark 0x40
++90:
++#endif
+ 
+ #if HAS_NEX_PG
+ 	mov x19, lr
+@@ -671,6 +812,11 @@
+ 	add		x0, x25, PGBYTES
+ 	and		x0, x0, #(TTBR_BADDR_MASK)
+ 	MSR_TTBR1_EL1_X0
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	cbnz x21, 90f
++	yukino_trace_mark 0x41
++90:
++#endif
+ 
+ 	// Set up MAIR attr0 for normal memory, attr1 for device memory
+ 	mov		x0, xzr
+@@ -714,6 +860,12 @@
+ 	ic		iallu
+ #endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Complete local TLB/I-cache invalidation before enabling the MMU. */
++	dsb		sy
++	isb
++#endif
++
+ 	/* If x21 is not 0, then this is either the start_cpu path or
+ 	 * the resume_idle_cpu path.  cpu_ttep should already be
+ 	 * populated, so just switch to the kernel_pmap now.
+@@ -747,16 +899,240 @@
+ 	PAC_INIT_KEY_STATE tmp=x0, tmp2=x1
+ #endif /* HAS_APPLE_PAC */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	cbnz x21, 90f
++	yukino_trace_mark 0x42
++	/* Sparse-memory diagnostics are physical-only. Never call a retained
++	 * physical LK address after enabling translation, even on a fault. */
++	add x16, x20, #LK_XNU_TRACE_OFFSET
++	ldr x17, [x16]
++	MOV64 x16, LK_XNU_TRACE_MAGIC
++	cmp x16, x17
++	b.ne 90f
++	add x16, x20, #LK_XNU_TRACE_OFFSET
++	ldr x17, [x16, #24]
++	cmp x17, #LK_XNU_TRACE_PHYSICAL
++	b.ne 90f
++	str xzr, [x16, #8]
++	dsb sy
++90:
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Cold MMU transition has no cpu_data/thread yet. Its first exception
++	 * must use the bounded bootstrap fault path, not normal thread vectors. */
++	cbnz x21, 91f
++	adrp x0, EXT(LowExceptionVectorBase)@page
++	add x0, x0, EXT(LowExceptionVectorBase)@pageoff
++	add x0, x0, x22
++	sub x0, x0, x23
++	MSR_VBAR_EL1_X0
++91:
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* VBAR and both TTBRs exactly as XNU left them, one instruction before
++	 * translation comes on. If the next mark never appears, the failure is
++	 * inside the transition itself, not in anything that follows. */
++	cbnz x21, 7f
++	yukino_trace_mark 0x43
++7:
++#endif
+ 	// Enable caches, MMU, ROP and JOP
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Software page-table walk, done before anything is enabled. AT S1E1R
++	 * cannot help here: with SCTLR_EL1.M clear the architecture does not walk
++	 * the tables at all - AArch64_S1Translate takes the disabled path and
++	 * returns the input address unchanged, so every probe would report success
++	 * no matter what the descriptors say. Read the tables directly instead,
++	 * starting from the TTBR the address belongs to, and report the leaf (or
++	 * the first invalid) TTE, the output address and a packed status. */
++.macro yukino_walk_probe va, stage
++	mov	x0, \va
++	lsr	x8, x0, #47
++	mov	x5, #1
++	lsl	x5, x5, #17
++	sub	x5, x5, #1
++	cmp	x8, x5
++	cset	x8, eq				// 1 = TTBR1 half of a 47-bit VA
++	mov	x1, x25				// TTBR0 = V=P table
++	cbz	x8, 1f
++	add	x1, x1, #16384			// TTBR1 follows it by one page
++1:
++	mov	x4, #1				// level reached
++	mov	x6, #0				// output address
++	mov	x7, #0				// packed status
++	lsr	x2, x0, #36			// L1 index, 64 GiB per entry
++	and	x2, x2, #0x7ff
++	ldr	x3, [x1, x2, lsl #3]
++	tbz	x3, #0, 90f
++	and	x5, x3, #3
++	cmp	x5, #3
++	b.ne	80f
++	mov	x5, #0x3fff
++	bic	x1, x3, x5
++	mov	x4, #2
++	lsr	x2, x0, #25			// L2 index, 32 MiB per entry
++	and	x2, x2, #0x7ff
++	ldr	x3, [x1, x2, lsl #3]
++	tbz	x3, #0, 90f
++	and	x5, x3, #3
++	cmp	x5, #3
++	b.ne	81f
++	mov	x5, #0x3fff
++	bic	x1, x3, x5
++	mov	x4, #3
++	lsr	x2, x0, #14			// L3 index, 16 KiB page
++	and	x2, x2, #0x7ff
++	ldr	x3, [x1, x2, lsl #3]
++	tbz	x3, #0, 90f
++	and	x6, x3, #0x0000fffffffff000	// PA[47:12] only: drop AttrIndx/AF/UXN/PXN
++	mov	x5, #0x3fff
++	and	x5, x0, x5
++	orr	x6, x6, x5
++	orr	x7, x7, #8			// leaf found
++	b	95f
++80:						// level 1 block, 64 GiB
++	/* XNU's 16K ARM_TTE_BLOCK_L1_MASK is bits[47:40], which cannot describe a
++	 * 64 GiB block and is marked disallowed for this granule anyway; use the
++	 * architectural mask so a stray entry still reports honestly. */
++	and	x6, x3, #0x0000ffffc0000000	// PA[47:36]
++	mov	x5, #1
++	lsl	x5, x5, #36
++	sub	x5, x5, #1
++	and	x5, x0, x5
++	orr	x6, x6, x5
++	orr	x7, x7, #8
++	b	95f
++81:						// level 2 block, 32 MiB
++	and	x6, x3, #0x0000fffffe000000	// PA[47:25]
++	mov	x5, #0x1ffffff
++	and	x5, x0, x5
++	orr	x6, x6, x5
++	orr	x7, x7, #8
++	b	95f
++90:
++	orr	x7, x7, #(1 << 10)		// invalid descriptor at this level
++95:
++	and	x5, x4, #7
++	orr	x7, x7, x5			// bits 2:0  level
++	orr	x7, x7, x8, lsl #9		// bit 9     TTBR1 half
++	tst	x3, #0x400
++	cset	x5, ne
++	orr	x7, x7, x5, lsl #4		// bit 4     AF
++	ubfx	x5, x3, #6, #2
++	orr	x7, x7, x5, lsl #5		// bits 6:5  AP[2:1]
++	ubfx	x5, x3, #54, #1
++	orr	x7, x7, x5, lsl #7		// bit 7     UXN
++	ubfx	x5, x3, #53, #1
++	orr	x7, x7, x5, lsl #8		// bit 8     PXN
++	mov	x9, x3
++	mov	x10, x6
++	mov	x11, x7
++	yukino_trace_mark \stage
++.endm
++
++	cbnz	x21, 71f
++	/* The walk reads level 1/2/3 for a 16 KiB granule and a 47-bit VA on both
++	 * halves. If TCR says anything else the walk would read the wrong level
++	 * and invent a fault, so report TCR itself instead of guessing. */
++	mrs	x12, tcr_el1
++	and	x13, x12, #0x3f
++	cmp	x13, #17
++	b.ne	73f
++	ubfx	x13, x12, #14, #2
++	cmp	x13, #2
++	b.ne	73f
++	ubfx	x13, x12, #16, #6
++	cmp	x13, #17
++	b.ne	73f
++	ubfx	x13, x12, #30, #2
++	cmp	x13, #1
++	b.ne	73f
++	adr	x12, .
++	yukino_walk_probe x12, 0x60		// 0x60 running code, TTBR0
++	mov	x12, x20
++	yukino_walk_probe x12, 0x61		// 0x61 boot_args, TTBR0
++	mov	x12, sp
++	yukino_walk_probe x12, 0x62		// 0x62 stack, TTBR1
++	mov	x12, x22
++	yukino_walk_probe x12, 0x63		// 0x63 kernel virtual base, TTBR1
++	add	x13, x20, #LK_XNU_TRACE_OFFSET
++	ldr	x12, [x13]
++	MOV64	x14, LK_XNU_TRACE_MAGIC
++	cmp	x12, x14
++	b.ne	72f
++	ldr	x12, [x13, #8]
++	cbz	x12, 72f
++	yukino_walk_probe x12, 0x64		// 0x64 trace callback, TTBR0
++	/* Entry 0 is always the capsule, entry 1 is always the first framebuffer
++	 * block (trace.c fills them in that order). Read it directly instead of
++	 * scanning for role 1: a scan silently skips the probe whenever the role
++	 * differs, which is exactly the silence that hides a missing mapping. */
++	add	x14, x13, #LK_XNU_TRACE_HEADER
++	ldr	x9, [x13, #32]			// entry count
++	ldr	x10, [x14, #24]			// entry 1 role
++	mov	x11, xzr
++	yukino_trace_mark 0x66			// 0x66 a=count b=role1
++	ldr	x12, [x14, #16]			// entry 1 block base
++	cbz	x12, 72f
++	yukino_walk_probe x12, 0x65		// 0x65 framebuffer block, TTBR0
++	b	72f
++73:
++	mov	x9, x12
++	mov	x10, xzr
++	mov	x11, #0xf00
++	yukino_trace_mark 0x5f			// 0x5f TCR is not the shape walked
++72:
++71:
++#endif
+ 	MOV64   x0, SCTLR_EL1_DEFAULT
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	cbnz x21, 70f
++	/* Split the transition in two. One MSR turning translation and both caches
++	 * on cannot report which half is fatal; turn translation on first with the
++	 * caches still off, mark 0xe2, then set the full value. Reaching 0xe2 proves
++	 * the bootstrap tables translate, and dying at the second MSR names the
++	 * caches. Clearing bits by register avoids a MOV64 of a masked expression,
++	 * which the macro cannot fold. */
++	mov	x1, x0
++	mov	x2, #4
++	bic	x1, x1, x2
++	mov	x2, #4096
++	bic	x1, x1, x2
++	msr	SCTLR_EL1, x1
++	isb sy
++	yukino_trace_mark 0xe2
++70:
++#endif
+ 	MSR_SCTLR_EL1_X0
+-	isb		sy
++	isb sy
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	cbnz x21, 8f
++	/* 0xe1 reports CurrentEL/SCTLR_EL1/MPIDR_EL1 with translation already on,
++	 * which is the only direct evidence that the MSR took effect. */
++	yukino_trace_mark 0xe1
++	yukino_trace_mark 3, 1
++	/* Restore XNU's real vectors immediately after the transition marker. */
++	adrp x16, EXT(ExceptionVectorsBase)@page
++	add x16, x16, EXT(ExceptionVectorsBase)@pageoff
++	add x16, x16, x22
++	sub x16, x16, x23
++	msr vbar_el1, x16
++	isb
++	yukino_trace_mark 0x51
++8:
++#endif
+ 
+ #if !VMAPPLE
+ 	MOV64	x1, SCTLR_EL1_DEFAULT
+ 	cmp		x0, x1
+ 	bne		.
+ #endif /* !VMAPPLE */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Reached only if the SCTLR readback test above did not spin forever. */
++	cbnz x21, 9f
++	yukino_trace_mark 0x52
++9:
++#endif
+ 
+ #if (!CONFIG_KERNEL_INTEGRITY || (CONFIG_KERNEL_INTEGRITY && !defined(KERNEL_INTEGRITY_WT)))
+ 	/* Watchtower
+@@ -774,7 +1150,7 @@
+ 	msr		TPIDR_EL1, xzr						// Set thread register
+ 
+ 
+-#if defined(APPLE_ARM64_ARCH_FAMILY)
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ 	mrs		x12, MDSCR_EL1
+ 	orr		x12, x12, MDSCR_TDCC
+ 	msr		MDSCR_EL1, x12
+@@ -784,10 +1160,17 @@
+ 	// Read MIDR before start of per-SoC tunables
+ 	mrs x12, MIDR_EL1
+ 
++#if defined(APPLE_ARM64_ARCH_FAMILY) && !VMAPPLE
+ 	APPLY_TUNABLES x12, x13, x14
++#endif
+ 
+ #if HAS_CLUSTER && !NO_CPU_OVRD
+ 	// Unmask external IRQs if we're restarting from non-retention WFI
++#if HAS_CLUSTER && !NO_CPU_OVRD
++	// CPU_OVRD is an Apple-only register: on any other SoC the encoding is
++	// reserved and taking it here traps immediately after the MMU is enabled,
++	// where there is no console yet. NO_CPU_OVRD removes the trap for ports
++	// that still inherit HAS_CLUSTER from a shared profile.
+ 	mrs		x9, CPU_OVRD
+ 	and		x9, x9, #(~(ARM64_REG_CYC_OVRD_irq_mask | ARM64_REG_CYC_OVRD_fiq_mask))
+ 	msr		CPU_OVRD, x9
+@@ -814,6 +1197,13 @@
+ #endif
+ 
+ 	// Return to arm_init()
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Last mark before the return into C: everything above survived, so the
++	 * next step is a branch to the KVA of arm_init. */
++	cbnz x21, 9f
++	yukino_trace_mark 0x53
++9:
++#endif
+ 	ret
+ 
+ Ltrampoline:
+@@ -877,3 +1267,12 @@
+ //#include	"globals_asm.h"
+ 
+ /* vim: set ts=4: */
++
++#if HAS_NATIVE_PAC && defined(NATIVE_PAC_KEY_WORDS)
++	/* Key set of PAC_INIT_KEY_STATE and its ready word; written with the MMU off. */
++	.section __DATA, __data
++	.align 4
++	.globl EXT(native_pac_keys)
++LEXT(native_pac_keys)
++	.space	(NATIVE_PAC_KEY_WORDS + 1) * 8, 0
++#endif /* HAS_NATIVE_PAC */
+diff -ruN pristine/osfmk/conf/files migclean/osfmk/conf/files
+--- a/osfmk/conf/files	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/conf/files	2026-12-08 19:24:12.008000759 +0000
+@@ -124,6 +124,7 @@
+ osfmk/kern/energy_perf.c		standard
+ osfmk/kern/exception.c		standard
+ osfmk/kern/exception_policy.c	standard
++osfmk/kern/yukino_task_sample.c		standard
+ osfmk/kern/exclaves.c		standard
+ osfmk/kern/exclaves_aoe.c               standard
+ osfmk/kern/exclaves_boot.c		standard
+diff -ruN pristine/osfmk/conf/files.arm64 migclean/osfmk/conf/files.arm64
+--- a/osfmk/conf/files.arm64	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/conf/files.arm64	2026-12-08 19:25:26.648000763 +0000
+@@ -35,10 +35,6 @@
+ osfmk/arm64/WKdmData.s		standard
+ osfmk/arm64/lz4_decode_arm64.s  standard
+ osfmk/arm64/lz4_encode_arm64.s  standard
+-osfmk/arm64/amcc_rorgn_ppl.c optional nos_arm_asm config_pmap_ppl
+-osfmk/arm64/amcc_rorgn_ppl_amcc.c optional nos_arm_asm config_pmap_ppl
+-osfmk/arm64/amcc_rorgn_common.c optional nos_arm_asm
+-osfmk/arm64/amcc_rorgn_pv_ctrr.c optional nos_arm_asm
+ osfmk/arm64/bcopy.s standard
+ osfmk/arm64/bzero.s standard
+ osfmk/arm/caches.c		standard
+@@ -102,6 +98,14 @@
+ osfmk/OPTIONS/ec		optional ec
+ osfmk/OPTIONS/hi_res_clock	optional hi_res_clock
+ 
++
++osfmk/arm64/yukino_irq.c standard
++
++osfmk/arm64/yukino_console.c standard
++osfmk/arm64/yukino_trace.c standard
++osfmk/arm64/yukino_display.c standard
++
++osfmk/arm64/yukino_trace_vectors.s standard
+ # Kernel performance monitoring
+ osfmk/arm64/monotonic_arm64.c           optional config_cpu_counters
+ osfmk/arm64/cpc_arm64.c                 optional config_cpu_counters
+diff -ruN pristine/osfmk/console/serial_console.c migclean/osfmk/console/serial_console.c
+--- a/osfmk/console/serial_console.c	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/console/serial_console.c	2026-12-08 19:24:11.976000759 +0000
+@@ -248,6 +248,9 @@
+  * @param poll Whether or not this call should poll instead of going to sleep
+  *             waiting for an interrupt when the hardware device isn't ready
+  */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++extern int yukino_console_tee_serial(void);
++#endif
+ static inline void
+ _cnputc(char c, bool poll)
+ {
+@@ -261,6 +264,9 @@
+ 	}
+ 
+ 	cons_ops[idx].putc(c, poll);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if(idx==VC_CONS_OPS && yukino_console_tee_serial())cons_ops[SERIAL_CONS_OPS].putc(c,poll);
++#endif
+ }
+ 
+ /**
+diff -ruN pristine/osfmk/console/video_console.c migclean/osfmk/console/video_console.c
+--- a/osfmk/console/video_console.c	2026-12-08 18:51:42.652000642 +0000
++++ b/osfmk/console/video_console.c	2026-12-08 19:24:50.548000761 +0000
+@@ -89,6 +89,9 @@
+  */
+ 
+ #include <console/video_console.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_console.h>
++#endif
+ #include <console/serial_protos.h>
+ 
+ #include <kern/kern_types.h>
+@@ -104,6 +107,15 @@
+ #include <sys/kdebug.h>
+ 
+ #include "iso_font.c"
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++static unsigned vc_char_width = 12;
++static unsigned vc_char_height = 24;
++#define VC_CHAR_WIDTH vc_char_width
++#define VC_CHAR_HEIGHT vc_char_height
++#else
++#define VC_CHAR_WIDTH ISO_CHAR_WIDTH
++#define VC_CHAR_HEIGHT ISO_CHAR_HEIGHT
++#endif
+ #if defined(XNU_TARGET_OS_OSX)
+ #include "progress_meter_data.c"
+ #endif
+@@ -443,6 +455,9 @@
+ 		gc_ops.enable(TRUE);
+ 		gc_enabled           = TRUE;
+ 		disableConsoleOutput = FALSE;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++        (void)yukino_console_present();
++#endif
+ 	}
+ }
+ 
+@@ -1230,12 +1245,22 @@
+ void
+ vcputc_options(char c, __unused bool poll)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Re-enable native text automatically for a panic. */
++	if(yukino_console_graphics_active() && !panic_active())return;
++#endif
+ 	if (gc_initialized && gc_enabled) {
+ 		VCPUTC_LOCK_LOCK();
+ 		if (gc_enabled) {
+ 			gc_hide_cursor(gc_x, gc_y);
+ 			gc_putchar(c);
+ 			gc_show_cursor(gc_x, gc_y);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++            /* Command-mode panels need one hardware submission per completed
++             * line/wrap. Rendering remains entirely in the native vc above. */
++            if (c == '\n' || (c >= ' ' && gc_x == 0))
++                (void)yukino_console_present();
++#endif
+ 		}
+ #if SCHED_HYGIENE_DEBUG
+ 		abandon_preemption_disable_measurement();
+@@ -1291,7 +1316,7 @@
+ static int vc_rendered_char_size = 0;
+ 
+ #define REN_MAX_DEPTH   32
+-static unsigned char vc_rendered_char[ISO_CHAR_HEIGHT * ((REN_MAX_DEPTH / 8) * ISO_CHAR_WIDTH)];
++static unsigned char vc_rendered_char[32 * ((REN_MAX_DEPTH / 8) * 16)];
+ 
+ #if defined(XNU_TARGET_OS_OSX)
+ #define CONFIG_VC_PROGRESS_METER_SUPPORT        1
+@@ -1336,7 +1361,7 @@
+ 		return;
+ 	}
+ 
+-	linelongs = vinfo.v_rowbytes * (ISO_CHAR_HEIGHT >> 2);
++	linelongs = vinfo.v_rowbytes * (VC_CHAR_HEIGHT >> 2);
+ 	rowline = vinfo.v_rowscanbytes >> 2;
+ 	rowlongs = vinfo.v_rowbytes >> 2;
+ 
+@@ -1388,26 +1413,23 @@
+ 
+ 	current.charptr = renderptr;
+ 	theChar = iso_font + (ch * ISO_CHAR_HEIGHT);
+-
+-	for (line = 0; line < ISO_CHAR_HEIGHT; line++) {
+-		unsigned char mask = 1;
+-		do {
++	for (line = 0; line < VC_CHAR_HEIGHT; line++) {
++		unsigned char bits = theChar[line * ISO_CHAR_HEIGHT / VC_CHAR_HEIGHT];
++		for (unsigned column = 0; column < VC_CHAR_WIDTH; column++) {
++			unsigned char mask = 1U << (column * ISO_CHAR_WIDTH / VC_CHAR_WIDTH);
+ 			switch (newdepth) {
+ 			case 8:
+-				*current.charptr++ = (*theChar & mask) ? 0xFF : 0;
++				*current.charptr++ = (bits & mask) ? 0xFF : 0;
+ 				break;
+ 			case 16:
+-				*current.shortptr++ = (*theChar & mask) ? 0xFFFF : 0;
++				*current.shortptr++ = (bits & mask) ? 0xFFFF : 0;
+ 				break;
+-
+ 			case 30:
+ 			case 32:
+-				*current.longptr++ = (*theChar & mask) ? 0xFFFFFFFF : 0;
++				*current.longptr++ = (bits & mask) ? 0xFFFFFFFF : 0;
+ 				break;
+ 			}
+-			mask <<= 1;
+-		} while (mask); /* while the single bit drops to the right */
+-		theChar++;
++		}
+ 	}
+ }
+ 
+@@ -1426,14 +1448,14 @@
+ 		theChar = (uint32_t*)(vc_rendered_char);
+ 	}
+ 	where = (uint32_t*)(vinfo.v_baseaddr +
+-	    (yy * ISO_CHAR_HEIGHT * vinfo.v_rowbytes) +
+-	    (xx * ISO_CHAR_WIDTH));
++	    (yy * VC_CHAR_HEIGHT * vinfo.v_rowbytes) +
++	    (xx * VC_CHAR_WIDTH));
+ 
+ 	if (!attrs) {
+-		for (i = 0; i < ISO_CHAR_HEIGHT; i++) {         /* No attr? FLY !*/
++		for (i = 0; i < VC_CHAR_HEIGHT; i++) {         /* No attr? FLY !*/
+ 			uint32_t *store = where;
+ 			int x;
+-			for (x = 0; x < 2; x++) {
++			for (x = 0; x < VC_CHAR_WIDTH / 4; x++) {
+ 				uint32_t val = *theChar++;
+ 				val = (vc_color_back & ~val) | (vc_color_fore & val);
+ 				*store++ = val;
+@@ -1442,10 +1464,10 @@
+ 			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
+ 		}
+ 	} else {
+-		for (i = 0; i < ISO_CHAR_HEIGHT; i++) { /* a little slower */
++		for (i = 0; i < VC_CHAR_HEIGHT; i++) { /* a little slower */
+ 			uint32_t *store = where, lastpixel = 0;
+ 			int x;
+-			for (x = 0; x < 2; x++) {
++			for (x = 0; x < VC_CHAR_WIDTH / 4; x++) {
+ 				uint32_t val = *theChar++, save = val;
+ 				if (attrs & ATTR_BOLD) { /* bold support */
+ 					if (lastpixel && !(save & 0xFF000000)) {
+@@ -1464,7 +1486,7 @@
+ 				if (attrs & ATTR_REVERSE) {
+ 					val = ~val;
+ 				}
+-				if (attrs & ATTR_UNDER && i == ISO_CHAR_HEIGHT - 1) {
++				if (attrs & ATTR_UNDER && i == VC_CHAR_HEIGHT - 1) {
+ 					val = ~val;
+ 				}
+ 
+@@ -1494,14 +1516,14 @@
+ 		theChar = (uint32_t*)(vc_rendered_char);
+ 	}
+ 	where = (uint32_t*)(vinfo.v_baseaddr +
+-	    (yy * ISO_CHAR_HEIGHT * vinfo.v_rowbytes) +
+-	    (xx * ISO_CHAR_WIDTH * 2));
++	    (yy * VC_CHAR_HEIGHT * vinfo.v_rowbytes) +
++	    (xx * VC_CHAR_WIDTH * 2));
+ 
+ 	if (!attrs) {
+-		for (i = 0; i < ISO_CHAR_HEIGHT; i++) {         /* No attrs ? FLY ! */
++		for (i = 0; i < VC_CHAR_HEIGHT; i++) {         /* No attrs ? FLY ! */
+ 			uint32_t *store = where;
+ 			int x;
+-			for (x = 0; x < 4; x++) {
++			for (x = 0; x < VC_CHAR_WIDTH / 2; x++) {
+ 				uint32_t val = *theChar++;
+ 				val = (vc_color_back & ~val) | (vc_color_fore & val);
+ 				*store++ = val;
+@@ -1510,10 +1532,10 @@
+ 			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
+ 		}
+ 	} else {
+-		for (i = 0; i < ISO_CHAR_HEIGHT; i++) { /* a little bit slower */
++		for (i = 0; i < VC_CHAR_HEIGHT; i++) { /* a little bit slower */
+ 			uint32_t *store = where, lastpixel = 0;
+ 			int x;
+-			for (x = 0; x < 4; x++) {
++			for (x = 0; x < VC_CHAR_WIDTH / 2; x++) {
+ 				uint32_t val = *theChar++, save = val;
+ 				if (attrs & ATTR_BOLD) { /* bold support */
+ 					if (save == 0xFFFF0000) {
+@@ -1525,7 +1547,7 @@
+ 				if (attrs & ATTR_REVERSE) {
+ 					val = ~val;
+ 				}
+-				if (attrs & ATTR_UNDER && i == ISO_CHAR_HEIGHT - 1) {
++				if (attrs & ATTR_UNDER && i == VC_CHAR_HEIGHT - 1) {
+ 					val = ~val;
+ 				}
+ 
+@@ -1564,14 +1586,14 @@
+ 		theCharPrevious = NULL;
+ 	}
+ 	where = (uint32_t*)(vinfo.v_baseaddr +
+-	    (yy * ISO_CHAR_HEIGHT * vinfo.v_rowbytes) +
+-	    (xx * ISO_CHAR_WIDTH * 4));
++	    (yy * VC_CHAR_HEIGHT * vinfo.v_rowbytes) +
++	    (xx * VC_CHAR_WIDTH * 4));
+ 
+ 	if (!attrs) {
+-		for (i = 0; i < ISO_CHAR_HEIGHT; i++) {         /* No attrs ? FLY ! */
++		for (i = 0; i < VC_CHAR_HEIGHT; i++) {         /* No attrs ? FLY ! */
+ 			uint32_t *store = where;
+ 			int x;
+-			for (x = 0; x < 8; x++) {
++			for (x = 0; x < VC_CHAR_WIDTH; x++) {
+ 				uint32_t val = *theChar++;
+ 				if (theCharPrevious == NULL || val != *theCharPrevious++) {
+ 					val = (vc_color_back & ~val) | (vc_color_fore & val);
+@@ -1584,10 +1606,10 @@
+ 			where = (uint32_t *)(((unsigned char*)where) + vinfo.v_rowbytes);
+ 		}
+ 	} else {
+-		for (i = 0; i < ISO_CHAR_HEIGHT; i++) { /* a little slower */
++		for (i = 0; i < VC_CHAR_HEIGHT; i++) { /* a little slower */
+ 			uint32_t *store = where, lastpixel = 0;
+ 			int x;
+-			for (x = 0; x < 8; x++) {
++			for (x = 0; x < VC_CHAR_WIDTH; x++) {
+ 				uint32_t val = *theChar++, save = val;
+ 				if (attrs & ATTR_BOLD) { /* bold support */
+ 					if (lastpixel && !save) {
+@@ -1597,7 +1619,7 @@
+ 				if (attrs & ATTR_REVERSE) {
+ 					val = ~val;
+ 				}
+-				if (attrs & ATTR_UNDER && i == ISO_CHAR_HEIGHT - 1) {
++				if (attrs & ATTR_UNDER && i == VC_CHAR_HEIGHT - 1) {
+ 					val = ~val;
+ 				}
+ 
+@@ -1667,7 +1689,7 @@
+ 	kfree_data(rendered_font, rendered_font_size);
+ 
+ 	if (newdepth) {
+-		rendered_char_size = ISO_CHAR_HEIGHT * (((newdepth + 7) / 8) * ISO_CHAR_WIDTH);
++		rendered_char_size = VC_CHAR_HEIGHT * (((newdepth + 7) / 8) * VC_CHAR_WIDTH);
+ 		rendered_font_size = (ISO_CHAR_MAX - ISO_CHAR_MIN + 1) * rendered_char_size;
+ 		rendered_font = kalloc_data(rendered_font_size, Z_WAITOK);
+ 	}
+@@ -1708,21 +1730,22 @@
+ 	}
+ 
+ 	where = (uint32_t*)(vinfo.v_baseaddr +
+-	    (yy * ISO_CHAR_HEIGHT * vinfo.v_rowbytes) +
+-	    (xx /** ISO_CHAR_WIDTH*/ * vinfo.v_depth));
+-	for (line = 0; line < ISO_CHAR_HEIGHT; line++) {
++	    (yy * VC_CHAR_HEIGHT * vinfo.v_rowbytes) +
++	    (xx * VC_CHAR_WIDTH * ((vinfo.v_depth + 7) / 8)));
++	for (line = 0; line < VC_CHAR_HEIGHT; line++) {
+ 		switch (vinfo.v_depth) {
+ 		case 8:
+-			where[0] = ~where[0];
+-			where[1] = ~where[1];
++			for (col = 0; col < VC_CHAR_WIDTH / 4; col++) {
++				where[col] = ~where[col];
++			}
+ 			break;
+ 		case 16:
+-			for (col = 0; col < 4; col++) {
++			for (col = 0; col < VC_CHAR_WIDTH / 2; col++) {
+ 				where[col] = ~where[col];
+ 			}
+ 			break;
+ 		case 32:
+-			for (col = 0; col < 8; col++) {
++			for (col = 0; col < VC_CHAR_WIDTH; col++) {
+ 				where[col] = ~where[col];
+ 			}
+ 			break;
+@@ -1740,7 +1763,7 @@
+ 		return;
+ 	}
+ 
+-	linelongs = vinfo.v_rowbytes * (ISO_CHAR_HEIGHT >> 2);
++	linelongs = vinfo.v_rowbytes * (VC_CHAR_HEIGHT >> 2);
+ 	rowline = vinfo.v_rowbytes >> 2;
+ 	rowscanline = vinfo.v_rowscanbytes >> 2;
+ 
+@@ -1751,7 +1774,7 @@
+ 	i = (scrreg_bottom - scrreg_top) - num;
+ 
+ 	while (i-- > 0) {
+-		for (line = 0; line < ISO_CHAR_HEIGHT; line++) {
++		for (line = 0; line < VC_CHAR_HEIGHT; line++) {
+ 			/*
+ 			 * Only copy what is displayed
+ 			 */
+@@ -1774,7 +1797,7 @@
+ 		return;
+ 	}
+ 
+-	linelongs = vinfo.v_rowbytes * (ISO_CHAR_HEIGHT >> 2);
++	linelongs = vinfo.v_rowbytes * (VC_CHAR_HEIGHT >> 2);
+ 	rowline = vinfo.v_rowbytes >> 2;
+ 	rowscanline = vinfo.v_rowscanbytes >> 2;
+ 
+@@ -1784,7 +1807,7 @@
+ 	i = (scrreg_bottom - scrreg_top) - num;
+ 
+ 	while (i-- > 0) {
+-		for (line = 0; line < ISO_CHAR_HEIGHT; line++) {
++		for (line = 0; line < VC_CHAR_HEIGHT; line++) {
+ 			/*
+ 			 * Only copy what is displayed
+ 			 */
+@@ -2782,8 +2805,16 @@
+ static void
+ vc_initialize(__unused struct vc_info * vinfo_p)
+ {
+-	vinfo.v_rows = vinfo.v_height / ISO_CHAR_HEIGHT;
+-	vinfo.v_columns = vinfo.v_width / ISO_CHAR_WIDTH;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Scale the native iso_font; retain vc's cursor, ANSI and scrolling. */
++	int height = 24;
++	(void)PE_parse_boot_argn("vc-font-height", &height, sizeof(height));
++	if (height != 16 && height != 24 && height != 32) height = 24;
++	vc_char_height = (unsigned)height;
++	vc_char_width = (unsigned)height / 2;
++#endif
++	vinfo.v_rows = vinfo.v_height / VC_CHAR_HEIGHT;
++	vinfo.v_columns = vinfo.v_width / VC_CHAR_WIDTH;
+ 	vinfo.v_rowscanbytes = ((vinfo.v_depth + 7) / 8) * vinfo.v_width;
+ 	vc_uiscale = vinfo.v_scale;
+ 	if (vc_uiscale > kMaxProgressData) {
+@@ -2858,6 +2889,11 @@
+ 			gc_graphics_boot = FALSE;                                       /* Say we are not in graphics mode */
+ 			disableConsoleOutput = FALSE;                                   /* Allow printfs to happen */
+ 			gc_acquired = TRUE;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++                /* The inherited linear RAM canvas is non-cacheable Normal
++                 * memory. Device mappings can fault on native bulk copies. */
++                unsigned int flags = VM_WIMG_WCOMB;
++#elif HAS_UCNORMAL_MEM
+ 		} else {
+ 			if (makeMapping) {
+ #if HAS_UCNORMAL_MEM || APPLEVIRTUALPLATFORM
+diff -ruN pristine/osfmk/kern/ast.c migclean/osfmk/kern/ast.c
+--- a/osfmk/kern/ast.c	2026-12-08 18:51:42.712000642 +0000
++++ b/osfmk/kern/ast.c	2026-12-08 19:24:50.548000761 +0000
+@@ -363,6 +363,8 @@
+ 	}
+ 
+ 	if (reasons & AST_KPERF) {
++#if KPERF
++#endif
+ 		thread_ast_clear(thread, AST_KPERF);
+ #if CONFIG_CPU_COUNTERS
+ 		kpc_thread_ast_handler(thread);
+diff -ruN pristine/osfmk/kern/exception.c migclean/osfmk/kern/exception.c
+--- a/osfmk/kern/exception.c	2026-12-08 18:51:42.728000642 +0000
++++ b/osfmk/kern/exception.c	2026-12-08 19:24:12.028000759 +0000
+@@ -960,6 +960,73 @@
+ 	return exception_triage_thread(exception, code, codeCnt, thread);
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <vm/vm_shared_region.h>
++#include <arm/thread.h>
++#include <libsa/string.h>
++
++/*
++ * YukinoXNU crash report on the console. The phone has no way to get crash
++ * logs off the device, and corpses stop after a few crashes, so print what
++ * symbolication needs: user registers, a frame-pointer backtrace, the
++ * shared cache slide (unslid = pc - slide) and the main binary's Mach-O
++ * header (offset = pc - mh). Called from proc_prepareexit on the exiting
++ * (crashing) thread.
++ */
++bool yukino_crash_log(const char *name, int pid, int sig, uint64_t code, uint64_t subcode, unsigned reason_namespace, uint64_t reason_code);
++
++bool
++yukino_crash_log(const char *name, int pid, int sig, uint64_t code, uint64_t subcode, unsigned reason_namespace, uint64_t reason_code)
++{
++	int enabled=0;static unsigned reports,ui_reports;
++	if(!PE_parse_boot_argn("yukino-crash-log",&enabled,sizeof(enabled)) || enabled!=1)return false;
++	int ui=!strcmp(name,"SpringBoard") || !strcmp(name,"backboardd");
++	if(__atomic_fetch_add(ui ? &ui_reports:&reports,1,__ATOMIC_RELAXED)>=(ui ? 32U:16U))return false;
++	thread_t thread = current_thread();
++	task_t task = current_task();
++	arm_saved_state_t *ss = find_user_regs(thread);
++	uint64_t slide = 0, mh = task->mach_header_vm_address;
++
++	vm_shared_region_t sr = vm_shared_region_get(task);
++	if (sr != NULL) {
++		slide = sr->sr_slide;
++		vm_shared_region_deallocate(sr);
++	}
++	printf("CRASH %s[%d] sig %d code 0x%llx sub 0x%llx slide 0x%llx mh 0x%llx\n",
++	    name, pid, sig, code, subcode, slide, mh);
++	int valid=ss != NULL && is_saved_state64(ss);
++	if(ui){
++		extern void yukino_ui_crash(const char *,int,int,uint64_t,uint64_t,uint64_t,uint64_t,
++		    uint64_t,uint64_t,uint64_t,unsigned,uint64_t);
++		yukino_ui_crash(name,pid,sig,code,subcode,slide,mh,valid ? get_saved_state_pc(ss):0,
++		    valid ? get_saved_state_lr(ss):0,valid ? (uint64_t)saved_state64(ss)->far:0,reason_namespace,reason_code);
++	}
++	if (!valid) {
++		return true;
++	}
++	uint64_t fp = get_saved_state_fp(ss);
++	printf("CRASH %s pc 0x%llx lr 0x%llx sp 0x%llx fp 0x%llx far 0x%llx\n", name,
++	    get_saved_state_pc(ss), get_saved_state_lr(ss), get_saved_state_sp(ss), fp,
++	    (uint64_t)saved_state64(ss)->far);
++
++	char line[200];
++	int n = snprintf(line, sizeof(line), "CRASH %s bt", name);
++	for (int i = 0; i < 10 && fp != 0 && (fp & 7) == 0 && n < (int)sizeof(line) - 20; i++) {
++		uint64_t frame[2];
++		if (copyin((user_addr_t)fp, frame, sizeof(frame)) != 0) {
++			break;
++		}
++		n += snprintf(line + n, sizeof(line) - n, " 0x%llx", frame[1]);
++		if (frame[0] <= fp) {
++			break;
++		}
++		fp = frame[0];
++	}
++	printf("%s\n", line);
++	return true;
++}
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
++
+ kern_return_t
+ bsd_exception(
+ 	exception_type_t        exception,
+diff -ruN pristine/osfmk/kern/kalloc.h migclean/osfmk/kern/kalloc.h
+--- a/osfmk/kern/kalloc.h	2026-12-08 18:51:42.740000642 +0000
++++ b/osfmk/kern/kalloc.h	2026-12-08 19:24:50.548000761 +0000
+@@ -925,6 +925,8 @@
+ 	    __builtin_xnu_types_compatible(os_get_pointee_type(ptr), void))  \
+ 
+ #define KALLOC_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) \
++	(__builtin_xnu_types_compatible(YUKINO_POINTEE(ptr), type) ||   \
++	    __builtin_xnu_types_compatible(YUKINO_POINTEE(ptr), void))  \
+ 	_Static_assert(KALLOC_TYPE_IS_COMPATIBLE_PTR(ptr, type), \
+ 	    "Pointer type is not compatible with specified type")
+ 
+diff -ruN pristine/osfmk/kern/kpc.h migclean/osfmk/kern/kpc.h
+--- a/osfmk/kern/kpc.h	2026-12-08 18:51:42.744000642 +0000
++++ b/osfmk/kern/kpc.h	2026-12-08 19:24:11.772000759 +0000
+@@ -202,9 +202,11 @@
+ static inline void
+ kpc_off_cpu(thread_t thread)
+ {
++#if KPC
+ 	if (__improbable(kpc_off_cpu_active)) {
+ 		kpc_off_cpu_internal(thread);
+ 	}
++#endif
+ }
+ 
+ #endif /* defined(MACH_KERNEL_PRIVATE) */
+diff -ruN pristine/osfmk/kern/printf.c migclean/osfmk/kern/printf.c
+--- a/osfmk/kern/printf.c	2026-12-08 18:51:42.752000642 +0000
++++ b/osfmk/kern/printf.c	2026-12-08 19:24:11.828000759 +0000
+@@ -911,6 +911,10 @@
+ 	return ret;
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_trace_putc(char);
++	yukino_trace_putc(c);
++#endif
+ __attribute__((noinline, not_tail_called))
+ int
+ vprintf(const char *fmt, va_list ap)
+@@ -925,6 +929,10 @@
+ void
+ consdebug_putc(char c)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_trace_putc(char);
++	yukino_trace_putc(c);
++#endif
+ 	console_write_char(c);
+ 
+ 	debug_putc(c);
+diff -ruN pristine/osfmk/kern/processor.c migclean/osfmk/kern/processor.c
+--- a/osfmk/kern/processor.c	2026-12-08 18:51:42.752000642 +0000
++++ b/osfmk/kern/processor.c	2026-12-08 19:24:11.764000759 +0000
+@@ -217,7 +217,9 @@
+ static timer_call_func_t running_timer_funcs[] = {
+ 	[RUNNING_TIMER_QUANTUM] = thread_quantum_expire,
+ 	[RUNNING_TIMER_PREEMPT] = thread_preempt_expire,
++#if KPERF
+ 	[RUNNING_TIMER_KPERF] = kperf_timer_expire,
++#endif
+ 	[RUNNING_TIMER_PERFCONTROL] = perfcontrol_timer_expire,
+ };
+ static_assert(sizeof(running_timer_funcs) / sizeof(running_timer_funcs[0])
+diff -ruN pristine/osfmk/kern/startup.c migclean/osfmk/kern/startup.c
+--- a/osfmk/kern/startup.c	2026-12-08 18:51:42.756000642 +0000
++++ b/osfmk/kern/startup.c	2026-12-08 19:24:11.812000759 +0000
+@@ -863,6 +863,11 @@
+ 
+ 	kernel_bootstrap_log("trust_cache_init");
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && defined(__arm64__)
++	extern void yukino_gic_selftest(void);
++	yukino_gic_selftest();
++#endif
++
+ 	/* Initialize the runtime for the trust cache interface */
+ 	trust_cache_runtime_init();
+ 
+diff -ruN pristine/osfmk/kern/task.c migclean/osfmk/kern/task.c
+--- a/osfmk/kern/task.c	2026-12-08 18:51:42.756000642 +0000
++++ b/osfmk/kern/task.c	2026-12-08 19:24:50.552000761 +0000
+@@ -1556,6 +1556,8 @@
+ 	new_task->shared_region = NULL;
+ 
+ 	new_task->affinity_space = NULL;
++#if KPC
++#endif
+ 
+ #if CONFIG_CPU_COUNTERS
+ 	new_task->t_cpc = (struct cpc_task){ 0 };
+diff -ruN pristine/osfmk/kperf/kperf.h migclean/osfmk/kperf/kperf.h
+--- a/osfmk/kperf/kperf.h	2026-12-08 18:51:42.768000642 +0000
++++ b/osfmk/kperf/kperf.h	2026-12-08 19:24:11.772000759 +0000
+@@ -145,10 +145,12 @@
+ static inline void
+ kperf_running_setup(processor_t processor, uint64_t now)
+ {
++#if KPERF
+ 	if (kperf_is_sampling()) {
+ 		extern void kptimer_running_setup(processor_t, uint64_t now);
+ 		kptimer_running_setup(processor, now);
+ 	}
++#endif
+ }
+ 
+ /*
+diff -ruN pristine/osfmk/kperf/kperf_kpc.h migclean/osfmk/kperf/kperf_kpc.h
+--- a/osfmk/kperf/kperf_kpc.h	2026-12-08 18:51:42.768000642 +0000
++++ b/osfmk/kperf/kperf_kpc.h	2026-12-08 19:24:11.760000759 +0000
+@@ -29,6 +29,7 @@
+ #ifndef __KPERF_KPC_H__
+ #define __KPERF_KPC_H__
+ 
++#include <machine/machine_kpc.h>
+ #if CONFIG_CPU_COUNTERS
+ 
+ #include <kern/kpc.h> /* KPC_MAX_COUNTERS */
+diff -ruN pristine/osfmk/prng/prng_random.c migclean/osfmk/prng/prng_random.c
+--- a/osfmk/prng/prng_random.c	2026-12-08 18:51:42.808000642 +0000
++++ b/osfmk/prng/prng_random.c	2026-12-08 19:24:11.796000759 +0000
+@@ -40,6 +40,10 @@
+ #include <corecrypto/ccdigest_priv.h>
+ #include <corecrypto/ccdrbg.h>
+ #include <corecrypto/cckprng.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_random.h>
++#include <sys/errno.h>
++#endif
+ #include <corecrypto/ccsha2.h>
+ #include <corecrypto/cchmac.h>
+ 
+@@ -325,6 +329,12 @@
+ void
+ read_frandom(void * buffer, u_int numBytes)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (!prng_ready) {
++		yukino_random_require(buffer, numBytes);
++		return;
++	}
++#endif
+ 	read_erandom(buffer, numBytes);
+ }
+ 
+@@ -360,7 +370,14 @@
+ 	assert3s(cpu, !=, boot_cpu_id);
+ 
+ 	if (!prng_ready) {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		uint64_t probe;
++		yukino_random_require(&probe, sizeof(probe));
++		cc_clear(sizeof(probe), &probe);
++		return;
++#else
+ 		panic("random_cpu_init: kernel prng has not been installed");
++#endif
+ 	}
+ 
+ 	prng_funcs.initgen(prng_ctx, cpu);
+@@ -370,6 +387,12 @@
+ __mockable void
+ read_random(void * buffer, u_int numbytes)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (!prng_ready) {
++		yukino_random_require(buffer, numbytes);
++		return;
++	}
++#endif
+ 	prng_funcs.refresh(prng_ctx);
+ 	read_random_generate(buffer, numbytes);
+ }
+@@ -412,6 +435,12 @@
+ int
+ write_random(void * buffer, u_int numbytes)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* A stateless hardware source has no writable seed pool. */
++	if (!prng_ready) {
++		return ENOTSUP;
++	}
++#endif
+ 	/*
+ 	 * The reseed function requires at least 16 bytes of input entropy,
+ 	 * hence we always pass the entire seed below, even if it isn't "full".
+diff -ruN pristine/osfmk/vm/vm_kern.c migclean/osfmk/vm/vm_kern.c
+--- a/osfmk/vm/vm_kern.c	2026-12-08 18:51:42.820000642 +0000
++++ b/osfmk/vm/vm_kern.c	2026-12-08 19:24:11.796000759 +0000
+@@ -94,6 +94,9 @@
+ #include <libkern/OSDebug.h>
+ #include <libkern/crypto/sha2.h>
+ #include <libkern/section_keywords.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_random.h>
++#endif
+ #include <sys/kdebug.h>
+ #include <sys/kdebug_triage.h>
+ 
+@@ -2447,6 +2450,11 @@
+ 		 * even if the address is stable, it's a "new" allocation.
+ 		 */
+ 		__asan_loadN((vm_offset_t)kmr.kmr_address, oldsize);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	if (!crypto_init) {
++		yukino_random_bootstrap();
++	}
++#endif
+ 		kmr.kmr_ptr = vm_memtag_generate_and_store_tag(kmr.kmr_ptr, req_newsize);
+ 		kasan_tbi_retag_unused_space(kmr.kmr_ptr, newsize, req_newsize);
+ #endif /* KASAN_TBI */
+diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
+--- a/osfmk/vm/vm_resident.c	2026-12-08 18:51:42.832000642 +0000
++++ b/osfmk/vm/vm_resident.c	2026-12-08 19:24:11.952000759 +0000
+@@ -1535,6 +1535,10 @@
+ 
+ 	vm_pageout_vminfo.vm_page_pages_freed += list.vmpl_count;
+ 	VM_DEBUG_CONSTANT_EVENT(vm_page_release, DBG_VM_PAGE_RELEASE,
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_memory_begin_page_scan(void);
++	yukino_memory_begin_page_scan();
++#endif
+ 	    DBG_FUNC_NONE, list.vmpl_count, 0, 0, 0);
+ 
+ 	if (opts & VMP_RELEASE_STARTUP) {
+@@ -1567,6 +1571,12 @@
+ 	vm_memory_class_t       class,
+ 	vm_page_t               mem,
+ 	ppnum_t                 pnum,
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		if (pmap_is_bad_ram(phys_page)) {
++			vm_pages[i].vmp_error = TRUE;
++			continue;
++		}
++#endif
+ 	vm_page_q_state_t       q_state)
+ {
+ 	unsigned int    color;
+diff -ruN pristine/pexpert/arm/pe_fiq.c migclean/pexpert/arm/pe_fiq.c
+--- a/pexpert/arm/pe_fiq.c	2026-12-08 18:51:42.840000642 +0000
++++ b/pexpert/arm/pe_fiq.c	2026-12-08 19:24:11.808000759 +0000
+@@ -12,7 +12,15 @@
+ #include <pexpert/arm64/board_config.h>
+ 
+ 
+-#if HAS_GIC_V3
++#if HAS_GIC_V3 && defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_irq.h>
++
++void
++pe_init_fiq(void)
++{
++	yukino_gic_init();
++}
++#elif HAS_GIC_V3
+ #define GICR_WAKE_TIMEOUT_NS (1000000000ULL) // timeout for redistributor wakeup (default 1s)
+ MACHINE_TIMEOUT(gicr_wake_timeout_ns, "gicr-wake-timeout", GICR_WAKE_TIMEOUT_NS, MACHINE_TIMEOUT_UNIT_NSEC, NULL);
+ 
+diff -ruN pristine/pexpert/arm/pe_init.c migclean/pexpert/arm/pe_init.c
+--- a/pexpert/arm/pe_init.c	2026-12-08 18:51:42.840000642 +0000
++++ b/pexpert/arm/pe_init.c	2026-12-08 19:24:11.844000759 +0000
+@@ -8,6 +8,9 @@
+ #include <mach/vm_param.h>
+ #include <pexpert/protos.h>
+ #include <pexpert/pexpert.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <console/serial_protos.h>
++#endif
+ #include <pexpert/boot.h>
+ #include <pexpert/device_tree.h>
+ #include <pexpert/pe_images.h>
+@@ -552,6 +555,17 @@
+ 	 */
+ 	check_for_panic_log();
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    int verbose = 0;
++    if (PE_state.video.v_baseAddr && PE_parse_boot_argn("-v", &verbose, sizeof(verbose))) {
++        /* Native vc owns text, font, cursor and scrolling. Acquire before
++         * early kernel printf, rather than waiting for IOKit/vcattach. */
++        (void)switch_to_video_console();
++        PE_initialize_console(&PE_state.video, kPETextMode);
++        initialize_screen(NULL, kPEAcquireScreen);
++        return;
++    }
++#endif
+ 	if (PE_state.video.v_display) {
+ 		PE_initialize_console(&PE_state.video, kPEGraphicsMode);
+ 	} else {
+diff -ruN pristine/pexpert/arm/pe_serial.c migclean/pexpert/arm/pe_serial.c
+--- a/pexpert/arm/pe_serial.c	2026-12-08 18:51:42.840000642 +0000
++++ b/pexpert/arm/pe_serial.c	2026-12-08 19:24:11.844000759 +0000
+@@ -751,6 +751,7 @@
+ 	const char *str,
+ 	struct pe_serial_functions *fns);
+ 
++
+ #if HIBERNATION
+ /**
+  * Transitions the serial driver into a mode that can be run in the hibernation
+diff -ruN pristine/pexpert/pexpert/arm/protos.h migclean/pexpert/pexpert/arm/protos.h
+--- a/pexpert/pexpert/arm/protos.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm/protos.h	2026-12-08 19:24:50.552000761 +0000
+@@ -46,6 +46,7 @@
+ 	SERIAL_UNKNOWN=0x0,
+ 	SERIAL_APPLE_UART=0x1,
+ 	SERIAL_DOCKCHANNEL=0x2,
++	SERIAL_DCC_UART=0x10
+ 	SERIAL_PL011_UART=0x4,
+ 	SERIAL_DCC_UART=0x8
+ } serial_device_t;
+diff -ruN pristine/pexpert/pexpert/arm64/apple_arm64_common.h migclean/pexpert/pexpert/arm64/apple_arm64_common.h
+--- a/pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm64/apple_arm64_common.h	2026-12-08 19:24:12.096000759 +0000
+@@ -73,7 +73,15 @@
+ #define KERNEL_INTEGRITY_WT                  1
+ #endif
+ 
+-#if defined(CPU_HAS_APPLE_PAC) && defined(__arm64e__)
++/*
++ * Apple's arm64e ABI is a clang extension: __builtin_ptrauth_* exists only in
++ * Apple's compiler, and upstream clang (including the Android NDK's 21) rejects
++ * it for every target, arm64e included. The Linux wrapper sets
++ * YUKINO_NO_APPLE_PAC when it is compiling an arm64e kernel with such a
++ * toolchain, which keeps the object arm64e while compiling the Apple PAC
++ * instrumentation out. The prelinked kexts still carry their own PAC code.
++ */
++#if defined(CPU_HAS_APPLE_PAC) && defined(__arm64e__) && !defined(YUKINO_NO_APPLE_PAC)
+ #define HAS_APPLE_PAC                        1 /* Has Apple ARMv8.3a pointer authentication */
+ #endif
+ 
+diff -ruN pristine/pexpert/pexpert/arm64/board_config.h migclean/pexpert/pexpert/arm64/board_config.h
+--- a/pexpert/pexpert/arm64/board_config.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm64/board_config.h	2026-12-08 19:24:11.856000759 +0000
+@@ -129,7 +129,9 @@
+ #endif /* !CONFIG_SPTM */
+ 
+ 
++#if !defined(YUKINO_EXPERIMENTAL_CLANG)
+ #define USE_APPLEARMSMP                1
++#endif
+ 
+ 
+ #define NO_XNU_PLATFORM_ERROR_HANDLER  1
+diff -ruN pristine/pexpert/pexpert/arm64/VMAPPLE.h migclean/pexpert/pexpert/arm64/VMAPPLE.h
+--- a/pexpert/pexpert/arm64/VMAPPLE.h	2026-12-08 18:51:42.844000642 +0000
++++ b/pexpert/pexpert/arm64/VMAPPLE.h	2026-12-08 19:24:12.088000759 +0000
+@@ -38,6 +38,17 @@
+ 
+ #define CPU_HAS_APPLE_PAC         1
+ #define HAS_PARAVIRTUALIZED_PAC   1
++/*
++ * arm64e on a non-Apple ARMv8.3 CPU. The machine configuration still selects
++ * VMAPPLE for its 16 KiB page layout, but the paravirtualized key handoff has
++ * no hypervisor to answer it here: PAC_INIT_KEY_STATE programs the five
++ * architectural key registers itself (HAS_NATIVE_PAC in osfmk/arm64/pac_asm.h).
++ */
++#if defined(__arm64e__)
++#undef  HAS_PARAVIRTUALIZED_PAC
++#define HAS_PARAVIRTUALIZED_PAC   0
++#define HAS_NATIVE_PAC            1
++#endif
+ #define HAS_GIC_V3                1
+ #define HAS_ARM_FEAT_SSBS2        1
+ #define HAS_ARM_FEAT_SME          1
+@@ -49,6 +60,9 @@
+ #define __ARM_RANGE_TLBI__        1
+ 
+ #define ARM_PARAMETERIZED_PMAP    1
++#undef APPLE_ARM64_ARCH_FAMILY
++#undef CPU_HAS_APPLE_PAC
++#undef HAS_PARAVIRTUALIZED_PAC
+ #define __ARM_MIXED_PAGE_SIZE__   1
+ 
+ 
+diff -ruN pristine/SETUP/config/doconf migclean/SETUP/config/doconf
+--- a/SETUP/config/doconf	2026-12-08 18:51:42.140000642 +0000
++++ b/SETUP/config/doconf	2026-12-08 19:24:11.756000759 +0000
+@@ -1,4 +1,4 @@
+-#!/bin/csh -f
++#!/usr/bin/env -S tcsh -f
+ set path = ($path .)
+ ######################################################################
+ # HISTORY
