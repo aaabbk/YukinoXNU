@@ -161,7 +161,16 @@ Lyukino_map_existing_ram:
      * includes PA, valid/block type, WB attributes, AF and RW permissions.
      * A missing, redirected, executable-policy-modified or Device mapping
      * is refused. No widening, alias of another PA or attribute replacement. */
+    #ifdef ARM_TTE_BOOT_BLOCK
+    /* 8796: one macro, and its value has no NX bit. */
     MOV64 x12, ARM_TTE_BOOT_BLOCK
+#else
+    /* 12377: start.s grew a separate upper half and its L2 template now
+     * carries NX (ARM_TTE_BOOT_BLOCK_UPPER), so the expected entry has to be
+     * assembled the same way or every framebuffer mapping compares unequal. */
+    MOV64 x12, (ARM_TTE_BOOT_BLOCK_LOWER)
+    orr x12, x12, #(ARM_TTE_BOOT_BLOCK_UPPER)
+#endif
     orr x12, x12, x7
     cmp x11, x12
     b.ne Lyukino_map_fail

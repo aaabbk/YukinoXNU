@@ -741,7 +741,7 @@ def dump_generated_headers():
     """
     if not OUT.exists():
         return
-    for path in sorted(OUT.rglob("DriverKit/IOUserServer.h")):
+    for path in sorted(OUT.rglob("IOUserServer*.h")):
         print(f"--- generated {path.relative_to(OUT)} ---", file=sys.stderr)
         print("\n".join(path.read_text(errors="replace").splitlines()[:80]), file=sys.stderr)
 

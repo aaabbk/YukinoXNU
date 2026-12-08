@@ -170,6 +170,15 @@ jobs:
             grep -nE "error:|fatal error|Assembler messages|undefined symbol" \
               out/RE6022L1/xnu/linux/logs/xnu-kernel.log | tail -n 40 || true
             echo "::endgroup::"
+            # IOKit's IOUserServer header declares Methods/KernelMethods types
+            # that only iig can produce, so a failure there cannot be read out
+            # of the source tree -- the generated file has to be shown.
+            echo "::group::generated IOUserServer headers"
+            find out -name "IOUserServer*.h" -print 2>/dev/null | while read -r header; do
+              echo "--- $header ---"
+              sed -n '1,80p' "$header"
+            done
+            echo "::endgroup::"
           fi
           exit $status
 
