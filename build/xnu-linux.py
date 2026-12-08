@@ -439,6 +439,13 @@ def prepare_source():
                 output.write(name + " optional iokitcpp\n")
     for executable in (ROOT / "build/linux").glob("*.py"):
         executable.chmod(0o755)
+    # iig writes its headers and implementations inside the source tree, which
+    # is itself cached between runs. A header left over from an interrupted or
+    # older iig run looks newer than its .iig and make never rebuilds it, so the
+    # compiler sees a truncated file that no source in the tree explains.
+    for definition in (source / "iokit/DriverKit").glob("*.iig"):
+        for suffix in (".h", ".iig.cpp"):
+            definition.with_suffix(suffix).unlink(missing_ok=True)
     return source
 
 
@@ -742,8 +749,8 @@ def dump_generated_headers():
     if not OUT.exists():
         return
     for path in sorted(OUT.rglob("IOUserServer*.h")):
-        print(f"--- generated {path.relative_to(OUT)} ---", file=sys.stderr)
-        print("\n".join(path.read_text(errors="replace").splitlines()[:80]), file=sys.stderr)
+        print(f"--- generated {path.relative_to(OUT)} ({path.stat().st_size} bytes) ---", file=sys.stderr)
+        print("\n".join(path.read_text(errors="replace").splitlines()[:400]), file=sys.stderr)
 
 
 if __name__ == "__main__":
