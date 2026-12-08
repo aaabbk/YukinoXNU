@@ -3774,7 +3774,7 @@ diff -ruN pristine/osfmk/arm64/pac_asm.h migclean/osfmk/arm64/pac_asm.h
  	#error PAC_INIT_KEY_STATE is not implemented for HAS_PARAVIRTUALIZED_PAC && HIBERNATION
 diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
 --- a/osfmk/arm64/sleh.c	2026-12-08 18:51:42.644000642 +0000
-+++ b/osfmk/arm64/sleh.c	2026-12-08 19:24:11.856000759 +0000
++++ b/osfmk/arm64/sleh.c	2026-12-08 21:51:28.906718581 +0000
 @@ -277,7 +277,7 @@
  #define WT_REASON_REG_VIOLATION  8
  #endif
@@ -3784,7 +3784,7 @@ diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
  void cpu_signal_handler(void);
  extern unsigned int gFastIPI;
  #endif /* defined(HAS_IPI) */
-@@ -3008,6 +3008,40 @@
+@@ -3008,6 +3008,48 @@
  #endif
  
  
@@ -3807,6 +3807,14 @@ diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
 +	}
 +	if (intid == 27) {
 +		cdp->cpu_decrementer = -1;
++/* 12377 removed these debug hooks; they only bracket a diagnostic capture. */
++#ifndef INTERRUPT_MASKED_DEBUG_START
++#define INTERRUPT_MASKED_DEBUG_START(...)
++#endif
++#ifndef INTERRUPT_MASKED_DEBUG_END
++#define INTERRUPT_MASKED_DEBUG_END(...)
++#endif
++
 +		INTERRUPT_MASKED_DEBUG_START(rtclock_intr, DBG_INTR_TYPE_TIMER);
 +		rtclock_intr(TRUE);
 +		INTERRUPT_MASKED_DEBUG_END();
@@ -3825,7 +3833,7 @@ diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
  	sleh_interrupt_handler_prologue(state, DBG_INTR_TYPE_OTHER);
  
  #if USE_APPLEARMSMP
-@@ -3020,6 +3054,8 @@
+@@ -3020,6 +3062,8 @@
  	    cdp->interrupt_source);
  #endif
  
@@ -3834,7 +3842,7 @@ diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
  	entropy_collect();
  
  
-@@ -3034,6 +3070,10 @@
+@@ -3034,6 +3078,10 @@
  void
  sleh_fiq(arm_saved_state_t *state)
  {
@@ -3845,7 +3853,7 @@ diff -ruN pristine/osfmk/arm64/sleh.c migclean/osfmk/arm64/sleh.c
  	unsigned int type   = DBG_INTR_TYPE_UNKNOWN;
  #if MACH_ASSERT
  	int preemption_level = sleh_get_preemption_level();
-@@ -3132,6 +3172,7 @@
+@@ -3132,6 +3180,7 @@
  		panic("fiq type %u changed preemption level from %d to %d", type, preemption_level, sleh_get_preemption_level());
  	}
  #endif

@@ -449,15 +449,13 @@ def stage_hfs(source, manifest):
     if PINNED_SOURCE != "8796":
         # The provider is staged after the patch series, so the declaration a newer
         # tree dropped has to be written into the file itself.
-        shim = target / "core/hfs_link.c"
-        text = shim.read_text()
         marker = "/* yukino: declaration removed with the snapshot event API */"
-        if marker not in text:
-            shim.write_text(
-                "struct vnode;\n"
-                + marker + "\n"
-                + "int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n"
-                + text)
+        head = ("struct vnode;\n" + marker + "\n"
+                "int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n")
+        for unit in sorted((target / "core").glob("*.c")):
+            text = unit.read_text()
+            if marker not in text:
+                unit.write_text(head + text)
 
 
 def stage_hid(source, manifest):
