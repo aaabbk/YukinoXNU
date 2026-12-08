@@ -6,6 +6,9 @@
 #include <mach/arm/thread_status.h>
 #include <vm/vm_map.h>
 #include <vm/vm_shared_region.h>
+#if __has_include(<vm/vm_map_xnu.h>)
+#include <vm/vm_map_xnu.h>
+#endif
 /* 12377 split the public shared-region calls into vm_shared_region_xnu.h. */
 #if __has_include(<vm/vm_shared_region_xnu.h>)
 #include <vm/vm_shared_region_xnu.h>

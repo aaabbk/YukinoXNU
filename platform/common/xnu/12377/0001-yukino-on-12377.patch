@@ -141,7 +141,7 @@ diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
  		}
 diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
-+++ b/bsd/kern/kern_exec.c	2026-12-08 20:15:47.392000943 +0000
++++ b/bsd/kern/kern_exec.c	2026-12-08 20:18:52.456000954 +0000
 @@ -187,7 +187,11 @@
  
  #include "kern_exec_internal.h"
@@ -154,7 +154,18 @@ diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
  
  #include <mach/exclaves.h>
  
-@@ -8639,6 +8643,13 @@
+@@ -1787,8 +1791,10 @@
+ 	 * before we start using load_result->hardened_browser further down
+ 	 */
+ 	load_result->hardened_browser = 0;
++#if __has_include(<CodeSignature/Entitlements.h>)
+ 	encode_HR_entitlement(kCSWebBrowserHostEntitlement, BrowserHostEntitlementMask, imgp, load_result);
+ 	encode_HR_entitlement(kCSWebBrowserGPUEntitlement, BrowserGPUEntitlementMask, imgp, load_result);
++#endif
+ 	encode_HR_entitlement(kCSWebBrowserNetworkEntitlement, BrowserNetworkEntitlementMask, imgp, load_result);
+ 	encode_HR_entitlement(kCSWebBrowserWebContentEntitlement, BrowserWebContentEntitlementMask, imgp, load_result);
+ 
+@@ -8639,6 +8645,13 @@
  		struct _posix_spawnattr *psa = (struct _posix_spawnattr *) imgp->ip_px_sa;
  		if (psa == NULL || psa->psa_platform == 0) {
  			boolean_t no_sandbox_entitled = FALSE;
@@ -168,7 +179,7 @@ diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
  #if DEBUG || DEVELOPMENT
  			/*
  			 * Allow iOS binaries to spawn on internal systems
-@@ -8658,7 +8669,10 @@
+@@ -8658,7 +8671,10 @@
  				error = EACCES;
  				goto done;
  			}
@@ -946,7 +957,7 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/
  			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
 diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
 --- a/bsd/net/necp_client.c	2026-12-08 18:51:42.312000642 +0000
-+++ b/bsd/net/necp_client.c	2026-12-08 20:15:47.388000943 +0000
++++ b/bsd/net/necp_client.c	2026-12-08 20:18:52.456000954 +0000
 @@ -76,7 +76,11 @@
  
  #include <os/refcnt.h>
@@ -959,6 +970,19 @@ diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
  
  #if SKYWALK
  #include <skywalk/os_skywalk_private.h>
+@@ -12238,7 +12242,12 @@
+ 	// Only allow entitled processes to set the client ID.
+ 	proc_t proc = current_proc();
+ 	task_t __single task = proc_task(proc);
++	/* The entitlement names come from Apple's private CodeSignature project. */
++#if __has_include(<CodeSignature/Entitlements.h>)
+ 	bool has_delegation_entitlement = task != NULL && IOTaskHasEntitlement(task, kCSWebBrowserNetworkEntitlement);
++#else
++	bool has_delegation_entitlement = false;
++#endif
+ 	if (!has_delegation_entitlement) {
+ 		has_delegation_entitlement = (priv_check_cred(kauth_cred_get(), PRIV_NET_PRIVILEGED_SOCKET_DELEGATE, 0) == 0);
+ 	}
 diff -ruN pristine/bsd/net/rtsock.c migclean/bsd/net/rtsock.c
 --- a/bsd/net/rtsock.c	2026-12-08 18:51:42.328000642 +0000
 +++ b/bsd/net/rtsock.c	2026-12-08 20:12:27.484000931 +0000
