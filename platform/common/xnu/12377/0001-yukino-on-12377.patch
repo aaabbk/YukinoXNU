@@ -4819,16 +4819,18 @@ diff -ruN pristine/osfmk/kern/exception.c migclean/osfmk/kern/exception.c
  	exception_type_t        exception,
 diff -ruN pristine/osfmk/kern/kalloc.h migclean/osfmk/kern/kalloc.h
 --- a/osfmk/kern/kalloc.h	2026-12-08 18:51:42.740000642 +0000
-+++ b/osfmk/kern/kalloc.h	2026-12-08 19:24:50.548000761 +0000
-@@ -925,6 +925,8 @@
- 	    __builtin_xnu_types_compatible(os_get_pointee_type(ptr), void))  \
- 
- #define KALLOC_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) \
++++ b/osfmk/kern/kalloc.h	2026-12-08 19:57:30.240000878 +0000
+@@ -921,8 +921,8 @@
+  * @param type          the type which the pointer will be checked against.
+  */
+ #define KALLOC_TYPE_IS_COMPATIBLE_PTR(ptr, type)                         \
+-	(__builtin_xnu_types_compatible(os_get_pointee_type(ptr), type) ||   \
+-	    __builtin_xnu_types_compatible(os_get_pointee_type(ptr), void))  \
 +	(__builtin_xnu_types_compatible(YUKINO_POINTEE(ptr), type) ||   \
 +	    __builtin_xnu_types_compatible(YUKINO_POINTEE(ptr), void))  \
- 	_Static_assert(KALLOC_TYPE_IS_COMPATIBLE_PTR(ptr, type), \
- 	    "Pointer type is not compatible with specified type")
  
+ #define KALLOC_TYPE_ASSERT_COMPATIBLE_POINTER(ptr, type) \
+ 	_Static_assert(KALLOC_TYPE_IS_COMPATIBLE_PTR(ptr, type), \
 diff -ruN pristine/osfmk/kern/kpc.h migclean/osfmk/kern/kpc.h
 --- a/osfmk/kern/kpc.h	2026-12-08 18:51:42.744000642 +0000
 +++ b/osfmk/kern/kpc.h	2026-12-08 19:24:11.772000759 +0000
