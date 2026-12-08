@@ -8,6 +8,16 @@
 #define WDT_LENGTH 0x04
 #define WDT_LENGTH_KEY 0x8U
 #define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
+/* Twenty seconds is a deliberate diagnostic budget, not the hardware default.
+ * The reload is owned by frame submission: lk_device_framebuffer_present()
+ * pets the counter, so a path that keeps putting frames on the panel stays
+ * alive and a path that stops drawing is reset by the SoC. The window has to
+ * be long enough to read a screen of stage marks off the panel by eye and
+ * still be shorter than a human's patience for unplugging the phone. Twenty
+ * seconds was chosen for that, and it is also what makes the handoff honest:
+ * a core that dies the instant it enables translation cannot pet anything, so
+ * the reset - not a silent freeze - is what returns the log to the next boot.
+ * A warm reset keeps DRAM, which is the only way the sticky notes survive. */
 #define WDT_ARM_SECONDS 20U
 #include <lk/fdt.h>
 #include <lk/probe.h>

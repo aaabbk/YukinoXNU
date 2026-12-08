@@ -5,10 +5,20 @@
  * because every diagnostic path writes to persistent memory before it runs.
  */
 /* 1 = leave the AP watchdog armed at entry. The counter is reloaded by every
- * frame the loader presents, so a path that keeps drawing survives and a path
- * that blocks resets the SoC after roughly ten seconds. A warm reset keeps
- * DRAM, which is the only way the persistent notes survive: a forced power-key
- * reset can drop them. Once the menu owns the panel the counter is cleared. */
+ * frame the loader presents (lk_device_framebuffer_present() calls
+ * lk_platform_watchdog_pet()), so a path that keeps drawing survives and a
+ * path that stops drawing resets the SoC. That coupling is the whole point:
+ * "the picture moved" is the liveness proof, so a core that dies mid-handoff
+ * cannot accidentally keep the watchdog fed.
+ *
+ * The window is WDT_ARM_SECONDS = 20 s (watchdog.c), raised from the ~10 s the
+ * block comes up with so a full screen of stage marks can be read by eye
+ * before the reset. A warm reset keeps DRAM, which is the only way the
+ * persistent notes survive: a forced power-key reset can drop them.
+ *
+ * The menu is the one place allowed to wait indefinitely, so console.c clears
+ * the counter once a frame has actually been accepted, and re-arms it on the
+ * way into a boot entry. */
 #define LK_KEEP_WATCHDOG 1
 
 #include <lk/platform.h>
