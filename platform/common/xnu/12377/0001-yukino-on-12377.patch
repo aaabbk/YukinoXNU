@@ -3356,7 +3356,7 @@ diff -ruN pristine/osfmk/arm64/arm_vm_init.c migclean/osfmk/arm64/arm_vm_init.c
  	 * starts on a PAGE_SIZE aligned boundary.
 diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
 --- a/osfmk/arm64/copyio.c	2026-12-08 18:51:42.628000642 +0000
-+++ b/osfmk/arm64/copyio.c	2026-12-08 19:24:12.016000759 +0000
++++ b/osfmk/arm64/copyio.c	2026-12-08 21:17:15.343206037 +0000
 @@ -29,6 +29,11 @@
  #include <arm/cpu_data_internal.h>
  #include <arm/misc_protos.h>
@@ -3404,26 +3404,6 @@ diff -ruN pristine/osfmk/arm64/copyio.c migclean/osfmk/arm64/copyio.c
  static inline bool
  is_kernel_to_kernel_copy(pmap_t pmap)
  {
-@@ -255,6 +288,9 @@
- 	 * Since we're modifying the address past the validation point, let's be
- 	 * sure we didn't erroneously change address spaces.
- 	 *
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+            yukino_copyio_bad_range(user_addr,kernel_addr,nbytes,flags);
-+#endif
- 	 * We have to be careful to hide this check from the optimizer as if it
- 	 * learns that new_addr == addr, then it is free to (and, indeed, does) use
- 	 * addr everywhere that new_addr is referenced, which breaks our hardening.
-@@ -265,6 +301,9 @@
- 		panic("copy_ensure_address_space_spec changed address: 0x%llx->0x%llx",
- 		    addr, new_addr);
- 	}
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+            yukino_copyio_bad_range(user_addr,kernel_addr,nbytes,flags);
-+#endif
- 
- 	return new_addr;
- }
 diff -ruN pristine/osfmk/arm64/corecrypto/arm64_isa_compatibility.h migclean/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
 --- a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 18:51:42.628000642 +0000
 +++ b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h	2026-12-08 19:24:11.760000759 +0000
