@@ -1,29 +1,34 @@
 Split the MMU and cache enables so a dead core names which one.
 
-Two boots now stop between 'MOV64 x0, SCTLR_EL1_DEFAULT' and the mark after
-'isb sy', and the second one had already invalidated the stale cache lines over
-the whole allocation, so the caches-as-content hypothesis is out. What remains
-is a single MSR that turns translation and both caches on at once, which cannot
-report which half is fatal.
+Two boots stop between 'MOV64 x0, SCTLR_EL1_DEFAULT' and the mark after
+'isb sy', the second one after the stale cache lines had been invalidated, so
+the caches-as-content hypothesis is out. A single MSR that turns translation
+and both caches on cannot report which half is fatal.
 
-Set translation first with SCTLR.C and SCTLR.I clear and mark 0xe2. A core that
-reaches 0xe2 has working bootstrap tables; one that then dies at the second MSR
-is failing on the caches, not on the map.
+Translation goes on first with SCTLR.C and SCTLR.I clear, followed by mark
+0xe2, and only then the full default value. The bits are cleared through a
+register rather than a masked MOV64: the macro does not fold the expression,
+which is what broke the first attempt at this patch.
 
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -931,6 +931,19 @@
+@@ -931,6 +931,24 @@
  #endif
  	// Enable caches, MMU, ROP and JOP
  	MOV64   x0, SCTLR_EL1_DEFAULT
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	cbnz x21, 70f
-+	/* Split the transition in two. With caches and translation switched on by
-+	 * one MSR, a dead core says nothing about which of the two did it; turning
-+	 * translation on first, with both caches still off, separates them: a mark
-+	 * at 0xe2 proves the bootstrap tables translate, and a missing 0xe1 after
-+	 * the second MSR names the caches instead. */
-+	MOV64   x1, (SCTLR_EL1_DEFAULT & ~(SCTLR_C_ENABLED | SCTLR_I_ENABLED))
++	/* Split the transition in two. One MSR turning translation and both caches
++	 * on cannot report which half is fatal; turn translation on first with the
++	 * caches still off, mark 0xe2, then set the full value. Reaching 0xe2 proves
++	 * the bootstrap tables translate, and dying at the second MSR names the
++	 * caches. Clearing bits by register avoids a MOV64 of a masked expression,
++	 * which the macro cannot fold. */
++	mov	x1, x0
++	mov	x2, #4
++	bic	x1, x1, x2
++	mov	x2, #4096
++	bic	x1, x1, x2
 +	MSR_SCTLR_EL1_X1
 +	isb sy
 +	yukino_trace_mark 0xe2
