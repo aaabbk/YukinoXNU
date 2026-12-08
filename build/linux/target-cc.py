@@ -23,8 +23,13 @@ def target(raw, root=ROOT):
 
 
 def arguments(args, root=ROOT):
+    # Flags Apple's clang accepts and upstream rejects. -mno-implicit-sme arrives
+    # from the 12377 makedefs; there is no SME anywhere in this port and the
+    # wrapper already disables FP/SIMD for the bootstrap sources.
+    upstream_unknown = ("-mno-implicit-sme",)
     result = [arg for arg in args
-              if arg != "-enable-trivial-auto-var-init-zero-knowing-it-will-be-removed-from-clang"]
+              if arg != "-enable-trivial-auto-var-init-zero-knowing-it-will-be-removed-from-clang"
+              and arg not in upstream_unknown]
     # Upstream clang implements the arm64e target but not Apple's
     # __builtin_ptrauth_* family, so xnu's Apple PAC code cannot compile here.
     # Keep the object arm64e and let the patch compile that code out; a Darwin
