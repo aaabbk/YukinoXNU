@@ -15,6 +15,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The V1 private headers refuse to be included without this opt-in; amfi.h
+ * sets it too, but only after it has already pulled in this header. */
+#ifndef CORE_ENTITLEMENTS_I_KNOW_WHAT_IM_DOING
+#define CORE_ENTITLEMENTS_I_KNOW_WHAT_IM_DOING 1
+#endif
+
 #include <CoreEntitlements/CoreEntitlements.h>
 #include <CoreEntitlements/CoreEntitlementsPriv.h>
 #include <CoreEntitlements/Entitlements.h>
