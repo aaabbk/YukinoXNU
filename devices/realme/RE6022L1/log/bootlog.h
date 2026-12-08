@@ -6,6 +6,12 @@
 /* Persistent boot log: one small window on raw storage, written by the loader,
  * read back by the next boot or by a host decoder.
  *
+ * WHERE THE WINDOW MAY LIVE: only on a partition that exists for this purpose.
+ * Never on an existing vendor or system partition - those hold firmware state
+ * and one stray write there can leave the device unbootable. The window is
+ * 264 KiB: a dedicated "yukinolog" GPT entry, or the tail of userdata once that
+ * has been carved on purpose, and nothing else.
+ *
  * Layout (all little endian, offsets in bytes):
  *
  *   0     header 4096 B, magic "YUKLOG01"

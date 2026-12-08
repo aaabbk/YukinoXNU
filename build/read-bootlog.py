@@ -5,7 +5,12 @@ The window is 4096 bytes of header followed by 32 slots of 8192 bytes. Every
 field is little endian; the header and each slot carry an FNV-1a checksum so a
 torn write is refused instead of printed.
 
-  adb shell su -c "dd if=/dev/block/by-name/oplusreserve3 bs=4096 count=65" > w.bin
+The window must live on a partition created for it (a dedicated "yukinolog"
+entry, or the tail of userdata once that has been carved deliberately). It must
+never be an existing vendor or system partition: those belong to the firmware,
+and a single stray write there can leave the device unbootable.
+
+  adb shell su -c "dd if=/dev/block/by-name/<log-partition> bs=4096 count=65" > w.bin
   python3 build/read-bootlog.py w.bin            # newest record
   python3 build/read-bootlog.py w.bin --all      # every intact record
 """
