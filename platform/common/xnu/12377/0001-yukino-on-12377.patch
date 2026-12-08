@@ -1074,6 +1074,21 @@ diff -ruN pristine/bsd/pthread/yukino_pthread_synch.c migclean/bsd/pthread/yukin
 +#include "yukino_pthread_compat.h"
 +#include "yukino_provider/kern/kern_synch.c"
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff -ruN pristine/bsd/sys/fsctl.h migclean/bsd/sys/fsctl.h
+--- a/bsd/sys/fsctl.h	2026-12-08 18:51:42.448000642 +0000
++++ b/bsd/sys/fsctl.h	2026-12-08 21:36:41.613373416 +0000
+@@ -516,6 +516,11 @@
+ int     fsctl(const char *, unsigned long, void*, unsigned int);
+ int     ffsctl(int, unsigned long, void*, unsigned int);
+ 
++/* 12377 removed the snapshot event API; the HFS provider still calls it and
++ * this port supplies a no-op definition for the newer generation. */
++struct vnode;
++int nspace_snapshot_event(struct vnode *vp, time_t ctime, uint64_t op_type, void *arg);
++
+ __END_DECLS
+ #endif /* !KERNEL */
+ #endif /* !_SYS_FSCTL_H_ */
 diff -ruN pristine/bsd/sys/pthread_internal.h migclean/bsd/sys/pthread_internal.h
 --- a/bsd/sys/pthread_internal.h	2026-12-08 18:51:42.456000642 +0000
 +++ b/bsd/sys/pthread_internal.h	2026-12-08 19:24:11.860000759 +0000
@@ -2810,8 +2825,18 @@ diff -ruN pristine/Makefile migclean/Makefile
  TOP_TARGETS = \
 diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
 --- a/osfmk/arm/arm_init.c	2026-12-08 18:51:42.608000642 +0000
-+++ b/osfmk/arm/arm_init.c	2026-12-08 19:47:30.396000842 +0000
-@@ -376,10 +376,42 @@
++++ b/osfmk/arm/arm_init.c	2026-12-08 21:36:41.613373416 +0000
+@@ -214,6 +214,9 @@
+ #define dyldLogFunc(msg, ...)
+ #include <mach/dyld_kernel_fixups.h>
+ 
++/* Diagnostic stage markers used by the port's bring-up probes. */
++extern void yukino_trace_stage(unsigned stage);
++
+ extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
+ extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
+ #if defined(HAS_APPLE_PAC)
+@@ -376,10 +379,42 @@
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -2854,7 +2879,7 @@ diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -458,7 +490,13 @@
+@@ -458,7 +493,13 @@
  	}
  #endif
  
@@ -2868,7 +2893,7 @@ diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -490,11 +528,17 @@
+@@ -490,11 +531,17 @@
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -2886,7 +2911,7 @@ diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
  
  	/*
  	 * Initialize the timer callout world
-@@ -502,6 +546,9 @@
+@@ -502,6 +549,9 @@
  	timer_call_init();
  
  	cpu_init();
@@ -2896,7 +2921,7 @@ diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
  
  	processor_bootstrap();
  
-@@ -569,7 +616,13 @@
+@@ -569,7 +619,13 @@
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -2910,7 +2935,7 @@ diff -ruN pristine/osfmk/arm/arm_init.c migclean/osfmk/arm/arm_init.c
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -582,7 +635,13 @@
+@@ -582,7 +638,13 @@
  	PE_consistent_debug_inherit();
  
  	/* Setup debugging output. */
