@@ -21,6 +21,12 @@ OUT = ROOT / "out/xnu/linux"
 LLVM = ROOT / "build/tools/llvm/usr/lib/llvm-18/bin"
 MANIFEST = ROOT / "build/xnu-linux.json"
 DEVICE_CONFIG = None
+# The XNU makefiles upgrade "arm64" to "arm64e" for the kernel unless
+# ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG is pre-set, so the choice has to be
+# explicit here. The default keeps the non-PAC kernel this tree boots today.
+PINNED_ARCH = os.environ.get("YUKINO_XNU_ARCH", "arm64")
+if PINNED_ARCH not in ("arm64", "arm64e"):
+    raise SystemExit("YUKINO_XNU_ARCH must be arm64 or arm64e")
 sys.path.insert(0, str(ROOT / "build"))
 from config import configuration, products
 from functools import lru_cache
@@ -139,6 +145,7 @@ def build_fingerprint():
     files += hid_patches()
     files += bootstrap_sources()
     value = hashlib.sha256()
+    value.update(b"arch=" + PINNED_ARCH.encode() + b"\0")
     for path in files:
         value.update(str(path.relative_to(ROOT)).encode() + b"\0")
         value.update(path.read_bytes())
@@ -408,10 +415,13 @@ def make_options(source, jobs):
                "HOST_CODESIGN": "/bin/true", "HOST_CODESIGN_ALLOCATE": "/bin/true",
                "MIG": TOOLS / "bin/mig", "MIGCOM": TOOLS / "bin/migcom", "MIGCC": ROOT / "build/linux/target-cc.py",
                "IIG": TOOLS / "bin/iig", "UNIFDEF": TOOLS / "bin/unifdef", "DSYMUTIL": LLVM / "dsymutil",
-               "ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG": "arm64", "YUKINO_NO_KDK": "1",
+               "ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG": PINNED_ARCH, "YUKINO_NO_KDK": "1",
                "LD_KERNEL_LIBS": "", "BUILD_STATIC_LINK": "0",
                "LDFLAGS_KERNEL_ONLY_CONFIG_RELEASEARM64": "",
+               # The same link shape serves both arches: this loader maps the segments
+               # itself and no kcgen runs, so arm64e needs no -add_split_seg_info.
                "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64": "-Wl,-kernel,-threaded_starts_section",
+               "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e": "-Wl,-kernel,-threaded_starts_section",
                "BUILD_LTO": "0", "BUILD_DSYM": "0", "DO_CTFMERGE": "0", "CTFCONVERT": "", "CTFMERGE": "",
                "CTFINSERT": "", "CTFDUMP": "", "GIT": "git", "SCAN_BUILD": "",
                "MEMORY_SIZE": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
