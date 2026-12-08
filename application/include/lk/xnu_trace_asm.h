@@ -62,6 +62,11 @@
         mrs x1, tcr_el1
         mrs x2, ttbr0_el1
         mrs x3, ttbr1_el1
+    .elseif \stage == 0x43
+        /* Where a fault would be taken from, and the tables it would use. */
+        mrs x1, vbar_el1
+        mrs x2, ttbr0_el1
+        mrs x3, ttbr1_el1
     .else
         mov x1, xzr
         mov x2, xzr

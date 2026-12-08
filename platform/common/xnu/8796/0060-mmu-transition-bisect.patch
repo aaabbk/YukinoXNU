@@ -1,0 +1,76 @@
+MMU transition bisect marks.
+
+The log stops at stage 0x42, whose mark sits immediately before 'MSR
+SCTLR_EL1'. Nothing after it ever appears, not even the cold fault vector, so
+the failure is somewhere between enabling translation and the return into C.
+This patch brackets every step of that window with a mark so the next boot
+names the exact instruction instead of the whole region:
+
+  0x43  VBAR/TTBR0/TTBR1 one instruction before translation
+  0xe1  CurrentEL/SCTLR_EL1/MPIDR_EL1 immediately after it
+  0x03  existing transition marker
+  0x51  after the real vectors are restored
+  0x52  after the SCTLR readback compare (the 'bne .' self-loop)
+  0x53  immediately before the return to arm_init
+
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -906,12 +906,23 @@
+ 	MSR_VBAR_EL1_X0
+ 91:
+ #endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* VBAR and both TTBRs exactly as XNU left them, one instruction before
++	 * translation comes on. If the next mark never appears, the failure is
++	 * inside the transition itself, not in anything that follows. */
++	cbnz x21, 7f
++	yukino_trace_mark 0x43
++7:
++#endif
+ 	// Enable caches, MMU, ROP and JOP
+ 	MOV64   x0, SCTLR_EL1_DEFAULT
+ 	MSR_SCTLR_EL1_X0
+ 	isb sy
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	cbnz x21, 8f
++	/* 0xe1 reports CurrentEL/SCTLR_EL1/MPIDR_EL1 with translation already on,
++	 * which is the only direct evidence that the MSR took effect. */
++	yukino_trace_mark 0xe1
+ 	yukino_trace_mark 3, 1
+ 	/* Restore XNU's real vectors immediately after the transition marker. */
+ 	adrp x16, EXT(ExceptionVectorsBase)@page
+@@ -920,6 +931,7 @@
+ 	sub x16, x16, x23
+ 	msr vbar_el1, x16
+ 	isb
++	yukino_trace_mark 0x51
+ 8:
+ #endif
+ 
+@@ -928,6 +940,12 @@
+ 	cmp		x0, x1
+ 	bne		.
+ #endif /* !VMAPPLE */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Reached only if the SCTLR readback test above did not spin forever. */
++	cbnz x21, 9f
++	yukino_trace_mark 0x52
++9:
++#endif
+ 
+ #if (!CONFIG_KERNEL_INTEGRITY || (CONFIG_KERNEL_INTEGRITY && !defined(KERNEL_INTEGRITY_WT)))
+ 	/* Watchtower
+@@ -988,6 +1006,13 @@
+ #endif
+ 
+ 	// Return to arm_init()
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Last mark before the return into C: everything above survived, so the
++	 * next step is a branch to the KVA of arm_init. */
++	cbnz x21, 9f
++	yukino_trace_mark 0x53
++9:
++#endif
+ 	ret
+ 
+ Ltrampoline:

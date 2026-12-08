@@ -140,6 +140,7 @@ void lk_platform_usb_probe(void)
         return;
     }
     lk_puts("YukinoXNU: usb mac\n");
+    show2("lv1isr", DEV(0x0000), "lv1ier", DEV(0x0004));
     show2("cap_ep0ffsz", DEV(0x0c04), "cap_epinfo", DEV(0x0c10));
     show2("misc_ctrl", DEV(0x0c84), "device_conf", EPCTL(0x00));
     show2("power_mgmt", USB2_POWER_MGMT, "usb3_config", USB3MAC(0x1c));
@@ -183,8 +184,18 @@ static void probe_clocks(void)
         !lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(TOPCKGEN_BASE + 0x00b0UL), &top10) &&
         !lk_probe_read32((const volatile lk_u32 *)(lk_uptr)PD_USB0_CTL, &ctl) &&
         !lk_probe_read32((const volatile lk_u32 *)(lk_uptr)PD_USB0_STA, &sta)) {
-        note_three(29, "usb clk", " cfg9", top9, " pd", ctl, " sta", sta);
-        (void)top10;
+        lk_u32 cksta = 0;
+        if (!lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(TOPCKGEN_BASE + 0x0234UL), &cksta)) {
+            lk_puts("YukinoXNU: usb cksta1="); lk_puthex(cksta);
+            lk_puts(" cfg9="); lk_puthex(top9);
+            lk_puts(" cfg10="); lk_puthex(top10); lk_puts("\n");
+            /* The sticky line carries the two registers that decide the next
+             * move: the mux status (is usb_sel actually toggling) and the
+             * domain state. cfg9 is already known to select univpll_d5_d2. */
+            note_three(29, "usb clk", " cksta1", cksta, " pd", ctl, " sta", sta);
+        } else {
+            note_three(29, "usb clk", " cfg9", top9, " pd", ctl, " sta", sta);
+        }
     }
 }
 
@@ -223,6 +234,11 @@ void lk_platform_usb_bringup(void)
         lk_puts("YukinoXNU: usb up refused: u2_ctrl write\n");
         return;
     }
+    lk_u32 sts1_after = 0;
+    if (!lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_STS1, &sts1_after)) {
+        lk_puts("YukinoXNU: usb pdn cleared sts1="); lk_puthex(sts1_after);
+        lk_puts(" pw_ctrl2="); lk_puthex(control & ~SSUSB_IP_DEV_PDN); lk_puts("\n");
+    }
     if (wait_bit(IPPC_PW_STS2, SSUSB_U2_MAC_SYS_RST_B_STS,
                  SSUSB_U2_MAC_SYS_RST_B_STS, 2000)) {
         lk_u32 sts2 = 0;
@@ -240,11 +256,17 @@ void lk_platform_usb_bringup(void)
         lk_puts("YukinoXNU: usb up: soft connect refused\n");
         return;
     }
-    lk_u32 sts2 = 0, after = 0;
+    lk_u32 sts2 = 0, after = 0, back = 0, u2_now = 0;
     (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_STS2, &sts2);
     (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)USB2_POWER_MGMT, &after);
+    /* Read everything back: a write that silently did nothing is the failure
+     * mode this register block produces when the clock is missing. */
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_PW_CTRL2, &back);
+    (void)lk_probe_read32((const volatile lk_u32 *)(lk_uptr)IPPC_U2_CTRL, &u2_now);
     lk_puts("YukinoXNU: usb up sts1="); lk_puthex(sts1);
     lk_puts(" sts2="); lk_puthex(sts2);
-    lk_puts(" pm="); lk_puthex(after); lk_puts("\n");
-    note_three(27, "usb up", " sts1", sts1, " sts2", sts2, " pm", after);
+    lk_puts(" pm="); lk_puthex(after);
+    lk_puts(" ctrl2="); lk_puthex(back);
+    lk_puts(" u2="); lk_puthex(u2_now); lk_puts("\n");
+    note_three(27, "usb up", " sts2", sts2, " ctrl2", back, " u2", u2_now);
 }
