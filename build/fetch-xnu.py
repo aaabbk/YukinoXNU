@@ -5,9 +5,16 @@ from pathlib import Path
 import subprocess
 
 
+def manifest_path(root):
+    """The kernel build chooses the generation; a hand run keeps the default pin."""
+    import os
+    generation = os.environ.get("YUKINO_XNU_SOURCE", "8796")
+    return root / ("xnu/source.json" if generation == "8796" else f"xnu/source-{generation}.json")
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
-    source = json.loads((root / "xnu/source.json").read_text())
+    source = json.loads(manifest_path(root).read_text())
     destination = root / source["directory"]
 
     def git(*args):

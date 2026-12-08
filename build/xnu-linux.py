@@ -21,6 +21,16 @@ OUT = ROOT / "out/xnu/linux"
 LLVM = ROOT / "build/tools/llvm/usr/lib/llvm-18/bin"
 MANIFEST = ROOT / "build/xnu-linux.json"
 DEVICE_CONFIG = None
+# Source generation. 8796 is the tree this port grew up on; 12377 is the public
+# tree that pairs with iOS 27. The generation selects the pin file and one extra
+# patch directory; the shared series is reused because 58 of its 66 patches place
+# on 12377 at fuzz 3.
+PINNED_SOURCE = os.environ.get("YUKINO_XNU_SOURCE", "8796")
+if PINNED_SOURCE not in ("8796", "12377"):
+    raise SystemExit("YUKINO_XNU_SOURCE must be 8796 or 12377")
+SOURCE_MANIFEST = ROOT / ("xnu/source.json" if PINNED_SOURCE == "8796"
+                          else f"xnu/source-{PINNED_SOURCE}.json")
+PATCH_FUZZ = "0" if PINNED_SOURCE == "8796" else "3"
 # The XNU makefiles upgrade "arm64" to "arm64e" for the kernel unless
 # ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG is pre-set, so the choice has to be
 # explicit here. The default keeps the non-PAC kernel this tree boots today.
@@ -67,9 +77,15 @@ def patch_series(device_config=None):
             values[match[1]] = match[2]
     if set(values) != {"SOC_VENDOR", "SOC"}:
         raise ValueError(f"literal SOC_VENDOR and SOC are required in {config}")
-    directories = (ROOT / "platform/common/xnu/8796",
+    directories = [ROOT / "platform/common/xnu/8796",
                    ROOT / "platform" / values["SOC_VENDOR"] / values["SOC"] / "xnu/8796",
-                   config.parent / "xnu/8796")
+                   config.parent / "xnu/8796"]
+    if PINNED_SOURCE != "8796":
+        # Applied after the shared series: this generation's directory carries the
+        # hunks the shared series cannot place on the newer tree.
+        directories += [ROOT / "platform/common/xnu" / PINNED_SOURCE,
+                        ROOT / "platform" / values["SOC_VENDOR"] / values["SOC"] / "xnu" / PINNED_SOURCE,
+                        config.parent / "xnu" / PINNED_SOURCE]
     result = []
     for directory in directories:
         for path in sorted(directory.glob("*.patch")):
@@ -133,7 +149,7 @@ def hid_patches():
 
 
 def build_fingerprint():
-    files = [Path(__file__), MANIFEST, ROOT / "xnu/source.json", selected_device(),
+    files = [Path(__file__), MANIFEST, SOURCE_MANIFEST, selected_device(),
              ROOT / "build/xnu.mk", ROOT / "build/config.mk", ROOT / "build/config.py",
              ROOT / native_configuration(str(selected_device()))["PLATFORM_CONFIG"]]
     files += sorted(path for path in (ROOT / "build/linux").rglob("*")
@@ -263,7 +279,7 @@ def bootstrap(manifest, jobs):
 def prepare_source():
     run([sys.executable, ROOT / "build/fetch-xnu.py"], "xnu-source")
     patches = patch_series()
-    fingerprint = hashlib.sha256((ROOT / "xnu/source.json").read_bytes() +
+    fingerprint = hashlib.sha256(SOURCE_MANIFEST.read_bytes() +
                                  json.dumps(native_configuration(str(selected_device())), sort_keys=True).encode() +
                                  b"".join(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes()
                                           for path in patches)).hexdigest()
@@ -280,7 +296,7 @@ def prepare_source():
     if not source.exists():
         shutil.copytree(ROOT / "xnu/upstream", source, ignore=shutil.ignore_patterns(".git"))
         for patch in patches:
-            run(["patch", "--batch", "--fuzz=0", "-p1", "-i", patch], patch.stem, source)
+            run(["patch", "--batch", "--fuzz=" + PATCH_FUZZ, "-p1", "-i", patch], patch.stem, source)
         stamp.write_text(json.dumps({"sha256": fingerprint}) + "\n")
     destination = source / "libkern/yukino"
     destination.mkdir(parents=True, exist_ok=True)
@@ -534,7 +550,7 @@ def finish(kernel, manifest, fingerprint):
          "--report", OUT / "payload.json"], "pack-xnu")
     patches = patch_series()
     receipt = {"success": True, "profile": manifest["profile"], "loader_inspection": layout,
-               "xnu_source": json.loads((ROOT / "xnu/source.json").read_text()),
+               "xnu_source": json.loads(SOURCE_MANIFEST.read_text()),
                "manifest_sha256": digest(MANIFEST),
                "build_fingerprint": fingerprint,
                "bootstrap_sources": {str(path.relative_to(ROOT)): digest(path) for path in bootstrap_sources()},

@@ -44,6 +44,13 @@ on:
         options:
           - arm64
           - arm64e
+      xnu_source:
+        description: XNU source generation
+        type: choice
+        default: "8796"
+        options:
+          - "8796"
+          - "12377"
 
 permissions:
   contents: read
@@ -52,6 +59,7 @@ env:
   # build/xnu-linux.py reads this; pushes keep the non-PAC kernel and a
   # manual run can ask for the arm64e build of the same tree.
   YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || 'arm64' }}
+  YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || '8796' }}
 
 concurrency:
   group: build-lk-${{ github.ref }}
@@ -131,7 +139,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: xnu/upstream
-          key: xnu-source-${{ hashFiles('xnu/source.json') }}
+          key: xnu-source-${{ hashFiles('xnu/source*.json') }}
 
       # The generated source tree, the object tree and the SDK are what make a
       # second XNU build cheap: patch application, header export and every
@@ -146,9 +154,9 @@ jobs:
             out/RE6022L1/xnu/linux/source
             out/RE6022L1/xnu/linux/obj
             out/RE6022L1/xnu/linux/sdk
-          key: xnu-build-${{ env.YUKINO_XNU_ARCH }}-${{ hashFiles('xnu/source.json', 'build/xnu-linux.json', 'build/xnu.mk', 'build/config.mk', 'build/xnu-linux.py', 'application/**', 'platform/common/xnu/**', 'platform/mediatek/MT6989/**', 'platform/mediatek/MT6985/**', 'devices/realme/RE6022L1/**') }}
+          key: xnu-build-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-${{ hashFiles('xnu/source*.json', 'build/xnu-linux.json', 'build/xnu.mk', 'build/config.mk', 'build/xnu-linux.py', 'application/**', 'platform/common/xnu/**', 'platform/mediatek/MT6989/**', 'platform/mediatek/MT6985/**', 'devices/realme/RE6022L1/**') }}
           restore-keys: |
-            xnu-build-${{ env.YUKINO_XNU_ARCH }}-
+            xnu-build-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-
 
       # The kernel build writes its own log and the interesting line is never in
       # the runner output, which turns every failure into a guessing round.
@@ -214,7 +222,7 @@ jobs:
       - name: Upload the boot image
         uses: actions/upload-artifact@v4
         with:
-          name: RE6022L1-xnu-${{ env.YUKINO_XNU_ARCH }}-${{ github.sha }}
+          name: RE6022L1-xnu-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-${{ github.sha }}
           # The product and its receipts, nothing else: the kernel, payload and
           # lk.bin are build intermediates and can be rebuilt from the commit.
           path: |
