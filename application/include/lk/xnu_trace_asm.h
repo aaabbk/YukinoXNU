@@ -63,9 +63,9 @@
         mrs x2, ttbr0_el1
         mrs x3, ttbr1_el1
     .elseif \stage >= 0x45 && \stage <= 0x49
-        /* Translation self-test marks: the caller left PAR_EL1 in x16 after an
-         * AT, so report it beside the registers that produced it. */
-        mov x1, x16
+        /* Translation self-test marks: the caller parked PAR_EL1 in x9 after an
+         * AT. x16/x17 belong to this macro, so they cannot carry it. */
+        mov x1, x9
         mrs x2, tcr_el1
         mrs x3, sctlr_el1
     .elseif \stage == 0x43

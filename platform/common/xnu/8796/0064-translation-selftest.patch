@@ -1,15 +1,18 @@
 Translation self-test before the MMU is enabled.
 
 Splitting the transition showed the core dies with the caches still off, so the
-fault is in translation itself, not in C or I. Nothing after 'MSR SCTLR_EL1' can
+fault is in translation, not in C or I - and nothing after 'MSR SCTLR_EL1' can
 report, which leaves the tables unexamined.
 
-AT S1E1R performs the translation the MMU would perform and reports it in
+AT S1E1R performs the walk the MMU would perform and leaves the result in
 PAR_EL1 without enabling anything. Five addresses are probed - the running code,
 boot_args, the stack, the kernel virtual base and the trace callback - and each
 result is printed with TCR and SCTLR through marks 0x45..0x49. PAR bit 0 set
-means a fault and bits[6:1] carry the status code, which distinguishes a broken
-descriptor from a permission or attribute problem.
+means a fault and bits[6:1] carry the fault status, which distinguishes a broken
+descriptor from an attribute or permission problem.
+
+PAR is moved into x9 because the trace macro owns x16/x17: the first version
+left it in x16 and every probe reported the callback stack pointer instead.
 
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
@@ -27,22 +30,22 @@ descriptor from a permission or attribute problem.
 +	adr	x16, .
 +	at	s1e1r, x16
 +	isb
-+	mrs	x16, par_el1
++	mrs	x9, par_el1
 +	yukino_trace_mark 0x45
 +	mov	x16, x20
 +	at	s1e1r, x16
 +	isb
-+	mrs	x16, par_el1
++	mrs	x9, par_el1
 +	yukino_trace_mark 0x46
 +	mov	x16, sp
 +	at	s1e1r, x16
 +	isb
-+	mrs	x16, par_el1
++	mrs	x9, par_el1
 +	yukino_trace_mark 0x47
 +	mov	x16, x22
 +	at	s1e1r, x16
 +	isb
-+	mrs	x16, par_el1
++	mrs	x9, par_el1
 +	yukino_trace_mark 0x48
 +	add	x16, x20, #LK_XNU_TRACE_OFFSET
 +	ldr	x17, [x16]
@@ -53,7 +56,7 @@ descriptor from a permission or attribute problem.
 +	ldr	x16, [x16, #8]
 +	at	s1e1r, x16
 +	isb
-+	mrs	x16, par_el1
++	mrs	x9, par_el1
 +	yukino_trace_mark 0x49
 +72:
 +71:
