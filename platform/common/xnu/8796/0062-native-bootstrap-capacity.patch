@@ -1,0 +1,80 @@
+Bootstrap page table budget: bound the allocation, clear all of it.
+
+Four pages is the barest case, and stock XNU both clears exactly four and
+allocates L2 tables with no upper bound. A window that crosses an extra L1 slot
+- which happens as soon as the physical or virtual base straddles a 64 GiB
+boundary - then writes a page table over whatever follows the pool, and the
+only symptom is a translation that fails at the first 'MSR SCTLR_EL1'.
+
+Our current window needs exactly four pages (one L1 slot per side, from base
+0x4b0c4000 / 0xfffffe0006000000 and 1619 MiB), so nothing is broken today. This
+is the guard for the day that changes: sixteen pages for native builds, the
+whole pool cleared, and a stall with the cursors intact instead of silent
+corruption. Modelled on UniXNU's native-4k-bootstrap-capacity patch.
+
+--- a/osfmk/arm/pmap/pmap.h
++++ b/osfmk/arm/pmap/pmap.h
+@@ -111,6 +111,11 @@
+  * Upper limit on how many pages can be consumed by bootstrap page tables
+  */
+ #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 34)
++#elif !defined(APPLE_ARM64_ARCH_FAMILY)
++/* Native: two roots plus one L2 page per 64 GiB region on each side. The
++ * physical and virtual bases may each straddle a boundary, so budget sixteen
++ * pages instead of the four the barest case needs. */
++#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 16)
+ #else /* defined(ARM_LARGE_MEMORY) */
+ #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 8)
+ #endif /* defined(ARM_LARGE_MEMORY) */
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -539,6 +539,12 @@
+ 
+ 	/* allocate an L2 table */
+ 3:	add	$4, $4, PGBYTES
++	/* Refuse before a new table can overwrite the globals that follow the
++	 * pool. This loop has no other bound: a window that crosses more L1 slots
++	 * than the pool has pages would silently scribble on whatever is behind. */
++	add	$6, x25, #(BOOTSTRAP_TABLE_BYTES >> 12), lsl #12
++	cmp	$4, $6
++	b.hs	Lbootstrap_tables_exhausted
+ 
+ 	/* create_l1_table_entry(virt_base, L1 table, L2 table, scratch1, scratch2, scratch3) */
+ 	create_l1_table_entry	$0, $3, $4, $6, $7, $8
+@@ -641,8 +647,8 @@
+ 	// Invalidate all entries in the bootstrap page tables
+ 	mov		x0, #(ARM_TTE_EMPTY)				// Load invalid entry template
+ 	mov		x1, x25								// Start at V=P pagetable root
+-	mov		x2, #(TTE_PGENTRIES)				// Load number of entries per page
+-	lsl		x2, x2, #2							// Shift by 2 for num entries on 4 pages
++	mov		x2, #(BOOTSTRAP_TABLE_BYTES / ARM_PGBYTES)
++	lsl		x2, x2, #(ARM_PGSHIFT - TTE_SHIFT)	// Clear every reserved page
+ 
+ Linvalidate_bootstrap:							// do {
+ 	str		x0, [x1], #(1 << TTE_SHIFT)			//   Invalidate and advance
+@@ -725,6 +731,15 @@
+ 	/* Setup the KVA bootstrap mapping */
+ 	lsr		x5,  x24, #(ARM_TT_L2_SHIFT)
+ 	create_bootstrap_mapping x14, x15, x5, x3, x2, x9, x10, x11, x12, x13
++	b		Lbootstrap_tables_ready
++
++Lbootstrap_tables_exhausted:
++	/* Translation is still off and there is no console yet. Stop here with the
++	 * cursors intact: a debugger, or the watchdog, is the only way out, and
++	 * neither loses the evidence by corrupting memory first. */
++	b		Lbootstrap_tables_exhausted
++
++Lbootstrap_tables_ready:
+ 
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	yukino_trace_map
+--- a/osfmk/arm64/genassym.c
++++ b/osfmk/arm64/genassym.c
+@@ -249,6 +249,7 @@
+ 
+ 
+ 	DECLARE("PGBYTES", ARM_PGBYTES);
++	DECLARE("BOOTSTRAP_TABLE_BYTES", BOOTSTRAP_TABLE_SIZE);
+ 	DECLARE("PGSHIFT", ARM_PGSHIFT);
+ 
+ 	DECLARE("VM_MIN_KERNEL_ADDRESS", VM_MIN_KERNEL_ADDRESS);
