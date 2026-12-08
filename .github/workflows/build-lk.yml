@@ -176,6 +176,21 @@ jobs:
           print(json.dumps(d["artifacts"], indent=2))
           PY
 
+      # The image is 64 MiB of partition padding: compressing it explicitly is
+      # what makes a download a few megabytes instead of sixty-four, and the
+      # artifact zip cannot do it better once the file is already compressed.
+      - name: Compress the boot image
+        run: |
+          set -eu
+          img=out/RE6022L1-lk-boot-v4-xnu.img
+          test -s "$img"
+          ls -l "$img"
+          xz --version | head -1
+          xz -T0 -9 -k -f "$img"
+          ls -l "$img.xz"
+          sha256sum "$img" "$img.xz" > out/RE6022L1-boot-image.sha256
+          cat out/RE6022L1-boot-image.sha256
+
       - name: Upload the kernel and payload
         uses: actions/upload-artifact@v4
         with:
@@ -188,8 +203,9 @@ jobs:
             out/RE6022L1/xnu/linux/logs/loader-inspect.log
             out/RE6022L1/xnu-ufs-root.bin
             out/RE6022L1/xnu-ufs-root.bin.json
-            out/RE6022L1-lk-boot-v4-xnu.img
+            out/RE6022L1-lk-boot-v4-xnu.img.xz
             out/RE6022L1-lk-boot-v4-xnu.json
+            out/RE6022L1-boot-image.sha256
             out/RE6022L1/*/lk.bin
           if-no-files-found: error
           retention-days: 14
