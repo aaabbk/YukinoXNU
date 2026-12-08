@@ -957,7 +957,7 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/
  			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
 diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
 --- a/bsd/net/necp_client.c	2026-12-08 18:51:42.312000642 +0000
-+++ b/bsd/net/necp_client.c	2026-12-08 20:18:52.456000954 +0000
++++ b/bsd/net/necp_client.c	2026-12-08 20:22:41.932000968 +0000
 @@ -76,7 +76,11 @@
  
  #include <os/refcnt.h>
@@ -978,7 +978,7 @@ diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
 +#if __has_include(<CodeSignature/Entitlements.h>)
  	bool has_delegation_entitlement = task != NULL && IOTaskHasEntitlement(task, kCSWebBrowserNetworkEntitlement);
 +#else
-+	bool has_delegation_entitlement = false;
++	bool has_delegation_entitlement __attribute__((unused)) = false;
 +#endif
  	if (!has_delegation_entitlement) {
  		has_delegation_entitlement = (priv_check_cred(kauth_cred_get(), PRIV_NET_PRIVILEGED_SOCKET_DELEGATE, 0) == 0);
@@ -4974,19 +4974,8 @@ diff -ruN pristine/osfmk/kern/kpc.h migclean/osfmk/kern/kpc.h
  #endif /* defined(MACH_KERNEL_PRIVATE) */
 diff -ruN pristine/osfmk/kern/printf.c migclean/osfmk/kern/printf.c
 --- a/osfmk/kern/printf.c	2026-12-08 18:51:42.752000642 +0000
-+++ b/osfmk/kern/printf.c	2026-12-08 19:24:11.828000759 +0000
-@@ -911,6 +911,10 @@
- 	return ret;
- }
- 
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+	extern void yukino_trace_putc(char);
-+	yukino_trace_putc(c);
-+#endif
- __attribute__((noinline, not_tail_called))
- int
- vprintf(const char *fmt, va_list ap)
-@@ -925,6 +929,10 @@
++++ b/osfmk/kern/printf.c	2026-12-08 20:22:51.704000968 +0000
+@@ -925,6 +925,10 @@
  void
  consdebug_putc(char c)
  {
