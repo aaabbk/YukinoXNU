@@ -195,6 +195,34 @@ def apply_patch(patch, source, fuzz, rejects):
     return result.returncode
 
 
+# A diagnostic header, as in "IOUserServer.h:169:2: error: expected ')'". The
+# shape is matched rather than the word "error" because every compile command
+# line carries -Werror and would otherwise be mistaken for a diagnostic.
+DIAGNOSTIC = re.compile(r":\d+(?::\d+)?: (?:fatal )?error:")
+
+
+def diagnostics(text, limit=40):
+    """Return every diagnostic with the source line and caret underneath it.
+
+    Printing the message line alone never says which token the parser gave up
+    on; the caret and the line it points into are the evidence. The full log
+    stays on disk, so the excerpt can be short.
+    """
+    excerpt, index = [], 0
+    while index < len(text) and limit:
+        if not DIAGNOSTIC.search(text[index]):
+            index += 1
+            continue
+        block = text[index:index + 3]
+        while len(block) > 1 and not block[-1].strip():
+            block.pop()
+        excerpt.extend(block)
+        excerpt.append("")
+        limit -= 1
+        index += len(block)
+    return excerpt or text[-40:]
+
+
 def run(args, log, cwd=ROOT):
     path = OUT / "logs" / (log + ".log")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,11 +231,7 @@ def run(args, log, cwd=ROOT):
                                 stdout=stream, stderr=subprocess.STDOUT)
     if result.returncode:
         text = path.read_text(errors="replace").splitlines()
-        # The last lines are usually the make error; the cause is an error line
-        # further up, so show both instead of one guess.
-        errors = [line for line in text if "error" in line.lower()][-12:]
-        print("\n".join(text[-40:] + (["--- error lines ---"] + errors if errors else [])),
-              file=sys.stderr)
+        print("\n".join(diagnostics(text)), file=sys.stderr)
         raise RuntimeError(f"{log} failed ({result.returncode}); full log: {path}")
     print(f"{log}: OK", flush=True)
 
@@ -709,8 +733,22 @@ def main():
             finish(kernel, manifest, fingerprint)
 
 
+def dump_generated_headers():
+    """Print the DriverKit headers the build generated from the .iig sources.
+
+    These exist only after a build, so a failure inside one of them cannot be
+    reasoned about from the source tree at all -- the file has to be shown.
+    """
+    if not OUT.exists():
+        return
+    for path in sorted(OUT.rglob("DriverKit/IOUserServer.h")):
+        print(f"--- generated {path.relative_to(OUT)} ---", file=sys.stderr)
+        print("\n".join(path.read_text(errors="replace").splitlines()[:80]), file=sys.stderr)
+
+
 if __name__ == "__main__":
     try:
         main()
     except (ValueError, RuntimeError, OSError) as error:
+        dump_generated_headers()
         sys.exit(str(error))
