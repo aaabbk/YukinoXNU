@@ -202,7 +202,12 @@ def run(args, log, cwd=ROOT):
         result = subprocess.run(list(map(str, args)), cwd=cwd, env=environment(),
                                 stdout=stream, stderr=subprocess.STDOUT)
     if result.returncode:
-        print("".join(path.read_text(errors="replace").splitlines(True)[-18:]), file=sys.stderr)
+        text = path.read_text(errors="replace").splitlines()
+        # The last lines are usually the make error; the cause is an error line
+        # further up, so show both instead of one guess.
+        errors = [line for line in text if "error" in line.lower()][-12:]
+        print("\n".join(text[-6:] + (["--- error lines ---"] + errors if errors else [])),
+              file=sys.stderr)
         raise RuntimeError(f"{log} failed ({result.returncode}); full log: {path}")
     print(f"{log}: OK", flush=True)
 
