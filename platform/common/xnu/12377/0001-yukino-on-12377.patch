@@ -957,7 +957,7 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/
  			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
 diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
 --- a/bsd/net/necp_client.c	2026-12-08 18:51:42.312000642 +0000
-+++ b/bsd/net/necp_client.c	2026-12-08 20:22:41.932000968 +0000
++++ b/bsd/net/necp_client.c	2026-12-08 20:31:25.720000999 +0000
 @@ -76,7 +76,11 @@
  
  #include <os/refcnt.h>
@@ -970,7 +970,7 @@ diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
  
  #if SKYWALK
  #include <skywalk/os_skywalk_private.h>
-@@ -12238,7 +12242,12 @@
+@@ -12238,7 +12242,13 @@
  	// Only allow entitled processes to set the client ID.
  	proc_t proc = current_proc();
  	task_t __single task = proc_task(proc);
@@ -980,6 +980,7 @@ diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
 +#else
 +	bool has_delegation_entitlement __attribute__((unused)) = false;
 +#endif
++	(void)has_delegation_entitlement;
  	if (!has_delegation_entitlement) {
  		has_delegation_entitlement = (priv_check_cred(kauth_cred_get(), PRIV_NET_PRIVILEGED_SOCKET_DELEGATE, 0) == 0);
  	}
@@ -5148,7 +5149,7 @@ diff -ruN pristine/osfmk/vm/vm_kern.c migclean/osfmk/vm/vm_kern.c
  #endif /* KASAN_TBI */
 diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
 --- a/osfmk/vm/vm_resident.c	2026-12-08 18:51:42.832000642 +0000
-+++ b/osfmk/vm/vm_resident.c	2026-12-08 20:27:40.804000986 +0000
++++ b/osfmk/vm/vm_resident.c	2026-12-08 20:31:25.720000999 +0000
 @@ -1535,6 +1535,10 @@
  
  	vm_pageout_vminfo.vm_page_pages_freed += list.vmpl_count;
@@ -5160,22 +5161,6 @@ diff -ruN pristine/osfmk/vm/vm_resident.c migclean/osfmk/vm/vm_resident.c
  	    DBG_FUNC_NONE, list.vmpl_count, 0, 0, 0);
  
  	if (opts & VMP_RELEASE_STARTUP) {
-@@ -2769,6 +2773,15 @@
- 
- 		++vm_pages_count;
- 		vm_page_init(vm_page_get(i), phys_page);
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+		/* 12377 addresses the page through vm_page_get(); the 8796 form indexed
-+		 * vm_pages directly. Same check, same place: a bad RAM page is taken out
-+		 * of service before it can enter a free queue. */
-+		if (pmap_is_bad_ram(phys_page)) {
-+			vm_page_get(i)->vmp_error = TRUE;
-+			continue;
-+		}
-+#endif
- 		if (fillval) {
- 			fillPage(phys_page, fillval);
- 		}
 diff -ruN pristine/pexpert/arm/pe_fiq.c migclean/pexpert/arm/pe_fiq.c
 --- a/pexpert/arm/pe_fiq.c	2026-12-08 18:51:42.840000642 +0000
 +++ b/pexpert/arm/pe_fiq.c	2026-12-08 19:24:11.808000759 +0000
