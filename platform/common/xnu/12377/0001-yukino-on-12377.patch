@@ -141,8 +141,20 @@ diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
  		}
 diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
-+++ b/bsd/kern/kern_exec.c	2026-12-08 19:24:11.964000759 +0000
-@@ -8639,6 +8639,13 @@
++++ b/bsd/kern/kern_exec.c	2026-12-08 20:15:47.392000943 +0000
+@@ -187,7 +187,11 @@
+ 
+ #include "kern_exec_internal.h"
+ 
++/* Apple builds this from a private project that XNU does not ship; 8796
++ * did not include it here at all. Take it only where it exists. */
++#if __has_include(<CodeSignature/Entitlements.h>)
+ #include <CodeSignature/Entitlements.h>
++#endif
+ 
+ #include <mach/exclaves.h>
+ 
+@@ -8639,6 +8643,13 @@
  		struct _posix_spawnattr *psa = (struct _posix_spawnattr *) imgp->ip_px_sa;
  		if (psa == NULL || psa->psa_platform == 0) {
  			boolean_t no_sandbox_entitled = FALSE;
@@ -156,7 +168,7 @@ diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
  #if DEBUG || DEVELOPMENT
  			/*
  			 * Allow iOS binaries to spawn on internal systems
-@@ -8658,7 +8665,10 @@
+@@ -8658,7 +8669,10 @@
  				error = EACCES;
  				goto done;
  			}
@@ -932,6 +944,21 @@ diff -ruN pristine/bsd/miscfs/mockfs/mockfs_vfsops.c migclean/bsd/miscfs/mockfs/
  			mockfs_mount_data->mockfs_physical_memory = memdev_info.mi_phys;
  			mockfs_mount_data->mockfs_memdev_base = memdev_info.mi_base;
  			mockfs_mount_data->mockfs_memdev_size = memdev_info.mi_size;
+diff -ruN pristine/bsd/net/necp_client.c migclean/bsd/net/necp_client.c
+--- a/bsd/net/necp_client.c	2026-12-08 18:51:42.312000642 +0000
++++ b/bsd/net/necp_client.c	2026-12-08 20:15:47.388000943 +0000
+@@ -76,7 +76,11 @@
+ 
+ #include <os/refcnt.h>
+ 
++/* Apple builds this from a private project that XNU does not ship; 8796
++ * did not include it here at all. Take it only where it exists. */
++#if __has_include(<CodeSignature/Entitlements.h>)
+ #include <CodeSignature/Entitlements.h>
++#endif
+ 
+ #if SKYWALK
+ #include <skywalk/os_skywalk_private.h>
 diff -ruN pristine/bsd/net/rtsock.c migclean/bsd/net/rtsock.c
 --- a/bsd/net/rtsock.c	2026-12-08 18:51:42.328000642 +0000
 +++ b/bsd/net/rtsock.c	2026-12-08 20:12:27.484000931 +0000

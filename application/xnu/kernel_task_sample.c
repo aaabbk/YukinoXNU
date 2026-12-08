@@ -6,6 +6,10 @@
 #include <mach/arm/thread_status.h>
 #include <vm/vm_map.h>
 #include <vm/vm_shared_region.h>
+/* 12377 split the public shared-region calls into vm_shared_region_xnu.h. */
+#if __has_include(<vm/vm_shared_region_xnu.h>)
+#include <vm/vm_shared_region_xnu.h>
+#endif
 
 extern kern_return_t thread_get_state(thread_t, int, thread_state_t, mach_msg_type_number_t *);
 void yukino_sample_task(const char *, int, task_t);
