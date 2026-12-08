@@ -1861,8 +1861,21 @@ diff -ruN pristine/iokit/Kernel/IOPolledInterface.cpp migclean/iokit/Kernel/IOPo
  OSMetaClassDefineReservedUsedX86(IOPolledInterface, 0);
 diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cpp
 --- a/iokit/Kernel/IOService.cpp	2026-12-08 18:51:42.536000642 +0000
-+++ b/iokit/Kernel/IOService.cpp	2026-12-08 19:24:11.872000759 +0000
-@@ -5396,7 +5396,9 @@
++++ b/iokit/Kernel/IOService.cpp	2026-12-08 22:31:12.734549442 +0000
+@@ -3977,7 +3977,11 @@
+ 			}
+ 			if (isReplacementCandidate) {
+ 				if (canTerminateForReplacement(client)) {
+-					client->terminate(kIOServiceTerminateNeedWillTerminate | kIOServiceTerminateWithRematch);
++					/* The two flags live in different anonymous enums; C++20 makes the mixed
++				 * bitwise expression ill-formed, so state the option type instead of
++				 * silencing the diagnostic for the whole kernel. */
++					client->terminate((IOOptionBits)(kIOServiceTerminateNeedWillTerminate |
++					    kIOServiceTerminateWithRematch));
+ 					break;
+ 				}
+ 			}
+@@ -5396,7 +5400,9 @@
  	bool                wasHiding;
  
  	iomediaClass = OSMetaClass::getMetaClassWithName(gIOMediaKey);
@@ -1872,7 +1885,7 @@ diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cp
  
  	LOCKWRITENOTIFY();
  	wasHiding = gIOServiceHideIOMedia;
-@@ -5405,6 +5407,11 @@
+@@ -5405,6 +5411,11 @@
  	}
  	UNLOCKNOTIFY();
  
@@ -1884,7 +1897,7 @@ diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cp
  	FindRootMediaContext ctx = { .services = NULL, .parent = parent };
  
  	if (wasHiding) {
-@@ -5449,7 +5456,12 @@
+@@ -5449,7 +5460,12 @@
  	bool unhide;
  
  	ioblockstoragedriverClass = OSMetaClass::getMetaClassWithName(gIOBlockStorageDriverKey);
@@ -2761,18 +2774,8 @@ diff -ruN pristine/libkern/crypto/yukino_sha2big.c migclean/libkern/crypto/yukin
 +#endif
 diff -ruN pristine/makedefs/MakeInc.def migclean/makedefs/MakeInc.def
 --- a/makedefs/MakeInc.def	2026-12-08 18:51:42.608000642 +0000
-+++ b/makedefs/MakeInc.def	2026-12-08 22:13:31.955771877 +0000
-@@ -236,6 +236,9 @@
- WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-anon-enum-enum-conversion
- 
- WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-enum-enum-conversion
-+# C++20 spells the same diagnostic with a deprecated- prefix; the C name above
-+# does not silence it, and this port treats warnings as errors.
-+WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-deprecated-enum-enum-conversion
- 
- WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-c99-designator
- 
-@@ -1149,11 +1152,13 @@
++++ b/makedefs/MakeInc.def	2026-12-08 22:31:12.734549442 +0000
+@@ -1149,11 +1149,13 @@
  #
  LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
