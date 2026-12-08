@@ -65,3 +65,14 @@ lk_u32 lk_cpu_counter_frequency(void)
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
     return (lk_u32)frequency;
 }
+
+int lk_cpu_translation_on(void)
+{
+    lk_u64 control = 0, level = 0;
+    __asm__ volatile("mrs %0, CurrentEL" : "=r"(level));
+    /* CurrentEL reports EL<<2: 4 = EL1, 8 = EL2. Read the SCTLR that governs
+     * the executing exception level, the same way lk_cpu_enable_icache does. */
+    if (level == 8) __asm__ volatile("mrs %0, sctlr_el2" : "=r"(control));
+    else __asm__ volatile("mrs %0, sctlr_el1" : "=r"(control));
+    return (int)(control & 1U);
+}

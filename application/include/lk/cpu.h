@@ -12,3 +12,9 @@ lk_u64 lk_cpu_enable_icache(lk_u64 exception_level);
 lk_u64 lk_cpu_ticks(void) __attribute__((visibility("hidden")));
 lk_u32 lk_cpu_counter_frequency(void);
 lk_u64 lk_cpu_ticks_to_us(lk_u64 ticks, lk_u32 frequency);
+/* Whether SCTLR_ELx.M is set, i.e. addresses are being translated. Device code
+ * that runs both before and after the XNU handoff uses this to tell "the VA is
+ * the PA" from "someone else's page tables are in charge": after the handoff a
+ * physical firmware address such as the TOPRGU block or a sticky slot is no
+ * longer mapped, and a blind store there faults instead of doing anything. */
+int lk_cpu_translation_on(void);

@@ -2,6 +2,7 @@
 #include <lk/simplefb.h>
 #include <lk/fdt.h>
 #include <lk/endian.h>
+#include <lk/cpu.h>
 #ifdef LK_DIAGNOSTIC_DISPLAY
 #include <platform/display.h>
 #include <lk/log.h>
@@ -422,8 +423,19 @@ int lk_device_framebuffer_present(void)
     static lk_u32 attempts;
     /* Every frame is also a liveness proof for the AP watchdog: a path that
      * blocks before presenting is reset by the SoC instead of hanging until
-     * someone cuts the power, which is what loses the persistent notes. */
-    lk_platform_watchdog_pet();
+     * someone cuts the power, which is what loses the persistent notes.
+     *
+     * That only holds while this code owns the address map. Once the XNU
+     * handoff turns translation on, the TOPRGU block is no longer mapped and a
+     * blind WDT_RESTART store faults inside the very trace capsule that is
+     * meant to report progress. The same applies to the sticky note below,
+     * which lives at a physical address outside the bootstrap window. Skip
+     * both while translated and keep presenting: the panel commit only touches
+     * the display registers, which the trace sidecar does map. The counter then
+     * runs out twenty seconds after the last pre-handoff frame, which is the
+     * behaviour the watchdog exists for. */
+    int translated = lk_cpu_translation_on();
+    if (!translated) lk_platform_watchdog_pet();
     if (mirror_pixels && mirror_bytes) {
         /* Both OVL layers stay enabled, so the unselected buffer must carry the
          * same picture as the one the console draws into. */
@@ -463,7 +475,10 @@ int lk_device_framebuffer_present(void)
         note[n++] = digits[(++attempts >> 4) & 15];
         note[n++] = digits[attempts & 15];
         note[n] = 0;
-        lk_platform_note(9, note);
+        /* Sticky slot 9 is a physical address below the bootstrap window; it is
+         * only reachable while translation is off. The console already records
+         * the same count in RAM, so dropping the note costs nothing here. */
+        if (!translated) lk_platform_note(9, note);
     }
     last_present_status = status;
     if (status) {

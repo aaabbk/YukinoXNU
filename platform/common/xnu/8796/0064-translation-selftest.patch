@@ -75,24 +75,27 @@ before translation is enabled, so every read is a physical read.
 +	and	x2, x2, #0x7ff
 +	ldr	x3, [x1, x2, lsl #3]
 +	tbz	x3, #0, 90f
++	and	x6, x3, #0x0000fffffffff000	// PA[47:12] only: drop AttrIndx/AF/UXN/PXN
 +	mov	x5, #0x3fff
-+	bic	x6, x3, x5
 +	and	x5, x0, x5
 +	orr	x6, x6, x5
 +	orr	x7, x7, #8			// leaf found
 +	b	95f
 +80:						// level 1 block, 64 GiB
++	/* XNU's 16K ARM_TTE_BLOCK_L1_MASK is bits[47:40], which cannot describe a
++	 * 64 GiB block and is marked disallowed for this granule anyway; use the
++	 * architectural mask so a stray entry still reports honestly. */
++	and	x6, x3, #0x0000ffffc0000000	// PA[47:36]
 +	mov	x5, #1
 +	lsl	x5, x5, #36
 +	sub	x5, x5, #1
-+	bic	x6, x3, x5
 +	and	x5, x0, x5
 +	orr	x6, x6, x5
 +	orr	x7, x7, #8
 +	b	95f
 +81:						// level 2 block, 32 MiB
++	and	x6, x3, #0x0000fffffe000000	// PA[47:25]
 +	mov	x5, #0x1ffffff
-+	bic	x6, x3, x5
 +	and	x5, x0, x5
 +	orr	x6, x6, x5
 +	orr	x7, x7, #8
@@ -151,20 +154,17 @@ before translation is enabled, so every read is a physical read.
 +	ldr	x12, [x13, #8]
 +	cbz	x12, 72f
 +	yukino_walk_probe x12, 0x64		// 0x64 trace callback, TTBR0
-+	add	x13, x13, #LK_XNU_TRACE_HEADER
-+	mov	x14, #0
-+74:
-+	lsl	x15, x14, #4
-+	add	x15, x13, x15
-+	ldr	x12, [x15]
-+	ldr	x17, [x15, #8]
-+	cmp	x17, #1				// role 1 = framebuffer block
-+	b.eq	75f
-+	add	x14, x14, #1
-+	cmp	x14, #LK_XNU_TRACE_MAX
-+	b.ne	74b
-+	b	72f
-+75:
++	/* Entry 0 is always the capsule, entry 1 is always the first framebuffer
++	 * block (trace.c fills them in that order). Read it directly instead of
++	 * scanning for role 1: a scan silently skips the probe whenever the role
++	 * differs, which is exactly the silence that hides a missing mapping. */
++	add	x14, x13, #LK_XNU_TRACE_HEADER
++	ldr	x9, [x13, #32]			// entry count
++	ldr	x10, [x14, #24]			// entry 1 role
++	mov	x11, xzr
++	yukino_trace_mark 0x66			// 0x66 a=count b=role1
++	ldr	x12, [x14, #16]			// entry 1 block base
++	cbz	x12, 72f
 +	yukino_walk_probe x12, 0x65		// 0x65 framebuffer block, TTBR0
 +	b	72f
 +73:
