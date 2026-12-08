@@ -1865,7 +1865,7 @@ diff -ruN pristine/iokit/Kernel/IOPolledInterface.cpp migclean/iokit/Kernel/IOPo
  OSMetaClassDefineReservedUsedX86(IOPolledInterface, 0);
 diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cpp
 --- a/iokit/Kernel/IOService.cpp	2026-12-08 18:51:42.536000642 +0000
-+++ b/iokit/Kernel/IOService.cpp	2026-12-08 22:31:12.734549442 +0000
++++ b/iokit/Kernel/IOService.cpp	2026-12-08 22:42:50.242549484 +0000
 @@ -3977,7 +3977,11 @@
  			}
  			if (isReplacementCandidate) {
@@ -1874,8 +1874,8 @@ diff -ruN pristine/iokit/Kernel/IOService.cpp migclean/iokit/Kernel/IOService.cp
 +					/* The two flags live in different anonymous enums; C++20 makes the mixed
 +				 * bitwise expression ill-formed, so state the option type instead of
 +				 * silencing the diagnostic for the whole kernel. */
-+					client->terminate((IOOptionBits)(kIOServiceTerminateNeedWillTerminate |
-+					    kIOServiceTerminateWithRematch));
++					client->terminate((IOOptionBits)kIOServiceTerminateNeedWillTerminate |
++					    (IOOptionBits)kIOServiceTerminateWithRematch);
  					break;
  				}
  			}

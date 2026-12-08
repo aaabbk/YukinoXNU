@@ -361,10 +361,17 @@ def prepare_source():
     for vendored in sorted((ROOT / "xnu/external").iterdir()):
         if not vendored.is_dir():
             continue
-        # Overlay, do not skip: the cached tree already carries the V1 headers, so
-        # a directory-existence test would never add a subtree published later.
-        shutil.copytree(vendored, source / "EXTERNAL_HEADERS" / vendored.name,
-                        dirs_exist_ok=True)
+        # Add only what the pin does not ship: 12377 still carries CoreTrust, and
+        # overwriting it with the older vendored copy removed constants that
+        # libkern/coretrust/coretrust.h references.
+        root = source / "EXTERNAL_HEADERS" / vendored.name
+        for item in sorted(vendored.rglob("*")):
+            if not item.is_file():
+                continue
+            target = root / item.relative_to(vendored)
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, target)
     destination = source / "libkern/yukino"
     destination.mkdir(parents=True, exist_ok=True)
     targets = set()
