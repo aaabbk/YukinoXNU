@@ -109,7 +109,7 @@ experimental profile.
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
-+		yukino_trace_values(0x7b, (uint64_t)err, (uint64_t)(uintptr_t)entry, (uint64_t)(uintptr_t)iter);
++		yukino_trace_values(0x7b, (uint64_t)err, (uint64_t)(uintptr_t)entry, (uint64_t)(uintptr_t)&iter);
 +	}
 +#endif
  
