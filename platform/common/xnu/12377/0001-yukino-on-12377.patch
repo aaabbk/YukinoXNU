@@ -141,7 +141,7 @@ diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
  		}
 diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
-+++ b/bsd/kern/kern_exec.c	2026-12-08 22:05:05.629749962 +0000
++++ b/bsd/kern/kern_exec.c	2026-12-08 22:08:31.838471498 +0000
 @@ -187,7 +187,11 @@
  
  #include "kern_exec_internal.h"
@@ -154,20 +154,24 @@ diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
  
  #include <mach/exclaves.h>
  
-@@ -1787,8 +1791,11 @@
+@@ -1787,10 +1791,13 @@
  	 * before we start using load_result->hardened_browser further down
  	 */
  	load_result->hardened_browser = 0;
 -	encode_HR_entitlement(kCSWebBrowserHostEntitlement, BrowserHostEntitlementMask, imgp, load_result);
 -	encode_HR_entitlement(kCSWebBrowserGPUEntitlement, BrowserGPUEntitlementMask, imgp, load_result);
+-	encode_HR_entitlement(kCSWebBrowserNetworkEntitlement, BrowserNetworkEntitlementMask, imgp, load_result);
+-	encode_HR_entitlement(kCSWebBrowserWebContentEntitlement, BrowserWebContentEntitlementMask, imgp, load_result);
 +	/* The browser-delegation entitlement names live in Apple's private
 +	 * CodeSignature project, which this tree does not ship; without them the
 +	 * host and GPU grants cannot be encoded at all. */
 +	(void)BrowserHostEntitlementMask;
 +	(void)BrowserGPUEntitlementMask;
- 	encode_HR_entitlement(kCSWebBrowserNetworkEntitlement, BrowserNetworkEntitlementMask, imgp, load_result);
- 	encode_HR_entitlement(kCSWebBrowserWebContentEntitlement, BrowserWebContentEntitlementMask, imgp, load_result);
++	(void)BrowserNetworkEntitlementMask;
++	(void)BrowserWebContentEntitlementMask;
  
+ 	if (load_result->hardened_browser) {
+ 		task_set_platform_restrictions_version(new_task, 1);
 @@ -8639,6 +8646,13 @@
  		struct _posix_spawnattr *psa = (struct _posix_spawnattr *) imgp->ip_px_sa;
  		if (psa == NULL || psa->psa_platform == 0) {
