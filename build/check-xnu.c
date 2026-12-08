@@ -3,6 +3,50 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+static unsigned rd32(const unsigned char *p)
+{
+    return (unsigned)p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24;
+}
+
+static unsigned long long rd64(const unsigned char *p)
+{
+    return (unsigned long long)rd32(p) | (unsigned long long)rd32(p + 4) << 32;
+}
+
+/* The inspector returns a status and nothing else. When it refuses an image,
+ * print the header, every load command and every segment so the rejection names
+ * a command instead of a number. */
+static void dump(const unsigned char *d, unsigned long long size)
+{
+    if (size < 32) { fprintf(stderr, "short header\n"); return; }
+    fprintf(stderr, "header magic=%08x cputype=%08x cpusubtype=%08x filetype=%u "
+            "ncmds=%u sizeofcmds=%u flags=%08x reserved=%08x\n",
+            rd32(d), rd32(d + 4), rd32(d + 8), rd32(d + 12), rd32(d + 16), rd32(d + 20),
+            rd32(d + 24), rd32(d + 28));
+    unsigned count = rd32(d + 16), bytes = rd32(d + 20);
+    unsigned long long at = 32, end = 32ULL + bytes;
+    for (unsigned i = 0; i < count && at + 8 <= end && at + 8 <= size; ++i) {
+        unsigned kind = rd32(d + at), length = rd32(d + at + 4);
+        fprintf(stderr, "  cmd[%u] kind=%08x len=%u\n", i, kind, length);
+        if (kind == 0x19 && length >= 72 && at + 72 <= size) {
+            unsigned sections = rd32(d + at + 64);
+            fprintf(stderr, "    segment %-16.16s addr=%016llx size=%016llx off=%llu "
+                    "filesize=%llu maxprot=%u prot=%u flags=%08x nsects=%u\n",
+                    (const char *)(d + at + 8), rd64(d + at + 24), rd64(d + at + 32),
+                    rd64(d + at + 40), rd64(d + at + 48), rd32(d + at + 56),
+                    rd32(d + at + 60), rd32(d + at + 68), sections);
+            for (unsigned j = 0; j < sections && at + 72 + j * 80 + 80 <= size; ++j) {
+                const unsigned char *sec = d + at + 72 + j * 80;
+                fprintf(stderr, "      sect %-16.16s addr=%016llx size=%016llx "
+                        "off=%u reloc=%u nreloc=%u\n", (const char *)(sec), rd64(sec + 32),
+                        rd64(sec + 40), rd32(sec + 48), rd32(sec + 56), rd32(sec + 60));
+            }
+        }
+        if (length < 8) break;
+        at += length;
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
@@ -26,6 +70,7 @@ int main(int argc, char **argv)
            "\"memory_size\":%llu,\"entry\":\"0x%016llx\"}\n", status, image.count,
            (unsigned long long)image.virtual_base, (unsigned long long)image.size,
            (unsigned long long)image.entry);
+    if (status) dump((const unsigned char *)data, (unsigned long long)size);
     free(data);
     return status ? 1 : 0;
 }
