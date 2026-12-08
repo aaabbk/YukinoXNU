@@ -177,6 +177,26 @@ def environment():
     return env
 
 
+def apply_patch(patch, source, fuzz, rejects):
+    """Apply one patch, keeping rejects out of the tree.
+
+    The shared 8796 series cannot place every hunk on 12377; those hunks are
+    re-expressed by the generation's own patch and the leftover reject files are
+    what proves the adaptation covered them.
+    """
+    path = OUT / "logs" / (patch.stem + ".log")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    reject = rejects / (patch.stem + ".rej")
+    with path.open("wb") as stream:
+        result = subprocess.run(["patch", "--batch", "--forward", "-p1", "--fuzz=" + fuzz,
+                                 "-i", str(patch), "-r", str(reject)],
+                                cwd=source, env=environment(), stdout=stream,
+                                stderr=subprocess.STDOUT)
+    if reject.exists() and reject.stat().st_size == 0:
+        reject.unlink()
+    return result.returncode
+
+
 def run(args, log, cwd=ROOT):
     path = OUT / "logs" / (log + ".log")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -295,8 +315,20 @@ def prepare_source():
             print(f"Preserved previous generated source: {history}", flush=True)
     if not source.exists():
         shutil.copytree(ROOT / "xnu/upstream", source, ignore=shutil.ignore_patterns(".git"))
+        rejects = OUT / "rejects"
+        if rejects.exists():
+            shutil.rmtree(rejects)
+        rejects.mkdir(parents=True)
+        shared = ROOT / "platform/common/xnu/8796"
         for patch in patches:
-            run(["patch", "--batch", "--fuzz=" + PATCH_FUZZ, "-p1", "-i", patch], patch.stem, source)
+            status = apply_patch(patch, source, PATCH_FUZZ, rejects)
+            tolerable = PINNED_SOURCE != "8796" and shared in patch.parents
+            if status and not tolerable:
+                raise RuntimeError(f"{patch.stem} failed ({status}); see logs/{patch.stem}.log")
+            print(f"{patch.stem}: {'OK' if not status else 'deferred to the adaptation'}", flush=True)
+        leftover = sorted(path.name for path in rejects.iterdir())
+        if leftover:
+            raise RuntimeError("patches left rejected hunks: " + ", ".join(leftover))
         stamp.write_text(json.dumps({"sha256": fingerprint}) + "\n")
     destination = source / "libkern/yukino"
     destination.mkdir(parents=True, exist_ok=True)
