@@ -318,6 +318,11 @@ def prepare_source():
             print(f"Preserved previous generated source: {history}", flush=True)
     if not source.exists():
         shutil.copytree(ROOT / "xnu/upstream", source, ignore=shutil.ignore_patterns(".git"))
+        # 12377 dropped EXTERNAL_HEADERS/TrustCache; the OS profiles take it from
+        # 8796.101.5 and osfmk/vm/pmap_cs.h still includes TrustCache/API.h.
+        external = source / "EXTERNAL_HEADERS/TrustCache"
+        if not external.is_dir():
+            shutil.copytree(ROOT / "xnu/external/TrustCache", external)
         rejects = OUT / "rejects"
         if rejects.exists():
             shutil.rmtree(rejects)
@@ -484,6 +489,9 @@ def make_options(source, jobs):
                "HOST_FLEX": "flex", "HOST_BISON": "bison", "HOST_GM4": "m4",
                # These are Linux ELF build tools, with no Mach-O signing step.
                "HOST_CODESIGN": "/bin/true", "HOST_CODESIGN_ALLOCATE": "/bin/true",
+               # 12377's script has no shebang, so the makefile's bare invocation
+               # reaches /bin/sh; give the variable an interpreter.
+               "VM_SANITIZE_ADOPTION_CHECK": f"{sys.executable} {source}/tools/vm_sanitize_enforcement.py",
                "MIG": TOOLS / "bin/mig", "MIGCOM": TOOLS / "bin/migcom", "MIGCC": ROOT / "build/linux/target-cc.py",
                "IIG": TOOLS / "bin/iig", "UNIFDEF": TOOLS / "bin/unifdef", "DSYMUTIL": LLVM / "dsymutil",
                "ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG": PINNED_ARCH, "YUKINO_NO_KDK": "1",
@@ -509,7 +517,7 @@ def make_options(source, jobs):
                               "".join(" " + flag for flag in
                                       config.get("XNU_PLATFORM_FLAGS", "").split()) +
                               " -I" + str(source / "iokit/Kernel/arm/yukino_hid"))
-    warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict"
+    warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict"
     options["WARNFLAGS_STD"] = "-Wall -Wextra -Werror " + " ".join("-Wno-" + name for name in warnings.split())
     for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
         options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
