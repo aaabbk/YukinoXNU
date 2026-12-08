@@ -145,8 +145,9 @@ jobs:
           ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
           status=$?
           if [ $status -ne 0 ]; then
-            echo "::group::xnu-kernel.log (tail)"
-            tail -n 120 out/RE6022L1/xnu/linux/logs/xnu-kernel.log || true
+            echo "::group::xnu-kernel.log (errors)"
+            grep -nE "error:|fatal error|Assembler messages|undefined symbol" \
+              out/RE6022L1/xnu/linux/logs/xnu-kernel.log | tail -n 40 || true
             echo "::endgroup::"
           fi
           exit $status

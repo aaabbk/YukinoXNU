@@ -8,7 +8,9 @@ and both caches on cannot report which half is fatal.
 Translation goes on first with SCTLR.C and SCTLR.I clear, followed by mark
 0xe2, and only then the full default value. The bits are cleared through a
 register rather than a masked MOV64: the macro does not fold the expression,
-which is what broke the first attempt at this patch.
+which is what broke the first attempt at this patch. The second attempt used
+MSR_SCTLR_EL1_X1, which does not exist - only the _X0 form is defined - so the
+first MSR is spelled out and the KTRR path is not taken here on purpose.
 
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
@@ -29,7 +31,7 @@ which is what broke the first attempt at this patch.
 +	bic	x1, x1, x2
 +	mov	x2, #4096
 +	bic	x1, x1, x2
-+	MSR_SCTLR_EL1_X1
++	msr	SCTLR_EL1, x1
 +	isb sy
 +	yukino_trace_mark 0xe2
 +70:
