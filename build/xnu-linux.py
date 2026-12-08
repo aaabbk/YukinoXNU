@@ -326,9 +326,29 @@ def prepare_source():
             if status and not tolerable:
                 raise RuntimeError(f"{patch.stem} failed ({status}); see logs/{patch.stem}.log")
             print(f"{patch.stem}: {'OK' if not status else 'deferred to the adaptation'}", flush=True)
-        leftover = sorted(path.name for path in rejects.iterdir())
-        if leftover:
-            raise RuntimeError("patches left rejected hunks: " + ", ".join(leftover))
+        # A reject file is written per patch, so its presence alone proves nothing:
+        # the generation's own patch may have landed the same lines afterwards.
+        # Demand instead that every rejected addition exists in the final tree.
+        # bsd/vm/vm_unix.c is exempt on purpose: its hunks only widen a syscall to
+        # the macOS target and the first 12377 build does not need it.
+        deferred = {"bsd/vm/vm_unix.c"}
+        missing = []
+        for reject in sorted(rejects.iterdir()):
+            target = source / reject.name[:-len(".rej")]
+            if not target.exists():
+                missing.append(reject.name)
+                continue
+            relative = str(target.relative_to(source))
+            if relative in deferred:
+                continue
+            text = target.read_text(errors="replace")
+            for line in reject.read_text(errors="replace").splitlines():
+                if line.startswith("+") and not line.startswith("+++") and line[1:].strip():
+                    if line[1:] not in text:
+                        missing.append(relative)
+                        break
+        if missing:
+            raise RuntimeError("rejected hunks are not in the final tree: " + ", ".join(sorted(set(missing))))
         stamp.write_text(json.dumps({"sha256": fingerprint}) + "\n")
     destination = source / "libkern/yukino"
     destination.mkdir(parents=True, exist_ok=True)
