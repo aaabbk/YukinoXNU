@@ -1,0 +1,25 @@
+Remove the Apple-only CPU_OVRD access from the MMU transition.
+
+start.s reads CPU_OVRD, an Apple system register, under plain '#if HAS_CLUSTER'.
+On a non-Apple SoC that encoding is reserved, so the read traps right after the
+kernel enables translation - before any console exists, which leaves a silent
+reset rather than a report. UniXNU hit the same wall (their build 58) and fixed
+it by gating the block on NO_CPU_OVRD; a port that inherits HAS_CLUSTER from a
+shared profile now sets NO_CPU_OVRD=1 and the block disappears.
+
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -978,8 +978,12 @@
+ #endif
+ 
+ 
+-#if HAS_CLUSTER
++#if HAS_CLUSTER && !NO_CPU_OVRD
+ 	// Unmask external IRQs if we're restarting from non-retention WFI
++	// CPU_OVRD is an Apple-only register: on any other SoC the encoding is
++	// reserved and taking it here traps immediately after the MMU is enabled,
++	// where there is no console yet. NO_CPU_OVRD removes the trap for ports
++	// that still inherit HAS_CLUSTER from a shared profile.
+ 	mrs		x9, CPU_OVRD
+ 	and		x9, x9, #(~(ARM64_REG_CYC_OVRD_irq_mask | ARM64_REG_CYC_OVRD_fiq_mask))
+ 	msr		CPU_OVRD, x9

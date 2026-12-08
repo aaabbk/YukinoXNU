@@ -15,3 +15,8 @@ XNU_PLATFORM_FLAGS += -DLK_DISPLAY_MT6989
 XNU_SOURCE_MAP += platform/mediatek/MT6989/xnu/xnu_storage.c=libkern/yukino/platform_xnu_storage.c \
     platform/mediatek/MT6989/xnu/xnu_console.c=osfmk/arm64/yukino_display.c \
     platform/mediatek/MT6985/storage/ufs.c=libkern/yukino/platform_ufs.c
+
+# CPU_OVRD is an Apple-only system register. HAS_CLUSTER comes from the shared
+# arm64 profile and cannot be relied on to be zero here, so state it explicitly:
+# the transition block that reads CPU_OVRD must not be assembled in.
+XNU_PLATFORM_FLAGS += -DNO_CPU_OVRD=1
