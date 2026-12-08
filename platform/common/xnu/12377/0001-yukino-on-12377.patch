@@ -141,7 +141,7 @@ diff -ruN pristine/bsd/kern/bsd_init.c migclean/bsd/kern/bsd_init.c
  		}
 diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c	2026-12-08 18:51:42.192000642 +0000
-+++ b/bsd/kern/kern_exec.c	2026-12-08 22:08:31.838471498 +0000
++++ b/bsd/kern/kern_exec.c	2026-12-08 22:13:31.955771877 +0000
 @@ -187,7 +187,11 @@
  
  #include "kern_exec_internal.h"
@@ -154,6 +154,15 @@ diff -ruN pristine/bsd/kern/kern_exec.c migclean/bsd/kern/kern_exec.c
  
  #include <mach/exclaves.h>
  
+@@ -1058,7 +1062,7 @@
+  * 1. We can mark the task at a certain security level once it's been created
+  * 2. We can propagate which entitlements are present to the apple array
+  */
+-static inline void
++static inline void __attribute__((unused))
+ encode_HR_entitlement(const char *entitlement, hardened_browser_flags_t mask,
+     const struct image_params *imgp, load_result_t *load_result)
+ {
 @@ -1787,10 +1791,13 @@
  	 * before we start using load_result->hardened_browser further down
  	 */
@@ -2767,8 +2776,18 @@ diff -ruN pristine/libkern/crypto/yukino_sha2big.c migclean/libkern/crypto/yukin
 +#endif
 diff -ruN pristine/makedefs/MakeInc.def migclean/makedefs/MakeInc.def
 --- a/makedefs/MakeInc.def	2026-12-08 18:51:42.608000642 +0000
-+++ b/makedefs/MakeInc.def	2026-12-08 19:46:46.664000839 +0000
-@@ -1149,11 +1149,13 @@
++++ b/makedefs/MakeInc.def	2026-12-08 22:13:31.955771877 +0000
+@@ -236,6 +236,9 @@
+ WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-anon-enum-enum-conversion
+ 
+ WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-enum-enum-conversion
++# C++20 spells the same diagnostic with a deprecated- prefix; the C name above
++# does not silence it, and this port treats warnings as errors.
++WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-deprecated-enum-enum-conversion
+ 
+ WARNFLAGS_STD := $(WARNFLAGS_STD) -Wno-c99-designator
+ 
+@@ -1149,11 +1152,13 @@
  #
  LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
