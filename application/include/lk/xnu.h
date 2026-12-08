@@ -82,6 +82,8 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
                           const struct lk_xnu_environment *environment, struct lk_xnu_boot *boot);
 int lk_xnu_arch_check(void);
 lk_u64 lk_xnu_arch_affinity(void);
+/* Reports the pointer-authentication ID fields once the console is attached. */
+void lk_xnu_pac_report(void);
 /* Menu callback: no discovery, allocation, parsing or CPU_OFF here. */
 _Noreturn void lk_xnu_enter(void *context) __attribute__((visibility("hidden")));
 _Noreturn void lk_xnu_jump(lk_u64 entry, lk_u64 args, lk_u64 stack_top)

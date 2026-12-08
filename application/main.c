@@ -461,6 +461,10 @@ static void inspect_fdt(lk_u64 address)
             framebuffer_status = lk_log_attach(lk_simplefb_puts, &framebuffer_console);
             lk_simplefb_flush(&framebuffer_console);
             lk_debug_event("framebuffer.background.complete", !framebuffer_console.clear_from);
+            /* Log only, no policy: the arm64e gate is decided from these two
+             * registers, and a photo of the panel answers it without a rebuild. */
+            lk_xnu_pac_report();
+            lk_simplefb_flush(&framebuffer_console);
         }
     }
 #ifdef LK_DIAGNOSTIC_PAINT
