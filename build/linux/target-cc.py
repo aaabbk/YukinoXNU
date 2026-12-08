@@ -51,14 +51,8 @@ def arguments(args, root=ROOT):
     # The kernel uses its own __mod_term_func lifecycle, including kext unload.
     if any(arg.endswith((".cpp", ".cc", ".cxx")) for arg in result):
         result += ["-mllvm", "-disable-atexit-based-global-dtor-lowering"]
-    shim = []
-    generation = os.environ.get("YUKINO_XNU_SOURCE", "8796")
-    if generation != "8796" and any(a.endswith((".c", ".cc", ".cpp", ".cxx")) for a in result):
-        # Older providers are staged without patching, so declarations a newer
-        # tree dropped have to reach them through the wrapper.
-        shim = ["-include", str(root / ("build/linux/yukino-" + generation + ".h"))]
     return [target(result), "-DYUKINO_EXPERIMENTAL_CLANG=1",
-            "-include", str(root / "build/linux/compiler-compat.h"), *shim, *result]
+            "-include", str(root / "build/linux/compiler-compat.h"), *result]
 
 
 if __name__ == "__main__":

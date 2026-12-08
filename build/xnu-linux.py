@@ -446,6 +446,18 @@ def stage_hfs(source, manifest):
     shutil.copy2(ROOT / "build/linux/sdk/TargetConditionals.h", target / "TargetConditionals.h")
     for patch in hfs_patches():
         run(["patch", "--batch", "--fuzz=0", "-p1", "-i", patch], "hfs-" + patch.stem, target)
+    if PINNED_SOURCE != "8796":
+        # The provider is staged after the patch series, so the declaration a newer
+        # tree dropped has to be written into the file itself.
+        shim = target / "core/hfs_link.c"
+        text = shim.read_text()
+        marker = "/* yukino: declaration removed with the snapshot event API */"
+        if marker not in text:
+            shim.write_text(
+                "struct vnode;\n"
+                + marker + "\n"
+                + "int nspace_snapshot_event(struct vnode *, long, unsigned long long, void *);\n"
+                + text)
 
 
 def stage_hid(source, manifest):
