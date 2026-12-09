@@ -3045,10 +3045,20 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..98859d5 100644
+index cd73ada..02be9b4 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
-@@ -214,6 +214,11 @@ extern void configure_late_apple_regs(bool cold_boot);
+@@ -75,6 +75,9 @@
+ #include <sys/kdebug.h>
+ 
+ #include <pexpert/pexpert.h>
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#include <lk/xnu_console.h>
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+ 
+ #include <console/serial_protos.h>
+ 
+@@ -214,6 +217,11 @@ extern void configure_late_apple_regs(bool cold_boot);
  #define dyldLogFunc(msg, ...)
  #include <mach/dyld_kernel_fixups.h>
  
@@ -3060,7 +3070,7 @@ index cd73ada..98859d5 100644
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -356,19 +361,68 @@ arm_init(
+@@ -356,19 +364,68 @@ arm_init(
  	DTEntry chosen = NULL;
  	unsigned int dt_entry_size = 0;
  
@@ -3129,7 +3139,7 @@ index cd73ada..98859d5 100644
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +430,50 @@ arm_init(
+@@ -376,10 +433,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3180,7 +3190,7 @@ index cd73ada..98859d5 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +562,13 @@ arm_init(
+@@ -468,7 +565,13 @@ arm_init(
  	}
  #endif
  
@@ -3194,7 +3204,7 @@ index cd73ada..98859d5 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +600,17 @@ arm_init(
+@@ -500,11 +603,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3212,7 +3222,7 @@ index cd73ada..98859d5 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +618,9 @@ arm_init(
+@@ -512,6 +621,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3222,7 +3232,7 @@ index cd73ada..98859d5 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +688,15 @@ arm_init(
+@@ -579,7 +691,15 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3238,7 +3248,7 @@ index cd73ada..98859d5 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -590,10 +707,24 @@ arm_init(
+@@ -590,10 +710,24 @@ arm_init(
  #endif
  
  	PE_consistent_debug_inherit();
@@ -3263,16 +3273,79 @@ index cd73ada..98859d5 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +765,22 @@ arm_init(
+@@ -634,10 +768,85 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    {
++        /* Hand the kernel's own console the framebuffer the loader inherits.
++         * PE_state.video is filled from boot_args->Video, which this loader
++         * never populates, so initialize_screen() takes its "No video -
++         * forcing serial mode" branch and the vc can never draw. kernel_map is
++         * still VM_MAP_NULL here, so initialize_screen() treats v_baseAddr as
++         * a physical address and maps it through io_map() itself; passing a
++         * virtual address here would map the wrong pages. */
++        struct lk_framebuffer fb;
++        if (yukino_console_framebuffer(&fb) == 0 && fb.width && fb.height && fb.stride) {
++            PE_state.video.v_baseAddr = fb.base;
++            PE_state.video.v_rowBytes = fb.stride;
++            PE_state.video.v_width    = fb.width;
++            PE_state.video.v_height   = fb.height;
++            PE_state.video.v_depth    = 32;
++            PE_state.video.v_length   = fb.size;
++            PE_state.video.v_offset   = 0;
++            PE_state.video.v_display  = 0;      /* text mode, not graphics */
++            PE_state.video.v_rotate   = 0;
++            PE_state.video.v_scale    = kPEScaleFactor1x;
++            yukino_stage(0x95);                 /* geometry accepted */
++        } else {
++            yukino_stage(0x94);                 /* no geometry: stay serial */
++        }
++    }
 +    yukino_stage(0x80);
 +#endif
  	PE_create_console();
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    yukino_stage(0x81);
++    {
++        /* Did the console really attach to a framebuffer? Paint a dark band
++         * through the vc's own mapping and submit one frame: a lit panel
++         * proves the display path still takes frames, a black one moves the
++         * question to the DSI side. */
++        extern int yukino_vc_framebuffer(uintptr_t *, unsigned int *,
++            unsigned int *, unsigned int *, unsigned int *);
++        extern int yukino_console_present(void);
++        uintptr_t base = 0;
++        unsigned int rowbytes = 0, depth = 0, columns = 0, rows = 0;
++        unsigned int height = (unsigned int)PE_state.video.v_height;
++
++        yukino_stage(0x90);
++        if (yukino_vc_framebuffer(&base, &rowbytes, &depth, &columns, &rows) == 0 &&
++            base != 0 && rowbytes >= 4 && height > 64) {
++            volatile unsigned char *line = (volatile unsigned char *)
++                (base + (uintptr_t)(height - 64) * (uintptr_t)rowbytes);
++
++            for (unsigned int y = 0; y < 64; ++y) {
++                volatile uint32_t *pixel = (volatile uint32_t *)line;
++                for (unsigned int x = 0; x < rowbytes / 4; ++x) {
++                    pixel[x] = 0x00101010U;
++                }
++                line += rowbytes;
++            }
++            __asm__ volatile("dsb sy" ::: "memory");
++            yukino_stage(0x91);
++            {
++                int status = yukino_console_present();
++                if (status == 0) {
++                    yukino_stage(0x92);
++                } else {
++                    yukino_stage(0x93);
++                    yukino_stage((unsigned)status & 0xffu);
++                }
++            }
++        }
++    }
 +#endif
  
  	/* setup console output */
@@ -5039,7 +5112,7 @@ index 7784e72..2a50572 100644
  
  /**
 diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
-index 648cb70..4ef3b10 100644
+index 648cb70..e11efe5 100644
 --- a/osfmk/console/video_console.c
 +++ b/osfmk/console/video_console.c
 @@ -89,6 +89,9 @@
@@ -5052,7 +5125,7 @@ index 648cb70..4ef3b10 100644
  #include <console/serial_protos.h>
  
  #include <kern/kern_types.h>
-@@ -104,6 +107,15 @@
+@@ -104,6 +107,31 @@
  #include <sys/kdebug.h>
  
  #include "iso_font.c"
@@ -5065,10 +5138,85 @@ index 648cb70..4ef3b10 100644
 +#define VC_CHAR_WIDTH ISO_CHAR_WIDTH
 +#define VC_CHAR_HEIGHT ISO_CHAR_HEIGHT
 +#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/*
++ * The boot console is enabled from arm_init(), long before vm_init(), so
++ * kalloc_data() cannot provide the glyph grid: gc_enable() leaves
++ * gc_buffer_size at zero and gc_paint_char() then refuses every cell, which
++ * means the kernel can never put a single character on the panel. Give the
++ * early console a BSS grid instead. It is never passed to kfree_data().
++ */
++#define YUKINO_EARLY_VC_COLUMNS 128
++#define YUKINO_EARLY_VC_ROWS    128
++static unsigned char yukino_early_attributes[YUKINO_EARLY_VC_COLUMNS * YUKINO_EARLY_VC_ROWS];
++static unsigned char yukino_early_characters[YUKINO_EARLY_VC_COLUMNS * YUKINO_EARLY_VC_ROWS];
++static unsigned char yukino_early_colorcodes[YUKINO_EARLY_VC_COLUMNS * YUKINO_EARLY_VC_ROWS];
++static unsigned char yukino_early_tab_stops[YUKINO_EARLY_VC_COLUMNS];
++static boolean_t gc_buffers_static = FALSE;
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
  #if defined(XNU_TARGET_OS_OSX)
  #include "progress_meter_data.c"
  #endif
-@@ -443,6 +455,9 @@ gc_enable( boolean_t enable )
+@@ -378,10 +406,18 @@ gc_enable( boolean_t enable )
+ 
+ 		VCPUTC_LOCK_UNLOCK();
+ 
+-		kfree_data(buffer_attributes, buffer_size);
+-		kfree_data(buffer_characters, buffer_size);
+-		kfree_data(buffer_colorcodes, buffer_size);
+-		kfree_data(buffer_tab_stops, buffer_columns);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		if (gc_buffers_static) {
++			/* BSS grid: there is no allocation to release. */
++			gc_buffers_static = FALSE;
++		} else
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
++		{
++			kfree_data(buffer_attributes, buffer_size);
++			kfree_data(buffer_characters, buffer_size);
++			kfree_data(buffer_colorcodes, buffer_size);
++			kfree_data(buffer_tab_stops, buffer_columns);
++		}
+ 	} else {
+ 		VCPUTC_LOCK_UNLOCK();
+ 	}
+@@ -422,6 +458,35 @@ gc_enable( boolean_t enable )
+ 				}
+ 			}
+ 		}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		else if (!gc_buffers_static) {
++			/*
++			 * First enable happens before the VM exists. Use the BSS grid so
++			 * the empty console still has cells to paint into; a later enable
++			 * with the VM up keeps it rather than reallocating.
++			 */
++			buffer_columns = vinfo.v_columns;
++			buffer_rows    = vinfo.v_rows;
++			if (buffer_columns > YUKINO_EARLY_VC_COLUMNS) {
++				buffer_columns = YUKINO_EARLY_VC_COLUMNS;
++			}
++			if (buffer_rows > YUKINO_EARLY_VC_ROWS) {
++				buffer_rows = YUKINO_EARLY_VC_ROWS;
++			}
++			buffer_size = buffer_columns * buffer_rows;
++			if (buffer_size) {
++				buffer_attributes = yukino_early_attributes;
++				buffer_characters = yukino_early_characters;
++				buffer_colorcodes = yukino_early_colorcodes;
++				buffer_tab_stops  = yukino_early_tab_stops;
++				memset( buffer_attributes, ATTR_NONE, buffer_size );
++				memset( buffer_characters, ' ', buffer_size );
++				memset( buffer_colorcodes, COLOR_CODE_SET( 0, COLOR_FOREGROUND, TRUE ), buffer_size );
++				memset( buffer_tab_stops, 0, buffer_columns );
++				gc_buffers_static = TRUE;
++			}
++		}
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
+ 
+ 		VCPUTC_LOCK_LOCK();
+ 
+@@ -443,6 +508,9 @@ gc_enable( boolean_t enable )
  		gc_ops.enable(TRUE);
  		gc_enabled           = TRUE;
  		disableConsoleOutput = FALSE;
@@ -5078,7 +5226,7 @@ index 648cb70..4ef3b10 100644
  	}
  }
  
-@@ -1230,12 +1245,22 @@ gc_update_color(int color, boolean_t fore)
+@@ -1230,12 +1298,22 @@ gc_update_color(int color, boolean_t fore)
  void
  vcputc_options(char c, __unused bool poll)
  {
@@ -5101,7 +5249,7 @@ index 648cb70..4ef3b10 100644
  		}
  #if SCHED_HYGIENE_DEBUG
  		abandon_preemption_disable_measurement();
-@@ -1291,7 +1316,7 @@ static uint32_t vc_rendered_font_size = 0;
+@@ -1291,7 +1369,7 @@ static uint32_t vc_rendered_font_size = 0;
  static int vc_rendered_char_size = 0;
  
  #define REN_MAX_DEPTH   32
@@ -5110,7 +5258,7 @@ index 648cb70..4ef3b10 100644
  
  #if defined(XNU_TARGET_OS_OSX)
  #define CONFIG_VC_PROGRESS_METER_SUPPORT        1
-@@ -1336,7 +1361,7 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
+@@ -1336,7 +1414,7 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
  		return;
  	}
  
@@ -5119,7 +5267,7 @@ index 648cb70..4ef3b10 100644
  	rowline = vinfo.v_rowscanbytes >> 2;
  	rowlongs = vinfo.v_rowbytes >> 2;
  
-@@ -1388,26 +1413,23 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
+@@ -1388,26 +1466,23 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
  
  	current.charptr = renderptr;
  	theChar = iso_font + (ch * ISO_CHAR_HEIGHT);
@@ -5154,7 +5302,7 @@ index 648cb70..4ef3b10 100644
  	}
  }
  
-@@ -1426,14 +1448,14 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1426,14 +1501,14 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theChar = (uint32_t*)(vc_rendered_char);
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5173,7 +5321,7 @@ index 648cb70..4ef3b10 100644
  				uint32_t val = *theChar++;
  				val = (vc_color_back & ~val) | (vc_color_fore & val);
  				*store++ = val;
-@@ -1442,10 +1464,10 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1442,10 +1517,10 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5186,7 +5334,7 @@ index 648cb70..4ef3b10 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (lastpixel && !(save & 0xFF000000)) {
-@@ -1464,7 +1486,7 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1464,7 +1539,7 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5195,7 +5343,7 @@ index 648cb70..4ef3b10 100644
  					val = ~val;
  				}
  
-@@ -1494,14 +1516,14 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1494,14 +1569,14 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theChar = (uint32_t*)(vc_rendered_char);
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5214,7 +5362,7 @@ index 648cb70..4ef3b10 100644
  				uint32_t val = *theChar++;
  				val = (vc_color_back & ~val) | (vc_color_fore & val);
  				*store++ = val;
-@@ -1510,10 +1532,10 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1510,10 +1585,10 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5227,7 +5375,7 @@ index 648cb70..4ef3b10 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (save == 0xFFFF0000) {
-@@ -1525,7 +1547,7 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1525,7 +1600,7 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5236,7 +5384,7 @@ index 648cb70..4ef3b10 100644
  					val = ~val;
  				}
  
-@@ -1564,14 +1586,14 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1564,14 +1639,14 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theCharPrevious = NULL;
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5255,7 +5403,7 @@ index 648cb70..4ef3b10 100644
  				uint32_t val = *theChar++;
  				if (theCharPrevious == NULL || val != *theCharPrevious++) {
  					val = (vc_color_back & ~val) | (vc_color_fore & val);
-@@ -1584,10 +1606,10 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1584,10 +1659,10 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t *)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5268,7 +5416,7 @@ index 648cb70..4ef3b10 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (lastpixel && !save) {
-@@ -1597,7 +1619,7 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1597,7 +1672,7 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5277,7 +5425,7 @@ index 648cb70..4ef3b10 100644
  					val = ~val;
  				}
  
-@@ -1667,7 +1689,7 @@ vc_render_font(short newdepth)
+@@ -1667,7 +1742,7 @@ vc_render_font(short newdepth)
  	kfree_data(rendered_font, rendered_font_size);
  
  	if (newdepth) {
@@ -5286,7 +5434,7 @@ index 648cb70..4ef3b10 100644
  		rendered_font_size = (ISO_CHAR_MAX - ISO_CHAR_MIN + 1) * rendered_char_size;
  		rendered_font = kalloc_data(rendered_font_size, Z_WAITOK);
  	}
-@@ -1708,21 +1730,22 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
+@@ -1708,21 +1783,22 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
  	}
  
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5316,7 +5464,7 @@ index 648cb70..4ef3b10 100644
  				where[col] = ~where[col];
  			}
  			break;
-@@ -1740,7 +1763,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1740,7 +1816,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  		return;
  	}
  
@@ -5325,7 +5473,7 @@ index 648cb70..4ef3b10 100644
  	rowline = vinfo.v_rowbytes >> 2;
  	rowscanline = vinfo.v_rowscanbytes >> 2;
  
-@@ -1751,7 +1774,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1751,7 +1827,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  	i = (scrreg_bottom - scrreg_top) - num;
  
  	while (i-- > 0) {
@@ -5334,7 +5482,7 @@ index 648cb70..4ef3b10 100644
  			/*
  			 * Only copy what is displayed
  			 */
-@@ -1774,7 +1797,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1774,7 +1850,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  		return;
  	}
  
@@ -5343,7 +5491,7 @@ index 648cb70..4ef3b10 100644
  	rowline = vinfo.v_rowbytes >> 2;
  	rowscanline = vinfo.v_rowscanbytes >> 2;
  
-@@ -1784,7 +1807,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1784,7 +1860,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  	i = (scrreg_bottom - scrreg_top) - num;
  
  	while (i-- > 0) {
@@ -5352,7 +5500,7 @@ index 648cb70..4ef3b10 100644
  			/*
  			 * Only copy what is displayed
  			 */
-@@ -2782,8 +2805,16 @@ gc_pause( boolean_t pause, boolean_t graphics_now )
+@@ -2782,8 +2858,16 @@ gc_pause( boolean_t pause, boolean_t graphics_now )
  static void
  vc_initialize(__unused struct vc_info * vinfo_p)
  {
@@ -5371,7 +5519,48 @@ index 648cb70..4ef3b10 100644
  	vinfo.v_rowscanbytes = ((vinfo.v_depth + 7) / 8) * vinfo.v_width;
  	vc_uiscale = vinfo.v_scale;
  	if (vc_uiscale > kMaxProgressData) {
-@@ -2860,7 +2891,11 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
+@@ -2793,6 +2877,40 @@ vc_initialize(__unused struct vc_info * vinfo_p)
+ 	}
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/*
++ * Read-only view of the mapped framebuffer the vc is drawing into. The
++ * bring-up probe in arm_init() paints a band through this mapping and submits
++ * one frame, so a black panel can be told apart from a console that never
++ * draws.
++ */
++int
++yukino_vc_framebuffer(uintptr_t *base, unsigned int *rowbytes,
++    unsigned int *depth, unsigned int *columns, unsigned int *rows)
++{
++	if (!gc_initialized || gc_buffer_size == 0 || vinfo.v_baseaddr == 0 ||
++	    vinfo.v_rowbytes == 0 || vinfo.v_depth != 32) {
++		return -1;
++	}
++	if (base != NULL) {
++		*base = (uintptr_t)vinfo.v_baseaddr;
++	}
++	if (rowbytes != NULL) {
++		*rowbytes = vinfo.v_rowbytes;
++	}
++	if (depth != NULL) {
++		*depth = vinfo.v_depth;
++	}
++	if (columns != NULL) {
++		*columns = vinfo.v_columns;
++	}
++	if (rows != NULL) {
++		*rows = vinfo.v_rows;
++	}
++	return 0;
++}
++#endif /* YUKINO_EXPERIMENTAL_CLANG */
++
+ void
+ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
+ {
+@@ -2860,7 +2978,11 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
  			gc_acquired = TRUE;
  		} else {
  			if (makeMapping) {

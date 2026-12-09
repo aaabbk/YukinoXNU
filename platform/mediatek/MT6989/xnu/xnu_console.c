@@ -12,6 +12,14 @@
 #include <libsa/string.h>
 #include <pexpert/device_tree.h>
 
+/* The stage ring is defined by arm_vm_init.c and only exists in the kernel
+ * build; a weak reference keeps the host unit tests linkable. Recording the
+ * verdict here is what lets a black panel be named exactly instead of guessed:
+ * the panel goes dark during the boot, so the sticky slot is read back on the
+ * next boot, after the watchdog's warm reset. */
+extern void yukino_stage(unsigned stage) __attribute__((weak));
+#define YUKINO_STAGE(x) do { if (yukino_stage != 0) yukino_stage(x); } while (0)
+
 static struct mt6985_display_scanout scanout;
 static struct mt6985_display_view view;
 
@@ -47,6 +55,7 @@ int yukino_display_prepare(yukino_console_mapper map)
 
 int yukino_display_activate(const struct lk_framebuffer *fb)
 {
+    YUKINO_STAGE(0x60);
     yukino_trace_stage(0x31);
     if (yukino_trace_active()) {
         volatile lk_u32 *banks[] = {view.ovl,view.dsi,view.mutex,view.ovl_mutex,
@@ -66,9 +75,11 @@ int yukino_display_activate(const struct lk_framebuffer *fb)
         yukino_trace_values(0xfb, 0x31, (lk_u64)status, scanout.refusal);
         return -1;
     }
+    YUKINO_STAGE(0x61);
     yukino_trace_stage(0x32);
     actual = scanout.framebuffer;
     if (actual.width != fb->width) {
+        YUKINO_STAGE(0x62);
         status = mt6985_display_canvas(&scanout, fb->width, fb->height, &actual);
         if (status) {
             yukino_trace_values(0xfb, 0x32, (lk_u64)status, scanout.refusal);
@@ -83,10 +94,31 @@ int yukino_display_activate(const struct lk_framebuffer *fb)
         return -1;
     }
     yukino_trace_stage(0x34);
-    return mt6985_display_opaque(&scanout);
+    {
+        int opaque_status = mt6985_display_opaque(&scanout);
+        if (opaque_status == 0) {
+            YUKINO_STAGE(0x63);
+        } else {
+            YUKINO_STAGE(0x64);
+            YUKINO_STAGE((unsigned)opaque_status & 0xffu);
+        }
+        return opaque_status;
+    }
 }
 
 int yukino_display_present(void)
 {
-    return mt6985_display_present(&scanout);
+    static int announced;
+    int status = mt6985_display_present(&scanout);
+    if (!announced) {
+        announced = 1;
+        YUKINO_STAGE(0x66);
+        if (status == 0) {
+            YUKINO_STAGE(0x67);
+        } else {
+            YUKINO_STAGE(0x68);
+            YUKINO_STAGE((unsigned)status & 0xffu);
+        }
+    }
+    return status;
 }
