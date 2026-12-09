@@ -672,6 +672,11 @@ __attribute__((weak)) int lk_platform_display_last_present(void)
     return -1;
 }
 
+__attribute__((weak)) const char *lk_platform_previous_stages(void)
+{
+    return 0;
+}
+
 __attribute__((weak)) int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after,
                                                      lk_u32 *status)
 {

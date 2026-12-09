@@ -3465,10 +3465,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..23155ac 100644
+index 01ab93b..4175f09 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,155 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,181 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3531,6 +3531,31 @@ index 01ab93b..23155ac 100644
 +volatile unsigned yukino_stage_ring[YUKINO_STAGE_RING];
 +volatile unsigned yukino_stage_count;
 +
++/* Sticky slot 30. It sits below gPhysBase, so the kernel's physmap never covers
++ * it and phystokv() cannot reach it; arm_vm_init maps this one page into the
++ * kernel's own tables before the switch, exactly like the display banks. */
++#define YUKINO_STAGE_SLOT_PA (0x480b0000UL + 30UL * 0x1000UL)
++#define YUKINO_STAGE_SLOT_MAGIC 0x47545359U
++static volatile unsigned char *yukino_stage_slot;
++
++static void
++yukino_stage_publish(unsigned n)
++{
++    volatile uint32_t *header = (volatile uint32_t *)yukino_stage_slot;
++    if (!header) {
++        return;
++    }
++    volatile unsigned char *data = (volatile unsigned char *)header + 12;
++    for (unsigned i = 0; i < n; ++i) {
++        data[i] = (unsigned char)yukino_stage_ring[i];
++    }
++    header[1] = 0;
++    header[2] = n;
++    /* Magic last: a torn write never looks like a complete record. */
++    header[0] = YUKINO_STAGE_SLOT_MAGIC;
++    __asm__ volatile("dsb sy" ::: "memory");
++}
++
 +void
 +yukino_stage(unsigned stage)
 +{
@@ -3540,6 +3565,7 @@ index 01ab93b..23155ac 100644
 +    }
 +    yukino_stage_ring[at] = stage;
 +    yukino_stage_count = at + 1;
++    yukino_stage_publish(at + 1);
 +}
 +
 +/* CONFIG_NO_PRINTF_STRINGS rewrites printf() into a no-op that also discards
@@ -3570,13 +3596,13 @@ index 01ab93b..23155ac 100644
 +static struct {
 +    uint64_t va, pa, size;
 +    unsigned attributes;
-+} yukino_console_mappings[8];
++} yukino_console_mappings[10];
 +static unsigned yukino_console_mapping_count;
 +
 +static void *
 +yukino_checked_console_map(uint64_t pa, uint64_t size, int framebuffer_memory)
 +{
-+    if (yukino_console_mapping_count >= 8) return NULL;
++    if (yukino_console_mapping_count >= 10) return NULL;
 +    void *va = yukino_console_map(pa, size, framebuffer_memory);
 +    if (!va) return NULL;
 +    const unsigned i = yukino_console_mapping_count++;
@@ -3624,7 +3650,7 @@ index 01ab93b..23155ac 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +1984,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2010,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -3636,7 +3662,7 @@ index 01ab93b..23155ac 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2005,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2031,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -3648,7 +3674,7 @@ index 01ab93b..23155ac 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2030,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2056,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -3674,19 +3700,22 @@ index 01ab93b..23155ac 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2344,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2370,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    const int yukino_fb = yukino_console_prepare(yukino_checked_console_map);
 +    if (yukino_fb < 0) panic("YukinoXNU: final console mapping refused");
++    /* One page for the stage ring, mapped while the safe mapper still exists. */
++    yukino_stage_slot = (volatile unsigned char *)
++        yukino_checked_console_map(YUKINO_STAGE_SLOT_PA, PAGE_SIZE, 0);
 +    yukino_trace_stage(14);
 +#endif
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2356,41 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2385,41 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3728,7 +3757,7 @@ index 01ab93b..23155ac 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2481,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2510,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -3743,7 +3772,7 @@ index 01ab93b..23155ac 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2603,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2632,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

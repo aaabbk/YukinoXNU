@@ -58,6 +58,10 @@ int lk_platform_watchdog_arm(void);
  * attempted. Lets the menu decide whether the panel is really under its
  * control before it disarms the watchdog. */
 int lk_platform_display_last_present(void);
+/* Stage numbers the previous boot's kernel left in its sticky slot, as one
+ * short line, or NULL when that slot holds no record. The loader reads it
+ * directly: the page is plain DRAM and the loader runs untranslated. */
+const char *lk_platform_previous_stages(void);
 /* Words the platform observed when it handled the AP watchdog, so a reset that
  * happens mid-probe can be explained from the next boot's persistent note. */
 int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
