@@ -667,14 +667,31 @@ def build_kernel(source, jobs):
     for stale in target.rglob("RELEASE/Makefile"):
         stale.unlink(missing_ok=True)
     options = core_options(source, jobs)
+    # The 12377 link kept a lock_ticket_pv.o after the option that builds it was
+    # turned off, and the console log never says whether that came from a stale
+    # object or from doconf still emitting the file. Say both out loud; the build
+    # log only shows the error window, so this is the only place it can be read.
+    print(f"obj tree present: {target.exists()}, "
+          f"objects: {len(list(target.rglob('*.o')))}, "
+          f"lock_ticket_pv.o: {(target / 'osfmk/RELEASE/lock_ticket_pv.o').exists()}",
+          flush=True)
     # Upstream build_all builds every kernel component and the final Mach-O.
     # config_all additionally packages the complete macOS KDK KPI/dSYM SDK;
     # that is a different product from this source-only core-kernel profile.
     # -k keeps make walking the other translation units after one fails. Without
     # it a build reports the first broken file only, and every fix costs a full
     # round trip to see the next one.
-    run(["make", "-r", "--output-sync=target", "-C", target, "-f", source / "Makefile", f"-j{jobs}", "-k",
-         *[key + "=" + str(value) for key, value in options.items()], "build_all"], "xnu-kernel")
+    try:
+        run(["make", "-r", "--output-sync=target", "-C", target, "-f", source / "Makefile", f"-j{jobs}", "-k",
+             *[key + "=" + str(value) for key, value in options.items()], "build_all"], "xnu-kernel")
+    except Exception:
+        for recipe in sorted(target.rglob("RELEASE/Makefile")):
+            text = recipe.read_text(errors="replace")
+            print(f"{recipe.relative_to(target)}: CONFIG_PV_TICKET={'CONFIG_PV_TICKET' in text}", flush=True)
+        for listing in sorted(target.rglob("*.filelist")):
+            if "lock_ticket_pv" in listing.read_text(errors="replace"):
+                print(f"{listing.relative_to(target)}: lists lock_ticket_pv", flush=True)
+        raise
     kernel = target / "kernel.release.vmapple"
     undefined = subprocess.check_output([str(TOOLS / "bin/arm64-apple-darwin22-nm"), "-u", str(kernel)], text=True)
     if undefined.strip():
