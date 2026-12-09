@@ -343,6 +343,17 @@ def prepare_source():
                                           for path in patches)).hexdigest()
     stamp = OUT / "source-patches.json"
     source = OUT / "source"
+    # The build-tree cache restores source, obj and sdk together under a prefix
+    # key, so a run can start with a freshly generated source tree next to the
+    # previous run's objects. make then sees every object as newer than the
+    # regenerated sources and links the stale member list, which keeps objects
+    # for files the options just removed. Stamp the object tree with the
+    # fingerprint it belongs to and drop it when that fingerprint moves.
+    objects = OUT / "obj"
+    object_stamp = objects / ".source-sha256"
+    if objects.exists() and (not object_stamp.exists()
+                             or object_stamp.read_text().strip() != fingerprint):
+        shutil.rmtree(objects)
     if source.exists():
         if not stamp.exists() or json.loads(stamp.read_text())["sha256"] != fingerprint:
             history = OUT / "history" / ("source-" + str(time.time_ns()))
@@ -389,6 +400,8 @@ def prepare_source():
         if missing:
             raise RuntimeError("rejected hunks are not in the final tree: " + ", ".join(sorted(set(missing))))
         stamp.write_text(json.dumps({"sha256": fingerprint}) + "\n")
+    objects.mkdir(parents=True, exist_ok=True)
+    object_stamp.write_text(fingerprint + "\n")
     # 12377 dropped the external projects XNU still includes: TrustCache
     # (pmap_cs.h), CoreEntitlements (amfi.h) and CoreTrust. The OS profiles take
     # them from 8796.101.5. This runs on every build, not only when the tree is
