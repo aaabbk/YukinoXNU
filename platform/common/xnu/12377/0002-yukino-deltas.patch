@@ -3438,7 +3438,7 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..33198fe 100644
+index 01ab93b..eda33e0 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
 @@ -1820,9 +1820,107 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
@@ -3573,8 +3573,24 @@ index 01ab93b..33198fe 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1879,6 +1987,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +1982,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+ 	physmap_base = phystokv(args->topOfKernelData);
+ #endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* This is the first early_random() of the boot: it initialises the HMAC
++	 * DRBG from /chosen/random-seed, and 12377 asks the bootloader for
++	 * 4 * SHA512 = 256 bytes. A shorter property makes bootseed_init() panic
++	 * with no console, which is exactly the silence after 0x21. 0x58 names the
++	 * call, 0x59 carries the slide it returned. */
++	yukino_trace_stage(0x58);
++#endif
+ 	// Slide the physical aperture to a random page-aligned location within the slide range
+ 	uint64_t physmap_slide = early_random() & ARM64_PHYSMAP_SLIDE_MASK & ~((uint64_t)PAGE_MASK);
  	assert(physmap_slide < ARM64_PHYSMAP_SLIDE_RANGE);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_values(0x59, physmap_slide, 1, 0);
++#endif
  
  	physmap_base += physmap_slide;
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
@@ -3583,7 +3599,7 @@ index 01ab93b..33198fe 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2285,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2296,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -3595,7 +3611,7 @@ index 01ab93b..33198fe 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2297,38 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2308,38 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3634,7 +3650,7 @@ index 01ab93b..33198fe 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2419,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2430,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -3649,7 +3665,7 @@ index 01ab93b..33198fe 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2541,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2552,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

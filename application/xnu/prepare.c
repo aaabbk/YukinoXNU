@@ -89,7 +89,8 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
         lk_adt_property(&w, "dram-base", &dram_base, sizeof(dram_base)) ||
         lk_adt_property(&w, "dram-size", &env->actual_ram, sizeof(env->actual_ram)) ||
         lk_adt_property(&w, "psci-method", &method, sizeof(method)) ||
-        (env->random_seed && lk_adt_property(&w, "random-seed", env->random_seed, 64))) return -1;
+        (env->random_seed && lk_adt_property(&w, "random-seed", env->random_seed,
+                                             LK_XNU_RANDOM_SEED_SIZE))) return -1;
     if(ios_mode(command)){
         lk_u32 scale=3;
         if(lk_adt_property(&w,"boot-manifest-hash",lk_ios_boot_manifest,sizeof(lk_ios_boot_manifest)) ||

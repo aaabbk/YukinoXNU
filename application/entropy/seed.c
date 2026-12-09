@@ -6,6 +6,12 @@ void lk_entropy_clear(unsigned char seed[LK_ENTROPY_SEED_SIZE])
         ((volatile unsigned char *)seed)[i] = 0;
 }
 
+void lk_entropy_clear_bytes(void *buffer, __SIZE_TYPE__ size)
+{
+    if (buffer) for (__SIZE_TYPE__ i = 0; i < size; ++i)
+        ((volatile unsigned char *)buffer)[i] = 0;
+}
+
 int lk_entropy_seed(unsigned char seed[LK_ENTROPY_SEED_SIZE])
 {
     if (!seed) return -1;

@@ -1017,8 +1017,11 @@ static _Noreturn void main_continue(void)
         }
         lk_puts("\n");
 #endif
-        unsigned char seed[LK_ENTROPY_SEED_SIZE];
-        int seed_status = source.size ? lk_entropy_seed(seed) : -1;
+        /* 12377 asks for 4 * SHA512 = 256 bytes of bootloader entropy; a
+         * 64-byte property makes PE_get_random_seed() panic on the first
+         * early_random() call inside arm_vm_init. */
+        unsigned char seed[LK_XNU_RANDOM_SEED_SIZE];
+        int seed_status = source.size ? lk_entropy_fill(seed, sizeof(seed)) : -1;
         /* Physical RAM inventory: the EMI decode is the preferred source, but
          * a platform that has not published a verified EMI layout must not
          * make the handoff impossible. The FDT memory nodes are the
@@ -1062,7 +1065,7 @@ static _Noreturn void main_continue(void)
 #endif
         };
         lk_xnu_prepare(&memory_map, source, &env, &xnu_boot);
-        lk_entropy_clear(seed);
+        lk_entropy_clear_bytes(seed, sizeof(seed));
         /* The console ring is rewritten by the next boot, and booting Android
          * replaces the pstore console outright. The verdict therefore goes
          * into a sticky slot: "why did XNU refuse" must survive the very boot
