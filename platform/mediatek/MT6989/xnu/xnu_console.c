@@ -11,6 +11,12 @@
 #include <platform/display.h>
 #include <libsa/string.h>
 #include <pexpert/device_tree.h>
+#include <console/video_console.h>
+
+/* video_console.c owns the mapping of the console framebuffer that
+ * initialize_screen() created; its physical base is our scanout base, so the
+ * unselected OVL layer (same mblock, different offset) is reachable from it. */
+extern struct vc_info vinfo;
 
 /* The stage ring is defined by arm_vm_init.c and only exists in the kernel
  * build; a weak reference keeps the host unit tests linkable. Recording the
@@ -106,10 +112,75 @@ int yukino_display_activate(const struct lk_framebuffer *fb)
     }
 }
 
+/* The overlay LK programmed scans out two full-screen physical layers. The
+ * loader keeps them identical by copying the console buffer into the layer it
+ * did not select before every submission (devices/realme/RE6022L1/display/
+ * framebuffer.c); the kernel inherits that scanout and must keep doing the
+ * same, or the unselected layer keeps showing the last bootloader frame and
+ * hides everything the kernel draws.
+ *
+ * Both layers live in the same 40 MiB mblock-15-framebuffer, and
+ * initialize_screen() mapped the whole v_length, so the other layer needs no
+ * second mapping: it is vinfo.v_baseaddr + (phys - vinfo.v_physaddr).
+ *
+ * The address pair is read exactly like the vendor's read_phy_layer_addr()
+ * (mtk_disp_ovl.c): ADDR(n) = 0xf40 + 0x20n holds the low word and
+ * ADDR_MSB(n) = 0xf4c + 0x20n holds bits 32..35.
+ */
+#define YUKINO_OVL_ADDR(n)     (0xf40u + 0x20u * (n))
+#define YUKINO_OVL_ADDR_MSB(n) (0xf4cu + 0x20u * (n))
+
+static volatile unsigned char *mirror_pixels;
+static lk_u32 mirror_bytes;
+static int mirror_state; /* 0 not probed, 1 mirroring, -1 disabled */
+
+static void
+yukino_display_probe_mirror(void)
+{
+    const struct lk_framebuffer *fb = &scanout.framebuffer;
+    const lk_u32 other = scanout.layer ? 0u : 1u;
+    const lk_u32 low = scanout.view.ovl[YUKINO_OVL_ADDR(other) / 4];
+    const lk_u32 high = scanout.view.ovl[YUKINO_OVL_ADDR_MSB(other) / 4];
+    const lk_u64 phys = ((lk_u64)(high & 0xfu) << 32) | low;
+    const lk_u64 bytes = (lk_u64)fb->stride * fb->height;
+
+    mirror_state = -1;
+    /* Accept it only inside the reservation the console already maps. An
+     * address outside it is a different pipe, not this panel's companion. */
+    if (!phys || phys == fb->base || phys < fb->base ||
+        phys + bytes > fb->base + fb->size) return;
+    if (!vinfo.v_baseaddr || vinfo.v_physaddr != fb->base ||
+        bytes > (lk_u64)vinfo.v_rowbytes * vinfo.v_height || bytes > 0xffffffffu) return;
+    mirror_pixels = (volatile unsigned char *)(lk_uptr)(vinfo.v_baseaddr + (phys - fb->base));
+    mirror_bytes = (lk_u32)bytes;
+    mirror_state = 1;
+    YUKINO_STAGE(0x6a);
+}
+
+static void
+yukino_display_mirror(void)
+{
+    const volatile lk_u64 *src;
+    volatile lk_u64 *dst;
+    lk_u32 i;
+
+    if (mirror_state == 0) yukino_display_probe_mirror();
+    if (mirror_state != 1 || !mirror_pixels || !vinfo.v_baseaddr) return;
+    src = (const volatile lk_u64 *)(lk_uptr)vinfo.v_baseaddr;
+    dst = (volatile lk_u64 *)mirror_pixels;
+    for (i = 0; i < mirror_bytes / 8u; ++i) dst[i] = src[i];
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
 int yukino_display_present(void)
 {
     static int announced;
-    int status = mt6985_display_present(&scanout);
+    int status;
+
+    /* Both layers are enabled, so the picture must exist in both before the
+     * frame is pushed. */
+    yukino_display_mirror();
+    status = mt6985_display_present(&scanout);
     if (!announced) {
         announced = 1;
         YUKINO_STAGE(0x66);

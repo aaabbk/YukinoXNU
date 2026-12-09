@@ -3083,7 +3083,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..02be9b4 100644
+index cd73ada..da028f6 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3311,7 +3311,7 @@ index cd73ada..02be9b4 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,85 @@ arm_init(
+@@ -634,10 +768,98 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3346,6 +3346,14 @@ index cd73ada..02be9b4 100644
  	PE_create_console();
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    yukino_stage(0x81);
++    {
++        /* serial_init() switched the console to the UART before PE_state.video
++         * was filled, and cons_ops_index is a single global, not a fan-out:
++         * unless the console is switched back here the vc never receives a
++         * character and the panel can only show what the probe below paints by
++         * hand. The framebuffer mapping the switch needs now exists. */
++        (void)switch_to_video_console();
++    }
 +    {
 +        /* Did the console really attach to a framebuffer? Paint a dark band
 +         * through the vc's own mapping and submit one frame: a lit panel
@@ -3390,9 +3398,14 @@ index cd73ada..02be9b4 100644
  	PE_init_printf(FALSE);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    yukino_stage(0x82);
-+    /* The console exists now, so the stages that could not be drawn before it
-+     * go to the screen with the kernel's own glyphs and scrolling. */
-+    yukino_stage_dump("boot");
++    {
++        /* The console exists now, so the stages that could not be drawn before
++         * it go to the screen with the kernel's own glyphs and scrolling, and
++         * one submission makes that text visible on a command-mode panel. */
++        extern int yukino_console_present(void);
++        yukino_stage_dump("boot");
++        (void)yukino_console_present();
++    }
 +#endif
  
  #if __arm64__
@@ -5150,7 +5163,7 @@ index 7784e72..2a50572 100644
  
  /**
 diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
-index 648cb70..e11efe5 100644
+index 648cb70..463aae4 100644
 --- a/osfmk/console/video_console.c
 +++ b/osfmk/console/video_console.c
 @@ -89,6 +89,9 @@
@@ -5163,7 +5176,7 @@ index 648cb70..e11efe5 100644
  #include <console/serial_protos.h>
  
  #include <kern/kern_types.h>
-@@ -104,6 +107,31 @@
+@@ -104,6 +107,33 @@
  #include <sys/kdebug.h>
  
  #include "iso_font.c"
@@ -5191,11 +5204,13 @@ index 648cb70..e11efe5 100644
 +static unsigned char yukino_early_colorcodes[YUKINO_EARLY_VC_COLUMNS * YUKINO_EARLY_VC_ROWS];
 +static unsigned char yukino_early_tab_stops[YUKINO_EARLY_VC_COLUMNS];
 +static boolean_t gc_buffers_static = FALSE;
++/* Lines written since the last explicit hardware submission. */
++static unsigned int gc_lines_since_push;
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
  #if defined(XNU_TARGET_OS_OSX)
  #include "progress_meter_data.c"
  #endif
-@@ -378,10 +406,18 @@ gc_enable( boolean_t enable )
+@@ -378,10 +408,18 @@ gc_enable( boolean_t enable )
  
  		VCPUTC_LOCK_UNLOCK();
  
@@ -5218,7 +5233,7 @@ index 648cb70..e11efe5 100644
  	} else {
  		VCPUTC_LOCK_UNLOCK();
  	}
-@@ -422,6 +458,35 @@ gc_enable( boolean_t enable )
+@@ -422,6 +460,35 @@ gc_enable( boolean_t enable )
  				}
  			}
  		}
@@ -5254,7 +5269,7 @@ index 648cb70..e11efe5 100644
  
  		VCPUTC_LOCK_LOCK();
  
-@@ -443,6 +508,9 @@ gc_enable( boolean_t enable )
+@@ -443,6 +510,9 @@ gc_enable( boolean_t enable )
  		gc_ops.enable(TRUE);
  		gc_enabled           = TRUE;
  		disableConsoleOutput = FALSE;
@@ -5264,7 +5279,7 @@ index 648cb70..e11efe5 100644
  	}
  }
  
-@@ -1230,12 +1298,22 @@ gc_update_color(int color, boolean_t fore)
+@@ -1230,12 +1300,28 @@ gc_update_color(int color, boolean_t fore)
  void
  vcputc_options(char c, __unused bool poll)
  {
@@ -5279,15 +5294,21 @@ index 648cb70..e11efe5 100644
  			gc_putchar(c);
  			gc_show_cursor(gc_x, gc_y);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+            /* Command-mode panels need one hardware submission per completed
-+             * line/wrap. Rendering remains entirely in the native vc above. */
-+            if (c == '\n' || (c >= ' ' && gc_x == 0))
++            /* A command-mode panel needs a submission before its pixels reach
++             * the glass, but one per line costs a 14 MB layer mirror plus a
++             * bounded DSI completion wait inside the kprintf lock, which
++             * stalls the whole boot. Batch instead: this panel is a status
++             * display during bring-up, not a character-accurate terminal, and
++             * callers that need the text immediately submit explicitly. */
++            if (c == '\n' && ++gc_lines_since_push >= 16) {
++                gc_lines_since_push = 0;
 +                (void)yukino_console_present();
++            }
 +#endif
  		}
  #if SCHED_HYGIENE_DEBUG
  		abandon_preemption_disable_measurement();
-@@ -1291,7 +1369,7 @@ static uint32_t vc_rendered_font_size = 0;
+@@ -1291,7 +1377,7 @@ static uint32_t vc_rendered_font_size = 0;
  static int vc_rendered_char_size = 0;
  
  #define REN_MAX_DEPTH   32
@@ -5296,7 +5317,7 @@ index 648cb70..e11efe5 100644
  
  #if defined(XNU_TARGET_OS_OSX)
  #define CONFIG_VC_PROGRESS_METER_SUPPORT        1
-@@ -1336,7 +1414,7 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
+@@ -1336,7 +1422,7 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
  		return;
  	}
  
@@ -5305,7 +5326,7 @@ index 648cb70..e11efe5 100644
  	rowline = vinfo.v_rowscanbytes >> 2;
  	rowlongs = vinfo.v_rowbytes >> 2;
  
-@@ -1388,26 +1466,23 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
+@@ -1388,26 +1474,23 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
  
  	current.charptr = renderptr;
  	theChar = iso_font + (ch * ISO_CHAR_HEIGHT);
@@ -5340,7 +5361,7 @@ index 648cb70..e11efe5 100644
  	}
  }
  
-@@ -1426,14 +1501,14 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1426,14 +1509,14 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theChar = (uint32_t*)(vc_rendered_char);
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5359,7 +5380,7 @@ index 648cb70..e11efe5 100644
  				uint32_t val = *theChar++;
  				val = (vc_color_back & ~val) | (vc_color_fore & val);
  				*store++ = val;
-@@ -1442,10 +1517,10 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1442,10 +1525,10 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5372,7 +5393,7 @@ index 648cb70..e11efe5 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (lastpixel && !(save & 0xFF000000)) {
-@@ -1464,7 +1539,7 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1464,7 +1547,7 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5381,7 +5402,7 @@ index 648cb70..e11efe5 100644
  					val = ~val;
  				}
  
-@@ -1494,14 +1569,14 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1494,14 +1577,14 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theChar = (uint32_t*)(vc_rendered_char);
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5400,7 +5421,7 @@ index 648cb70..e11efe5 100644
  				uint32_t val = *theChar++;
  				val = (vc_color_back & ~val) | (vc_color_fore & val);
  				*store++ = val;
-@@ -1510,10 +1585,10 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1510,10 +1593,10 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5413,7 +5434,7 @@ index 648cb70..e11efe5 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (save == 0xFFFF0000) {
-@@ -1525,7 +1600,7 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1525,7 +1608,7 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5422,7 +5443,7 @@ index 648cb70..e11efe5 100644
  					val = ~val;
  				}
  
-@@ -1564,14 +1639,14 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1564,14 +1647,14 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theCharPrevious = NULL;
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5441,7 +5462,7 @@ index 648cb70..e11efe5 100644
  				uint32_t val = *theChar++;
  				if (theCharPrevious == NULL || val != *theCharPrevious++) {
  					val = (vc_color_back & ~val) | (vc_color_fore & val);
-@@ -1584,10 +1659,10 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1584,10 +1667,10 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t *)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5454,7 +5475,7 @@ index 648cb70..e11efe5 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (lastpixel && !save) {
-@@ -1597,7 +1672,7 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1597,7 +1680,7 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5463,7 +5484,7 @@ index 648cb70..e11efe5 100644
  					val = ~val;
  				}
  
-@@ -1667,7 +1742,7 @@ vc_render_font(short newdepth)
+@@ -1667,7 +1750,7 @@ vc_render_font(short newdepth)
  	kfree_data(rendered_font, rendered_font_size);
  
  	if (newdepth) {
@@ -5472,7 +5493,7 @@ index 648cb70..e11efe5 100644
  		rendered_font_size = (ISO_CHAR_MAX - ISO_CHAR_MIN + 1) * rendered_char_size;
  		rendered_font = kalloc_data(rendered_font_size, Z_WAITOK);
  	}
-@@ -1708,21 +1783,22 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
+@@ -1708,21 +1791,22 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
  	}
  
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5502,7 +5523,7 @@ index 648cb70..e11efe5 100644
  				where[col] = ~where[col];
  			}
  			break;
-@@ -1740,7 +1816,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1740,7 +1824,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  		return;
  	}
  
@@ -5511,7 +5532,7 @@ index 648cb70..e11efe5 100644
  	rowline = vinfo.v_rowbytes >> 2;
  	rowscanline = vinfo.v_rowscanbytes >> 2;
  
-@@ -1751,7 +1827,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1751,7 +1835,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  	i = (scrreg_bottom - scrreg_top) - num;
  
  	while (i-- > 0) {
@@ -5520,7 +5541,7 @@ index 648cb70..e11efe5 100644
  			/*
  			 * Only copy what is displayed
  			 */
-@@ -1774,7 +1850,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1774,7 +1858,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  		return;
  	}
  
@@ -5529,7 +5550,7 @@ index 648cb70..e11efe5 100644
  	rowline = vinfo.v_rowbytes >> 2;
  	rowscanline = vinfo.v_rowscanbytes >> 2;
  
-@@ -1784,7 +1860,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1784,7 +1868,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  	i = (scrreg_bottom - scrreg_top) - num;
  
  	while (i-- > 0) {
@@ -5538,7 +5559,7 @@ index 648cb70..e11efe5 100644
  			/*
  			 * Only copy what is displayed
  			 */
-@@ -2782,8 +2858,16 @@ gc_pause( boolean_t pause, boolean_t graphics_now )
+@@ -2782,8 +2866,16 @@ gc_pause( boolean_t pause, boolean_t graphics_now )
  static void
  vc_initialize(__unused struct vc_info * vinfo_p)
  {
@@ -5557,7 +5578,7 @@ index 648cb70..e11efe5 100644
  	vinfo.v_rowscanbytes = ((vinfo.v_depth + 7) / 8) * vinfo.v_width;
  	vc_uiscale = vinfo.v_scale;
  	if (vc_uiscale > kMaxProgressData) {
-@@ -2793,6 +2877,40 @@ vc_initialize(__unused struct vc_info * vinfo_p)
+@@ -2793,6 +2885,40 @@ vc_initialize(__unused struct vc_info * vinfo_p)
  	}
  }
  
@@ -5598,7 +5619,7 @@ index 648cb70..e11efe5 100644
  void
  initialize_screen(PE_Video * boot_vinfo, unsigned int op)
  {
-@@ -2860,7 +2978,11 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
+@@ -2860,7 +2986,11 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
  			gc_acquired = TRUE;
  		} else {
  			if (makeMapping) {
