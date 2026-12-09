@@ -5613,10 +5613,10 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..9e9e80e 100644
+index c977c98..ab4d99b 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
-@@ -475,6 +475,22 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+@@ -475,8 +475,36 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
  			continue;
  		}
  #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
@@ -5637,9 +5637,23 @@ index c977c98..9e9e80e 100644
 +		}
 +#endif
  		startup_phase = cur->subsystem - 1;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		{
++			extern void yukino_stage(unsigned stage);
++			yukino_stage(0x47);   /* the phase store itself did not fault */
++		}
++#endif
  		kernel_startup_log(cur->subsystem);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		{
++			extern void yukino_stage(unsigned stage);
++			yukino_stage(0x48);   /* bootstrap log returned */
++		}
++#endif
  		cur->func(cur->arg);
-@@ -863,6 +879,11 @@ kernel_bootstrap_thread(void)
+ 		startup_entry_cur = ++cur;
+ 	}
+@@ -863,6 +891,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
@@ -5943,6 +5957,36 @@ index 70c5956..371c451 100644
  	if (PE_state.video.v_display) {
  		PE_initialize_console(&PE_state.video, kPEGraphicsMode);
  	} else {
+diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+index 7a4bbd3..bf16eca 100644
+--- a/pexpert/arm/pe_kprintf.c
++++ b/pexpert/arm/pe_kprintf.c
+@@ -61,8 +61,15 @@ __startup_func
+ static void
+ PE_init_kprintf(void)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_stage(unsigned stage);
++	yukino_stage(0x50);           /* entered */
++#endif
+ 	if (serial_init()) {
+ 		PE_kputc = serial_putc_crlf;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		yukino_stage(0x51);   /* serial path: kputc store returned */
++#endif
+ 	} else {
+ 		/**
+ 		 * If serial failed to initialize then fall back to using the console,
+@@ -70,6 +77,9 @@ PE_init_kprintf(void)
+ 		 * serial doesn't work).
+ 		 */
+ 		PE_kputc = console_write_unbuffered;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		yukino_stage(0x52);   /* console path: kputc store returned */
++#endif
+ 	}
+ }
+ STARTUP(KPRINTF, STARTUP_RANK_FIRST, PE_init_kprintf);
 diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 index 032d9e0..058b3df 100644
 --- a/pexpert/arm/pe_serial.c
