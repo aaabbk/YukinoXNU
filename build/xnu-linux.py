@@ -692,7 +692,20 @@ def build_kernel(source, jobs):
             if "lock_ticket_pv" in listing.read_text(errors="replace"):
                 print(f"{listing.relative_to(target)}: lists lock_ticket_pv", flush=True)
         raise
-    kernel = target / "kernel.release.vmapple"
+    # 8796 left kernel.release.<mach> behind; the 12377 rules stop at the linked
+    # image under a different name, so look for what the build actually wrote
+    # instead of pinning one spelling. Intermediates (.unstripped, .noctf, .dSYM)
+    # are not the image the packer wants.
+    def finished_image(name):
+        return [path for path in sorted(target.glob(name))
+                if path.is_file() and ".dSYM" not in path.name and ".unstripped" not in path.name]
+
+    candidates = finished_image("kernel.release.*") or finished_image("mach.release.*")
+    if not candidates:
+        listing = ", ".join(path.name for path in sorted(target.glob("*.release.*"))[:20])
+        raise ValueError(f"the kernel build finished but wrote no Mach-O to {target}: {listing or 'nothing'}")
+    kernel = candidates[0]
+    print(f"kernel image: {kernel.name}", flush=True)
     undefined = subprocess.check_output([str(TOOLS / "bin/arm64-apple-darwin22-nm"), "-u", str(kernel)], text=True)
     if undefined.strip():
         raise ValueError("linked XNU still has undefined symbols")
