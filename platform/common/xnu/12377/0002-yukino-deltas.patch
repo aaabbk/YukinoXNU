@@ -3033,7 +3033,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..d8c6acc 100644
+index cd73ada..9bb97b8 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -214,6 +214,9 @@ extern void configure_late_apple_regs(bool cold_boot);
@@ -3046,11 +3046,22 @@ index cd73ada..d8c6acc 100644
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -356,19 +359,40 @@ arm_init(
+@@ -356,19 +359,51 @@ arm_init(
  	DTEntry chosen = NULL;
  	unsigned int dt_entry_size = 0;
  
 +	#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* The assembly marks serve themselves: yukino_trace_mark reads the sidecar
++	 * straight out of x20, which is why 0x53 prints even now. The C marks do
++	 * not: yukino_trace_stage() returns unless this call has set the static
++	 * trace pointer and the fault capsule, and the 12377 port lost the call
++	 * that 8796 made here. Without it every C mark in arm_init, arm_vm_init and
++	 * the console probe is a no-op, and a quiet log says nothing about where
++	 * the kernel stopped. yukino_trace_begin() prints stage 4 as proof. */
++	extern void yukino_trace_begin(const void *);
++	yukino_trace_begin(args);
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	/* start.s prints 0x53 immediately before its `ret` into this function, and
 +	 * this is the first statement that runs at the kernel's virtual address.
 +	 * 0x53 without 0x67 means the `ret` itself is where it dies.
@@ -3087,7 +3098,7 @@ index cd73ada..d8c6acc 100644
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +400,50 @@ arm_init(
+@@ -376,10 +411,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3138,7 +3149,7 @@ index cd73ada..d8c6acc 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +532,13 @@ arm_init(
+@@ -468,7 +543,13 @@ arm_init(
  	}
  #endif
  
@@ -3152,7 +3163,7 @@ index cd73ada..d8c6acc 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +570,17 @@ arm_init(
+@@ -500,11 +581,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3170,7 +3181,7 @@ index cd73ada..d8c6acc 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +588,9 @@ arm_init(
+@@ -512,6 +599,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3180,7 +3191,7 @@ index cd73ada..d8c6acc 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +658,13 @@ arm_init(
+@@ -579,7 +669,13 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3194,7 +3205,7 @@ index cd73ada..d8c6acc 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -592,7 +677,13 @@ arm_init(
+@@ -592,7 +688,13 @@ arm_init(
  	PE_consistent_debug_inherit();
  
  	/* Setup debugging output. */
