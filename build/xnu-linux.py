@@ -754,6 +754,21 @@ def dump_generated_headers():
     for path in sorted(OUT.rglob("IOUserServer*.h")):
         print(f"--- generated {path.relative_to(OUT)} ({path.stat().st_size} bytes) ---", file=sys.stderr)
         print("\n".join(path.read_text(errors="replace").splitlines()[:400]), file=sys.stderr)
+    # A link failure is not an "error:" line, so the excerpt never carries the
+    # undefined list. Say which objects the link was actually given instead.
+    lists = sorted(OUT.rglob("link.filelist"))
+    for path in lists:
+        entries = [line.strip() for line in path.read_text(errors="replace").splitlines() if line.strip()]
+        names = {Path(entry).name for entry in entries}
+        print(f"--- {path.relative_to(OUT)}: {len(entries)} objects ---", file=sys.stderr)
+        for probe in ("cswitch.o", "start.o", "machine_routines_asm.o", "locore.o", "pinst.o", "lowmem_vectors.o"):
+            print(f"    {probe}: {'present' if probe in names else 'MISSING'}", file=sys.stderr)
+    log = OUT / "logs/xnu-kernel.log"
+    if log.exists():
+        undefined = [line for line in log.read_text(errors="replace").splitlines()
+                     if line.strip().startswith('"_') and "referenced from" not in line]
+        print(f"--- undefined symbols ({len(undefined)}) ---", file=sys.stderr)
+        print("\n".join(undefined[:80]), file=sys.stderr)
 
 
 if __name__ == "__main__":
