@@ -5613,7 +5613,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..9e8e3c2 100644
+index c977c98..a7cf5b7 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -5629,7 +5629,7 @@ index c977c98..9e8e3c2 100644
  __startup_func
  void
  kernel_startup_initialize_upto(startup_subsystem_id_t upto)
-@@ -475,8 +481,46 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+@@ -475,8 +481,57 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
  			continue;
  		}
  #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
@@ -5666,17 +5666,28 @@ index c977c98..9e8e3c2 100644
 +			 * from "null" from "entry memory itself is wrong". */
 +			if (cur->subsystem == STARTUP_SUB_KPRINTF && yukino_startup_at == 1) {
 +				uintptr_t f = (uintptr_t)cur->func;
++				uintptr_t a = (uintptr_t)cur->arg;
++				/* The whole function pointer, most significant byte first,
++				 * then the argument's low two bytes: eight bytes say whether
++				 * the entry holds a relocated pointer, a raw file offset or
++				 * nothing at all. */
++				yukino_stage((unsigned)(f >> 56) & 0xffu);
++				yukino_stage((unsigned)(f >> 48) & 0xffu);
++				yukino_stage((unsigned)(f >> 40) & 0xffu);
++				yukino_stage((unsigned)(f >> 32) & 0xffu);
 +				yukino_stage((unsigned)(f >> 24) & 0xffu);
 +				yukino_stage((unsigned)(f >> 16) & 0xffu);
 +				yukino_stage((unsigned)(f >> 8) & 0xffu);
 +				yukino_stage((unsigned)f & 0xffu);
++				yukino_stage((unsigned)(a >> 8) & 0xffu);
++				yukino_stage((unsigned)a & 0xffu);
 +			}
 +		}
 +#endif
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -863,6 +907,11 @@ kernel_bootstrap_thread(void)
+@@ -863,6 +918,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  

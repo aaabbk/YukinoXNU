@@ -171,14 +171,15 @@ int lk_platform_watchdog_arm(void)
  * has room for one short line, and the tail is where a boot stops. */
 const char *lk_platform_previous_stages(void)
 {
-    static char text[64];
+    static char text[128];
     const volatile lk_u32 *header =
         (const volatile lk_u32 *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
     if (header[0] != 0x47545359U) return 0;
     unsigned n = header[2];
     if (n > 32 || n == 0) return 0;
     const volatile unsigned char *data = (const volatile unsigned char *)header + 12;
-    const unsigned show = n > 6 ? 6 : n;
+    /* The tail is where a boot stops: show the last twelve, never the first. */
+    const unsigned show = n > 12 ? 12 : n;
     lk_u32 at = 0;
     const char *head = "prev kernel:";
     while (head[at]) { text[at] = head[at]; ++at; }
