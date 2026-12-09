@@ -3045,20 +3045,21 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..6683622 100644
+index cd73ada..b073b6c 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
-@@ -214,6 +214,9 @@ extern void configure_late_apple_regs(bool cold_boot);
+@@ -214,6 +214,10 @@ extern void configure_late_apple_regs(bool cold_boot);
  #define dyldLogFunc(msg, ...)
  #include <mach/dyld_kernel_fixups.h>
  
 +/* Diagnostic stage markers used by the port's bring-up probes. */
 +extern void yukino_trace_stage(unsigned stage);
++extern void yukino_trace_disable(void);
 +
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -356,19 +359,68 @@ arm_init(
+@@ -356,19 +360,68 @@ arm_init(
  	DTEntry chosen = NULL;
  	unsigned int dt_entry_size = 0;
  
@@ -3127,7 +3128,7 @@ index cd73ada..6683622 100644
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +428,50 @@ arm_init(
+@@ -376,10 +429,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3178,7 +3179,7 @@ index cd73ada..6683622 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +560,13 @@ arm_init(
+@@ -468,7 +561,13 @@ arm_init(
  	}
  #endif
  
@@ -3192,7 +3193,7 @@ index cd73ada..6683622 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +598,17 @@ arm_init(
+@@ -500,11 +599,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3210,7 +3211,7 @@ index cd73ada..6683622 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +616,9 @@ arm_init(
+@@ -512,6 +617,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3220,7 +3221,7 @@ index cd73ada..6683622 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +686,13 @@ arm_init(
+@@ -579,7 +687,18 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3230,11 +3231,16 @@ index cd73ada..6683622 100644
  	arm_vm_init(xmaxmem, args);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    yukino_trace_stage(0x1f);
++    /* Retired here rather than before the TTBR0 switch: every mark from 0x1a
++     * to 0x1f is a claim that the sidecar, the capsule and the inherited
++     * framebuffer survived the switch and pmap_bootstrap. A mark that stops
++     * appearing names the step that lost them. */
++    yukino_trace_disable();
 +#endif
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -592,7 +705,13 @@ arm_init(
+@@ -592,7 +711,13 @@ arm_init(
  	PE_consistent_debug_inherit();
  
  	/* Setup debugging output. */
@@ -3438,7 +3444,7 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..eda33e0 100644
+index 01ab93b..995712d 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
 @@ -1820,9 +1820,107 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
@@ -3611,7 +3617,7 @@ index 01ab93b..eda33e0 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2308,38 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2308,42 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3630,8 +3636,12 @@ index 01ab93b..eda33e0 100644
 +    yukino_trace_stage(0x11);
 +    if (yukino_fb && yukino_console_activate() != 1)
 +        panic("YukinoXNU: final console activation failed");
-+    yukino_trace_fault_leave();
-+	yukino_trace_disable();
++    /* The trace used to be retired here, before the bootstrap TTBR0 was
++     * invalidated. It now outlives the switch on purpose: 0x1a..0x1e and the
++     * 0x1f mark in arm_init are the only evidence that the sidecar page, the
++     * retained capsule and the inherited framebuffer are still reachable
++     * after it. The capsule's fault vectors are still installed, so a mark
++     * that faults reports instead of going quiet. */
 +#endif
  	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
  
@@ -3650,7 +3660,7 @@ index 01ab93b..eda33e0 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2430,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2434,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -3665,7 +3675,7 @@ index 01ab93b..eda33e0 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2552,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2556,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

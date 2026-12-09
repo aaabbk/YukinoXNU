@@ -1,5 +1,8 @@
-/* Fatal bootstrap diagnostics only. Installed around console takeover, then
- * the original XNU vectors are restored before TTBR0 and the capsule retire.
+/* Fatal bootstrap diagnostics only. Installed around console takeover and kept
+ * installed across the TTBR0 switch and pmap_bootstrap, because the marks that
+ * follow them are how the handoff proves the sidecar, this capsule and the
+ * inherited framebuffer are still reachable. The original XNU vectors are
+ * restored by yukino_trace_disable() once arm_vm_init has returned.
  * No thread, SIMD state, faulting stack or kernel panic machinery required. */
 .text
 .p2align 11

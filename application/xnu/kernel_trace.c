@@ -82,7 +82,7 @@ void yukino_trace_disable(void)
     yukino_trace_fault_leave();
     yukino_trace_fault_capsule[0] = 0;
     yukino_trace_fault_capsule[1] = 0;
-    trace = 0; /* Before bootstrap TTBR0 is invalidated, never afterwards. */
+    trace = 0; /* The caller owns the moment; keep it while the sidecar is mapped. */
 }
 
 void yukino_trace_putc(char ch)
