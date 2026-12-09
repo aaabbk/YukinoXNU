@@ -5613,10 +5613,23 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..ab4d99b 100644
+index c977c98..9e8e3c2 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
-@@ -475,8 +475,36 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+@@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
+ 
+ extern bool fki_is_skipped_func_name(startup_subsystem_id_t subsys_id, const char* func_name);
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* Per-subsystem position of the entry that is about to run. File scope so the
++ * pre-call probe below can tell whether this is the first kprintf entry. */
++static unsigned yukino_startup_subsystem, yukino_startup_at;
++#endif
++
+ __startup_func
+ void
+ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+@@ -475,8 +481,46 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
  			continue;
  		}
  #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
@@ -5627,13 +5640,12 @@ index c977c98..ab4d99b 100644
 +		 * "somewhere in kernel_startup_initialize_upto". */
 +		{
 +			extern void yukino_stage(unsigned stage);
-+			static unsigned yukino_sub, yukino_at;
-+			if (yukino_sub != (unsigned)cur->subsystem) {
-+				yukino_sub = (unsigned)cur->subsystem;
-+				yukino_at = 0;
++			if (yukino_startup_subsystem != (unsigned)cur->subsystem) {
++				yukino_startup_subsystem = (unsigned)cur->subsystem;
++				yukino_startup_at = 0;
 +			}
-+			yukino_stage(((yukino_sub & 0x0fu) << 4) |
-+			    ((yukino_at++) & 0x0fu));
++			yukino_stage(((yukino_startup_subsystem & 0x0fu) << 4) |
++			    ((yukino_startup_at++) & 0x0fu));
 +		}
 +#endif
  		startup_phase = cur->subsystem - 1;
@@ -5648,12 +5660,23 @@ index c977c98..ab4d99b 100644
 +		{
 +			extern void yukino_stage(unsigned stage);
 +			yukino_stage(0x48);   /* bootstrap log returned */
++			/* The jump into the first kprintf entry never reaches its own
++			 * first mark, so publish the pointer it would jump to. Four bytes
++			 * of a kernel text address are enough to tell "wrong function"
++			 * from "null" from "entry memory itself is wrong". */
++			if (cur->subsystem == STARTUP_SUB_KPRINTF && yukino_startup_at == 1) {
++				uintptr_t f = (uintptr_t)cur->func;
++				yukino_stage((unsigned)(f >> 24) & 0xffu);
++				yukino_stage((unsigned)(f >> 16) & 0xffu);
++				yukino_stage((unsigned)(f >> 8) & 0xffu);
++				yukino_stage((unsigned)f & 0xffu);
++			}
 +		}
 +#endif
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -863,6 +891,11 @@ kernel_bootstrap_thread(void)
+@@ -863,6 +907,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
