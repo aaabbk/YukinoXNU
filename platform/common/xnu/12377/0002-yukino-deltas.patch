@@ -5717,16 +5717,21 @@ index ccdea68..10d9d87 100644
  
  #endif /* defined(MACH_KERNEL_PRIVATE) */
 diff --git a/osfmk/kern/locks.h b/osfmk/kern/locks.h
-index ce389de..4493d42 100644
+index ce389de..9702121 100644
 --- a/osfmk/kern/locks.h
 +++ b/osfmk/kern/locks.h
-@@ -1154,7 +1154,11 @@ extern void             lck_spin_assert(
+@@ -1154,7 +1154,16 @@ extern void             lck_spin_assert(
  	unsigned                int    type);
  
  #if CONFIG_PV_TICKET
 +#ifdef XNU_KERNEL_PRIVATE
 +/* __startup_func comes from <kern/startup.h>, included above only when
-+ * XNU_KERNEL_PRIVATE is on. */
++ * XNU_KERNEL_PRIVATE is on. The exported copy of this header keeps the body
++ * but not that include, so make the declaration stand on its own rather than
++ * failing every importer with "unknown type name '__startup_func'". */
++#if !defined(__startup_func)
++#define __startup_func
++#endif
  __startup_func extern void lck_init_pv(void);
 +#endif /* XNU_KERNEL_PRIVATE */
  #endif
