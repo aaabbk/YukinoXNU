@@ -3045,21 +3045,22 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..b073b6c 100644
+index cd73ada..bc6d51e 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
-@@ -214,6 +214,10 @@ extern void configure_late_apple_regs(bool cold_boot);
+@@ -214,6 +214,11 @@ extern void configure_late_apple_regs(bool cold_boot);
  #define dyldLogFunc(msg, ...)
  #include <mach/dyld_kernel_fixups.h>
  
 +/* Diagnostic stage markers used by the port's bring-up probes. */
 +extern void yukino_trace_stage(unsigned stage);
-+extern void yukino_trace_disable(void);
++extern void yukino_stage(unsigned stage);
++extern void yukino_stage_dump(const char *tag);
 +
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -356,19 +360,68 @@ arm_init(
+@@ -356,19 +361,68 @@ arm_init(
  	DTEntry chosen = NULL;
  	unsigned int dt_entry_size = 0;
  
@@ -3128,7 +3129,7 @@ index cd73ada..b073b6c 100644
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +429,50 @@ arm_init(
+@@ -376,10 +430,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3179,7 +3180,7 @@ index cd73ada..b073b6c 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +561,13 @@ arm_init(
+@@ -468,7 +562,13 @@ arm_init(
  	}
  #endif
  
@@ -3193,7 +3194,7 @@ index cd73ada..b073b6c 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +599,17 @@ arm_init(
+@@ -500,11 +600,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3211,7 +3212,7 @@ index cd73ada..b073b6c 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +617,9 @@ arm_init(
+@@ -512,6 +618,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3221,7 +3222,7 @@ index cd73ada..b073b6c 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +687,18 @@ arm_init(
+@@ -579,7 +688,15 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3230,17 +3231,14 @@ index cd73ada..b073b6c 100644
 +#endif
  	arm_vm_init(xmaxmem, args);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x1f);
-+    /* Retired here rather than before the TTBR0 switch: every mark from 0x1a
-+     * to 0x1f is a claim that the sidecar, the capsule and the inherited
-+     * framebuffer survived the switch and pmap_bootstrap. A mark that stops
-+     * appearing names the step that lost them. */
-+    yukino_trace_disable();
++    /* The capsule's channel retired inside arm_vm_init before the TTBR0
++     * switch, so everything from here on is a ring record instead. */
++    yukino_stage(0x1f);
 +#endif
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -592,7 +711,13 @@ arm_init(
+@@ -592,7 +709,13 @@ arm_init(
  	PE_consistent_debug_inherit();
  
  	/* Setup debugging output. */
@@ -3254,6 +3252,29 @@ index cd73ada..b073b6c 100644
  	kernel_startup_initialize_upto(STARTUP_SUB_KPRINTF);
  	kprintf("kprintf initialized\n");
  
+@@ -634,10 +757,22 @@ arm_init(
+ 		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
+ 		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0x80);
++#endif
+ 	PE_create_console();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0x81);
++#endif
+ 
+ 	/* setup console output */
+ 	PE_init_printf(FALSE);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0x82);
++    /* The console exists now, so the stages that could not be drawn before it
++     * go to the screen with the kernel's own glyphs and scrolling. */
++    yukino_stage_dump("boot");
++#endif
+ 
+ #if __arm64__
+ #if DEBUG
 diff --git a/osfmk/arm/io_map.c b/osfmk/arm/io_map.c
 index f81176e..720bbd4 100644
 --- a/osfmk/arm/io_map.c
@@ -3444,10 +3465,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..995712d 100644
+index 01ab93b..ed60b30 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,107 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,140 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3498,6 +3519,39 @@ index 01ab93b..995712d 100644
 +
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include <lk/xnu_trace.h>
++
++/* Stage ring. The retained capsule draws to the framebuffer through the
++ * bootstrap identity mapping, so it necessarily dies when arm_vm_init retires
++ * TTBR0. Recording does not: this array lives in the kernel's own data, which
++ * every later mapping keeps writable. The kernel prints the ring with its own
++ * console once PE_init_printf has run, and the loader reads the same words out
++ * of RAM on the next boot when the console never arrives. */
++#define YUKINO_STAGE_RING 64U
++volatile unsigned yukino_stage_ring[YUKINO_STAGE_RING];
++volatile unsigned yukino_stage_count;
++
++void
++yukino_stage(unsigned stage)
++{
++    unsigned at = yukino_stage_count;
++    if (at >= YUKINO_STAGE_RING) {
++        return;
++    }
++    yukino_stage_ring[at] = stage;
++    yukino_stage_count = at + 1;
++}
++
++void
++yukino_stage_dump(const char *tag)
++{
++    const unsigned n = yukino_stage_count;
++    printf("YukinoXNU: stages %s n=%u", tag, n);
++    for (unsigned i = 0; i < n; ++i) {
++        printf(" %02x", yukino_stage_ring[i]);
++    }
++    printf("\n");
++}
++
 +static struct {
 +    uint64_t va, pa, size;
 +    unsigned attributes;
@@ -3555,7 +3609,7 @@ index 01ab93b..995712d 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +1936,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +1969,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -3567,7 +3621,7 @@ index 01ab93b..995712d 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +1957,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +1990,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -3579,7 +3633,7 @@ index 01ab93b..995712d 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +1982,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2015,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -3605,7 +3659,7 @@ index 01ab93b..995712d 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2296,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2329,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -3617,7 +3671,7 @@ index 01ab93b..995712d 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2308,42 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2341,41 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3636,18 +3690,17 @@ index 01ab93b..995712d 100644
 +    yukino_trace_stage(0x11);
 +    if (yukino_fb && yukino_console_activate() != 1)
 +        panic("YukinoXNU: final console activation failed");
-+    /* The trace used to be retired here, before the bootstrap TTBR0 was
-+     * invalidated. It now outlives the switch on purpose: 0x1a..0x1e and the
-+     * 0x1f mark in arm_init are the only evidence that the sidecar page, the
-+     * retained capsule and the inherited framebuffer are still reachable
-+     * after it. The capsule's fault vectors are still installed, so a mark
-+     * that faults reports instead of going quiet. */
++    /* The capsule draws through the bootstrap identity mapping and has to
++     * stop before TTBR0 is retired. Everything past that point is recorded in
++     * the stage ring instead and printed later by the kernel's own console. */
++    yukino_trace_fault_leave();
++	yukino_trace_disable();
 +#endif
  	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
  
  	flush_mmu_tlb();
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x1a);
++    yukino_stage(0x1a);
 +#endif
  	kva_active = TRUE;
  	// global table pointers may need to be different due to physical aperture remapping
@@ -3655,32 +3708,32 @@ index 01ab93b..995712d 100644
  	invalid_tte = (tt_entry_t*)(phystokv(invalid_ttep));
  
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x1b);
++    yukino_stage(0x1b);
 +#endif
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2434,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2466,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
 +#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x1c);
++    yukino_stage(0x1c);
  #endif
  	pmap_bootstrap(dynamic_memory_begin);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x1d);
++    yukino_stage(0x1d);
 +#endif
  
  	disable_preemption();
  
-@@ -2395,6 +2556,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2588,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x1e);
++    yukino_stage(0x1e);
 +#endif
  	/*
  	 * Adjust avail_start so that the range that the VM owns
