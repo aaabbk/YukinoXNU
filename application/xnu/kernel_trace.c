@@ -56,7 +56,12 @@ void yukino_trace_stage(unsigned stage)
 {
     if (!trace || trace[0] != LK_XNU_TRACE_MAGIC || trace[3] != 1 || !trace[1]) return;
     void (*callback)(lk_u64, lk_u64, lk_u64, lk_u64) = (void *)(lk_uptr)trace[1];
-    callback(stage, 0, 0, 0);
+    /* Carry the caller's address in the b slot. Every C mark then names the
+     * instruction that printed it, so a mark that appears without its successor
+     * localises the stall to the call between them instead of to a range. The
+     * assembly marks put ELR_EL1 in the same slot, so the column keeps one
+     * meaning: the address the trace is reporting. */
+    callback(stage, 0, (lk_u64)(lk_uptr)__builtin_return_address(0), 0);
 }
 
 void yukino_trace_begin(const void *args)

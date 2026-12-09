@@ -120,7 +120,8 @@ static void xnu_early_trace(lk_u64 stage, lk_u64 esr, lk_u64 elr, lk_u64 far)
     if ((stage >= 0xfb && stage <= 0xfd) || (stage >= 0xe0 && stage <= 0xe3) || stage==0x42 ||
         stage == 0x43 || stage == 0x51 || stage == 0x52 || stage == 0x53 ||
         (stage >= 0x60 && stage <= 0x6f) || (stage >= 0x77 && stage <= 0x7f) ||
-        stage == 0x5f || stage == 0xff) {
+        (stage >= 0x20 && stage <= 0x2f) ||
+        stage == 0x5f || stage == 0xff || elr) {
         trace_number('a', esr);
         trace_number('b', elr);
         trace_number('c', far);

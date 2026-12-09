@@ -154,10 +154,22 @@ index 60d8aa6..7c44155 100644
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..8656985 100644
+index 6799ecf..87685c0 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -785,6 +785,18 @@ bsd_init(void)
+@@ -569,6 +569,11 @@ native_mobile_graphics_load_probe(void)
+ void
+ bsd_init(void)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* First BSD code the boot reaches after the Mach side finishes. */
++	extern void yukino_trace_stage(unsigned);
++	yukino_trace_stage(0x23);
++#endif
+ 	struct uthread *ut;
+ 	vnode_t init_rootvnode = NULLVP;
+ 	struct proc_ro_data kernproc_ro_data = {
+@@ -785,6 +790,18 @@ bsd_init(void)
  	/* Initialize the file systems. */
  	bsd_init_kprintf("calling vfsinit\n");
  	vfsinit();
@@ -176,7 +188,7 @@ index 6799ecf..8656985 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -1066,7 +1078,7 @@ bsd_init(void)
+@@ -1066,7 +1083,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -185,7 +197,7 @@ index 6799ecf..8656985 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1101,15 @@ bsd_init(void)
+@@ -1089,6 +1106,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -3409,10 +3421,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..8153ee0 100644
+index 01ab93b..33198fe 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,106 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,107 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3513,13 +3525,38 @@ index 01ab93b..8153ee0 100644
  {
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	extern void yukino_trace_stage(unsigned);
++	extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
 +	extern void yukino_trace_disable(void);
 +	yukino_trace_stage(12);
 +#endif
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1879,6 +1976,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +1936,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+ 	 */
+ 	gVirtBase = args->virtBase;
+ 	gPhysBase = args->physBase;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* First thing after stage 12 that reads the boot args: names the two bases
++	 * every later mapping is derived from. */
++	yukino_trace_stage(0x20);
++#endif
+ #if KASAN
+ 	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
+ #else
+@@ -1854,6 +1957,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+ 	 */
+ 	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
+ 	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* The size arithmetic is where a bogus memSize turns into a mapping that
++	 * covers too little; print what the kernel believes before it is used. */
++	yukino_trace_values(0x21, gVirtBase, gPhysBase, mem_size);
++#endif
+ 
+ 	if ((memory_size != 0) && (mem_size > memory_size)) {
+ 		mem_size = memory_size;
+@@ -1879,6 +1987,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	assert(physmap_slide < ARM64_PHYSMAP_SLIDE_RANGE);
  
  	physmap_base += physmap_slide;
@@ -3529,7 +3566,7 @@ index 01ab93b..8153ee0 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2274,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2285,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -3541,7 +3578,7 @@ index 01ab93b..8153ee0 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2286,38 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2297,38 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3580,7 +3617,7 @@ index 01ab93b..8153ee0 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2408,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2419,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -3595,7 +3632,7 @@ index 01ab93b..8153ee0 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2530,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2541,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  
@@ -3804,10 +3841,24 @@ index c8ab67c..93aa684 100644
  /* Thread should use 1 GHz timebase */
  #define ARM_MACHINE_THREAD_USES_1GHZ_TIMBASE_SHIFT      1
 diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
-index 07143d5..a766a2a 100644
+index 07143d5..c0844a0 100644
 --- a/osfmk/arm64/machine_routines.c
 +++ b/osfmk/arm64/machine_routines.c
-@@ -1168,9 +1168,21 @@ ml_parse_cpu_topology(void)
+@@ -514,6 +514,13 @@ user_timebase_type(void)
+ void
+ machine_startup(__unused boot_args * args)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* arm_vm_init's last mark is 0x1e; this is the first line of the next
++	 * function the boot must reach, so a log that stops at 0x1e and has no 0x22
++	 * has narrowed the gap to one call rather than to a boot phase. */
++	extern void yukino_trace_stage(unsigned);
++	yukino_trace_stage(0x22);
++#endif
+ #if defined(HAS_IPI) && (DEVELOPMENT || DEBUG)
+ 	if (!PE_parse_boot_argn("fastipi", &gFastIPI, sizeof(gFastIPI))) {
+ 		gFastIPI = 1;
+@@ -1168,9 +1175,21 @@ ml_parse_cpu_topology(void)
  
  	err = SecureDTLookupEntry(NULL, "/cpus", &entry);
  	assert(err == kSuccess);
@@ -3829,7 +3880,7 @@ index 07143d5..a766a2a 100644
  
  	for (int i = 0; i <= MAX_CPU_CLUSTER_PHY_ID; i++) {
  		cluster_offsets[i] = -1;
-@@ -1289,10 +1301,13 @@ ml_parse_cpu_topology(void)
+@@ -1289,10 +1308,13 @@ ml_parse_cpu_topology(void)
  		}
  #endif
  
@@ -3845,7 +3896,7 @@ index 07143d5..a766a2a 100644
  
  		cpu->cpu_pset_id = PSET_ID_INVALID; /* initialized by ml_bootstrap_processors() */
  
-@@ -1309,6 +1324,13 @@ ml_parse_cpu_topology(void)
+@@ -1309,6 +1331,13 @@ ml_parse_cpu_topology(void)
  		sptm_register_cpu(cpu->phys_id);
  #endif
  	}
@@ -3859,7 +3910,7 @@ index 07143d5..a766a2a 100644
  
  #if HAS_CLUSTER
  	/*
-@@ -1343,6 +1365,12 @@ ml_parse_cpu_topology(void)
+@@ -1343,6 +1372,12 @@ ml_parse_cpu_topology(void)
  	 * the current CPU number through this register. For non-boot
  	 * cores, this is done in start.s (start_cpu) using the per-cpu
  	 * data object.
@@ -3872,7 +3923,7 @@ index 07143d5..a766a2a 100644
  	 */
  	ml_topology_cpu_t *boot_cpu = topology_info.boot_cpu;
  	uint64_t tpidr_el0 = ((boot_cpu->cpu_id << MACHDEP_TPIDR_CPUNUM_SHIFT) & MACHDEP_TPIDR_CPUNUM_MASK) | \
-@@ -2434,6 +2462,12 @@ kcov_cpu_data_t *
+@@ -2434,6 +2469,12 @@ kcov_cpu_data_t *
  cpu_kcov_data(int cpuid)
  {
  	return &cpu_datap(cpuid)->cpu_kcov_data;
@@ -3885,7 +3936,7 @@ index 07143d5..a766a2a 100644
  }
  
  #endif /* CONFIG_KCOV */
-@@ -2791,6 +2825,12 @@ wfe_timeout_configure(void)
+@@ -2791,6 +2832,12 @@ wfe_timeout_configure(void)
  		bit_index--;
  	}
  
