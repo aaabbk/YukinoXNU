@@ -1,0 +1,54 @@
+--- a/bsd/sys/vnode_if.h	2026-12-09 01:02:58.182549985 +0000
++++ b/bsd/sys/vnode_if.h	2026-12-09 01:02:58.218549985 +0000
+@@ -77,6 +77,11 @@
+ #ifndef _SYS_VNODE_IF_H_
+ #define _SYS_VNODE_IF_H_
+ 
++/* VNOP_COMPOUND_* are declared under XNU_KERNEL_PRIVATE but name the
++ * struct only inside BSD_KERNEL_PRIVATE; a translation unit that has the
++ * first without the second sees an implicit prototype-scope type. */
++struct nameidata;
++
+ #include <sys/appleapiopts.h>
+ #include <sys/cdefs.h>
+ #include <sys/kernel_types.h>
+diff -ruN a/osfmk/kern/locks.h b/osfmk/kern/locks.h
+--- a/osfmk/kern/locks.h	2026-12-09 01:02:58.186549985 +0000
++++ b/osfmk/kern/locks.h	2026-12-09 01:02:58.218549985 +0000
+@@ -1154,7 +1154,11 @@
+ 	unsigned                int    type);
+ 
+ #if CONFIG_PV_TICKET
++#ifdef XNU_KERNEL_PRIVATE
++/* __startup_func comes from <kern/startup.h>, included above only when
++ * XNU_KERNEL_PRIVATE is on. */
+ __startup_func extern void lck_init_pv(void);
++#endif /* XNU_KERNEL_PRIVATE */
+ #endif
+ 
+ #endif  /* KERNEL_PRIVATE */
+diff -ruN a/osfmk/vm/vm_compressor.c b/osfmk/vm/vm_compressor.c
+--- a/osfmk/vm/vm_compressor.c	2026-12-09 01:02:58.186549985 +0000
++++ b/osfmk/vm/vm_compressor.c	2026-12-09 01:03:07.126549985 +0000
+@@ -2844,6 +2844,9 @@
+ compressor_needs_to_swap()
+ {
+ 	bool should_swap = false;
++	/* Declared here: the gotos below skip the #else branch that gives it a
++	 * value, and CONFIG_JETSAM reads it after the label. */
++	bool compressor_is_thrashing = false;
+ 	if (vm_compressor_swapout_is_ripe()) {
+ 		should_swap = true;
+ 		goto check_if_low_space;
+@@ -2860,9 +2863,10 @@
+ 	/*
+ 	 * Thrashing detection disabled.
+ 	 */
++	(void)compressor_is_thrashing;
+ #else /* (XNU_TARGET_OS_OSX && __arm64__) */
+ 
+-	bool compressor_is_thrashing = vm_compressor_is_thrashing();
++	compressor_is_thrashing = vm_compressor_is_thrashing();
+ 	if (compressor_is_thrashing) {
+ 		should_swap = true;
+ 		vmcs_stats.thrashing_detected++;
