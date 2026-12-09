@@ -22,9 +22,10 @@ LLVM = ROOT / "build/tools/llvm/usr/lib/llvm-18/bin"
 MANIFEST = ROOT / "build/xnu-linux.json"
 DEVICE_CONFIG = None
 # Source generation. 8796 is the tree this port grew up on; 12377 is the public
-# tree that pairs with iOS 27. The generation selects the pin file and one extra
-# patch directory; the shared series is reused because 58 of its 66 patches place
-# on 12377 at fuzz 3.
+# tree that pairs with iOS 27. Each generation carries its own complete series.
+# 12377 ships two consolidated patches: UniXNU's arm64e series applied to the
+# pristine pin, then this port's deltas on top. Both are exact (`--fuzz=0`),
+# because they are generated as diffs against the commit the pin names.
 PINNED_SOURCE = os.environ.get("YUKINO_XNU_SOURCE", "8796")
 if PINNED_SOURCE not in ("8796", "12377"):
     raise SystemExit("YUKINO_XNU_SOURCE must be 8796 or 12377")
