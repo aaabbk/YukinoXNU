@@ -3083,7 +3083,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..da028f6 100644
+index cd73ada..caf4000 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3311,7 +3311,7 @@ index cd73ada..da028f6 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,98 @@ arm_init(
+@@ -634,10 +768,119 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3320,13 +3320,26 @@ index cd73ada..da028f6 100644
 +        /* Hand the kernel's own console the framebuffer the loader inherits.
 +         * PE_state.video is filled from boot_args->Video, which this loader
 +         * never populates, so initialize_screen() takes its "No video -
-+         * forcing serial mode" branch and the vc can never draw. kernel_map is
-+         * still VM_MAP_NULL here, so initialize_screen() treats v_baseAddr as
-+         * a physical address and maps it through io_map() itself; passing a
-+         * virtual address here would map the wrong pages. */
++         * forcing serial mode" branch and the vc can never draw. The address
++         * it is given is masked with ~3 and mapped only when kernel_map is
++         * still NULL or when bit 0 is set; see the marker below. */
 +        struct lk_framebuffer fb;
++        {
++            /* 0x6c: kernel_map still NULL (io_map path); 0x6d: already created
++             * (kmem path). The bit-0 marker above makes both correct, this only
++             * records which one this boot took. */
++            extern vm_map_t kernel_map;
++            yukino_stage(kernel_map ? 0x6d : 0x6c);
++        }
 +        if (yukino_console_framebuffer(&fb) == 0 && fb.width && fb.height && fb.stride) {
-+            PE_state.video.v_baseAddr = fb.base;
++            /* Bit 0 is the documented "this is a physical address" marker:
++             * initialize_screen() maps only when kernel_map is still NULL or
++             * when bit 0 is set. Which of the two holds here depends on how far
++             * vm_init() got, and guessing wrong would hand the console a
++             * physical address to dereference as a virtual one. Set the bit so
++             * the mapping happens either way; the field is masked with ~3
++             * before use. */
++            PE_state.video.v_baseAddr = fb.base | 1;
 +            PE_state.video.v_rowBytes = fb.stride;
 +            PE_state.video.v_width    = fb.width;
 +            PE_state.video.v_height   = fb.height;
@@ -3355,13 +3368,19 @@ index cd73ada..da028f6 100644
 +        (void)switch_to_video_console();
 +    }
 +    {
-+        /* Did the console really attach to a framebuffer? Paint a dark band
-+         * through the vc's own mapping and submit one frame: a lit panel
-+         * proves the display path still takes frames, a black one moves the
-+         * question to the DSI side. */
++        /* Decisive split. Fill the whole canvas with a colour no bootloader
++         * paints, then draw two cells through the console's own path and submit
++         * once. A green panel without the letters means the mapped address and
++         * the submission are fine and only the glyph path is wrong; an
++         * unchanged panel means the mapped address or the submission is wrong.
++         *
++         * The first probe painted 0x00101010 along the bottom rows, which is
++         * within a few counts of the loader's own 0x101820 clear colour, so
++         * "still the same" could not be read either way. */
 +        extern int yukino_vc_framebuffer(uintptr_t *, unsigned int *,
 +            unsigned int *, unsigned int *, unsigned int *);
 +        extern int yukino_console_present(void);
++        extern void vcputc(char);
 +        uintptr_t base = 0;
 +        unsigned int rowbytes = 0, depth = 0, columns = 0, rows = 0;
 +        unsigned int height = (unsigned int)PE_state.video.v_height;
@@ -3369,17 +3388,19 @@ index cd73ada..da028f6 100644
 +        yukino_stage(0x90);
 +        if (yukino_vc_framebuffer(&base, &rowbytes, &depth, &columns, &rows) == 0 &&
 +            base != 0 && rowbytes >= 4 && height > 64) {
-+            volatile unsigned char *line = (volatile unsigned char *)
-+                (base + (uintptr_t)(height - 64) * (uintptr_t)rowbytes);
++            volatile unsigned char *line = (volatile unsigned char *)base;
++            unsigned int y, x;
 +
-+            for (unsigned int y = 0; y < 64; ++y) {
++            for (y = 0; y < height; ++y) {
 +                volatile uint32_t *pixel = (volatile uint32_t *)line;
-+                for (unsigned int x = 0; x < rowbytes / 4; ++x) {
-+                    pixel[x] = 0x00101010U;
++                for (x = 0; x < rowbytes / 4; ++x) {
++                    pixel[x] = 0x0000ff00U;
 +                }
 +                line += rowbytes;
 +            }
 +            __asm__ volatile("dsb sy" ::: "memory");
++            vcputc('O');
++            vcputc('K');
 +            yukino_stage(0x91);
 +            {
 +                int status = yukino_console_present();
