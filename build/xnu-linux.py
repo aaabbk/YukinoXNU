@@ -543,7 +543,7 @@ def stage_sdk(manifest):
 def make_options(source, jobs):
     options = {"SRCROOT": source, "VERSDIR": source, "OBJROOT": OUT / "obj", "SYMROOT": OUT / "sym",
                "DSTROOT": OUT / "dst", "SDKROOT_RESOLVED": OUT / "sdk", "HOST_SDKROOT_RESOLVED": "/",
-               "SDKVERSION": "13.5", "PLATFORM": "MacOSX", "PLATFORMPATH": OUT / "sdk", "HOST_OS_VERSION": "0",
+               "SDKVERSION": "13.5", "PLATFORM": "iPhoneOS", "PLATFORMPATH": OUT / "sdk", "HOST_OS_VERSION": "0",
                "PLUTIL": ROOT / "build/linux/plutil.py", "CC": ROOT / "build/linux/target-cc.py",
                "CXX": ROOT / "build/linux/target-cc.py", "HOST_CC": ROOT / "build/linux/host-cc.py",
                "HOST_FLEX": "flex", "HOST_BISON": "bison", "HOST_GM4": "m4",
