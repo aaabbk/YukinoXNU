@@ -3033,7 +3033,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..c329f9c 100644
+index cd73ada..d8c6acc 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -214,6 +214,9 @@ extern void configure_late_apple_regs(bool cold_boot);
@@ -3046,17 +3046,48 @@ index cd73ada..c329f9c 100644
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -369,6 +372,9 @@ arm_init(
+@@ -356,19 +359,40 @@ arm_init(
+ 	DTEntry chosen = NULL;
+ 	unsigned int dt_entry_size = 0;
+ 
++	#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* start.s prints 0x53 immediately before its `ret` into this function, and
++	 * this is the first statement that runs at the kernel's virtual address.
++	 * 0x53 without 0x67 means the `ret` itself is where it dies.
++	 *
++	 * These numbers are 0x67..0x6d on purpose: start.s already spends 0x60..0x66
++	 * on its page-table walk probes, and reusing them made the log ambiguous. */
++	yukino_trace_stage(0x67);
++#endif
+ 	arm_slide_rebase_and_sign_image();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x68);
++#endif
+ 
+ 	arm_static_if_init(args);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x69);
++#endif
+ 
+ 	/* If kernel integrity is supported, use a constant copy of the boot args. */
+ 	const_boot_args = *args;
+ 	BootArgs = args = &const_boot_args;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x6a);
++#endif
+ 
+ #if APPLEVIRTUALPLATFORM
+ 	reset_vector_vaddr = (vm_offset_t) &LowResetVectorBase;
  #endif /* APPLEVIRTUALPLATFORM */
  
  	cpu_data_init(&BootCpuData);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+	yukino_trace_stage(0x60);
++	yukino_trace_stage(0x6b);
 +#endif
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +382,50 @@ arm_init(
+@@ -376,10 +400,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3065,12 +3096,12 @@ index cd73ada..c329f9c 100644
 +	 * pe_identify_machine). pe_identify_machine() looks up /cpus and guards the
 +	 * result with assert(), which RELEASE compiles to ((void)0), so a tree that
 +	 * never arrived dies there without a message. This mark says it came back. */
-+	yukino_trace_stage(0x61);
++	yukino_trace_stage(0x6c);
 +#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	extern void yukino_random_init(void);
 +	yukino_random_init();
-+	yukino_trace_stage(0x62);
++	yukino_trace_stage(0x6d);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	yukino_trace_stage(6);
 +#endif
@@ -3107,7 +3138,7 @@ index cd73ada..c329f9c 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +514,13 @@ arm_init(
+@@ -468,7 +532,13 @@ arm_init(
  	}
  #endif
  
@@ -3121,7 +3152,7 @@ index cd73ada..c329f9c 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +552,17 @@ arm_init(
+@@ -500,11 +570,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3139,7 +3170,7 @@ index cd73ada..c329f9c 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +570,9 @@ arm_init(
+@@ -512,6 +588,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3149,7 +3180,7 @@ index cd73ada..c329f9c 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +640,13 @@ arm_init(
+@@ -579,7 +658,13 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3163,7 +3194,7 @@ index cd73ada..c329f9c 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -592,7 +659,13 @@ arm_init(
+@@ -592,7 +677,13 @@ arm_init(
  	PE_consistent_debug_inherit();
  
  	/* Setup debugging output. */
