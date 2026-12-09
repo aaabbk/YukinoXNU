@@ -14,12 +14,21 @@ def target(raw, root=ROOT):
     ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG is pre-set, so the arch of a build
     arrives as -arch and not through this wrapper. A triple that disagrees with
     it makes clang reject the command line instead of producing the object.
+
+    The OS half comes from the deployment flag makedefs picked: PLATFORM=MacOSX
+    emits -mmacosx-version-min and an embedded platform emits -miphoneos-version-
+    min. Naming the version in the triple as well makes clang see two targets
+    and reject the command line under -Werror, so the iOS triple carries no
+    version of its own.
     """
+    triple = "arm64"
     if "-arch" in raw:
         index = raw.index("-arch") + 1
         if index < len(raw) and raw[index] in ("arm64", "arm64e"):
-            return f"--target={raw[index]}-apple-macos13.5"
-    return "--target=arm64-apple-macos13.5"
+            triple = raw[index]
+    if any(arg.startswith("-miphoneos-version-min") for arg in raw):
+        return f"--target={triple}-apple-ios"
+    return f"--target={triple}-apple-macos13.5"
 
 
 def arguments(args, root=ROOT):
