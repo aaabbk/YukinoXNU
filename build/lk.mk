@@ -166,6 +166,13 @@ endif
 ifneq ($(strip $(DISPLAY_DPI)),)
 TARGET_FLAGS += -DLK_DISPLAY_DPI=$(DISPLAY_DPI)
 endif
+# Apple's boot_args shape follows the pinned kernel: 12377 is 1152 bytes
+# (BOOT_LINE_LENGTH 1024), 8796 is 736 (608). CI exports YUKINO_XNU_SOURCE for
+# the job; an unset value means the current 12377 tree. The legacy shape is
+# opt-in so a stale environment cannot silently truncate the 12377 structure.
+ifeq ($(YUKINO_XNU_SOURCE),8796)
+TARGET_FLAGS += -DYUKINO_XNU_8796=1
+endif
 XNU_BUNDLE ?=
 WIFI_FIRMWARE_BUNDLE ?=
 ANDROID_IMAGE_BUNDLE ?=

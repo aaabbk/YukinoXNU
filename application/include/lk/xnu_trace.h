@@ -1,9 +1,14 @@
 #pragma once
 
 /* Private, optional sidecar in our reserved boot-args page. It starts right
- * after the public boot_args (1152 bytes for xnu-12377) and must stay before
- * LK_XNU_ADT_OFFSET. All mappings are temporary 32 MiB bootstrap blocks. */
+ * after the public boot_args (1152 bytes for xnu-12377, 736 for xnu-8796) and
+ * must stay before LK_XNU_ADT_OFFSET. All mappings are temporary 32 MiB
+ * bootstrap blocks. */
+#if defined(YUKINO_XNU_8796)
+#define LK_XNU_TRACE_OFFSET 768
+#else
 #define LK_XNU_TRACE_OFFSET 1152
+#endif
 #define LK_XNU_TRACE_MAGIC 0x31524354584b5559
 #define LK_XNU_TRACE_BLOCK 0x2000000
 #define LK_XNU_TRACE_MAX 4

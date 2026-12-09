@@ -2,17 +2,28 @@
 #include <lk/types.h>
 #include <lk/simplefb.h>
 
-/* xnu-12377.121.6 pexpert/pexpert/arm64/boot.h: BOOT_LINE_LENGTH is 1024, so
- * the public boot_args is 1152 bytes. The 608-byte shape belonged to 8796 and
- * left bootFlags/memSizeActual beyond the end of the structure: start.s reads
- * BA_BOOT_FLAGS (+1136) unconditionally, and arm_init() copies the whole
- * structure into const_boot_args. Keep this identical to the pinned kernel. */
+/* The loader writes Apple's boot_args, so its shape follows the pinned kernel
+ * generation. xnu-12377 sets BOOT_LINE_LENGTH to 1024 (1152 bytes) and reads
+ * BA_BOOT_FLAGS at +1136; xnu-8796 still uses 608 (736 bytes, +720). The
+ * legacy shape left the 12377 kernel reading bootFlags/memSizeActual past the
+ * end of the structure, so 12377 is the default and 8796 is the opt-in.
+ * build/lk.mk passes -DYUKINO_XNU_8796=1 for that generation. */
+#if defined(YUKINO_XNU_8796)
+#define LK_XNU_COMMAND_LINE_SIZE 608U
+#define LK_XNU_BOOT_ARGS_BYTES 736U
+#define LK_XNU_BOOT_FLAGS_OFFSET 720U
+#define LK_XNU_ACTUAL_MEMORY_OFFSET 728U
+#else
 #define LK_XNU_COMMAND_LINE_SIZE 1024U
+#define LK_XNU_BOOT_ARGS_BYTES 1152U
+#define LK_XNU_BOOT_FLAGS_OFFSET 1136U
+#define LK_XNU_ACTUAL_MEMORY_OFFSET 1144U
+#endif
 #define LK_XNU_METADATA_SIZE 65536ULL
 #define LK_XNU_ADT_OFFSET 4096ULL
 #define LK_XNU_STACK_OFFSET 49152ULL
 
-/* ABI for the pinned xnu-12377.121.6 pexpert/arm64/boot.h, revision/version 2.
+/* ABI for pexpert/arm64/boot.h (revision/version 2) of the pinned generation.
  * Fixed-width physical/virtual values, independent of the build host ABI.
  * The pointer in device_tree is VIRTUAL; x0 at entry is PHYSICAL boot_args.
  */
@@ -29,13 +40,15 @@ struct lk_xnu_boot_args {
     char command_line[LK_XNU_COMMAND_LINE_SIZE];
     lk_u64 boot_flags, actual_memory_size;
 };
-_Static_assert(sizeof(struct lk_xnu_boot_args) == 1152, "XNU boot_args size");
+_Static_assert(sizeof(struct lk_xnu_boot_args) == LK_XNU_BOOT_ARGS_BYTES, "XNU boot_args size");
 _Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, virtual_base) == 8, "XNU virtual base");
 _Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, video) == 40, "XNU Boot_Video");
 _Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, device_tree) == 96, "XNU tree pointer");
 _Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, command_line) == 108, "XNU command line");
-_Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, boot_flags) == 1136, "XNU boot flags");
-_Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, actual_memory_size) == 1144, "XNU actual memory size");
+_Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, boot_flags) ==
+               LK_XNU_BOOT_FLAGS_OFFSET, "XNU boot flags");
+_Static_assert(__builtin_offsetof(struct lk_xnu_boot_args, actual_memory_size) ==
+               LK_XNU_ACTUAL_MEMORY_OFFSET, "XNU actual memory size");
 
 struct lk_xnu_args_input {
     lk_u64 virtual_base, physical_base, memory_size, actual_memory_size;

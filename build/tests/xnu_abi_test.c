@@ -81,6 +81,9 @@ static void arguments(void)
     assert(args.video.base == fb.base && args.video.depth == 32);
     fb.format = LK_PIXEL_RGB565; assert(!lk_xnu_build_args(&in, &args)); assert(!args.video.base);
     in.framebuffer = 0;
+    /* This fixture pins the 12377 shape (the host test build does not define
+     * YUKINO_XNU_8796); an 8796 loader is covered by the compiler's static
+     * asserts in xnu_abi.h. */
     assert(sizeof(args) == 1152);
     assert((unsigned char *)&args.boot_flags - (unsigned char *)&args == 1136);
     char line[1025]; memset(line, 'a', sizeof(line)); line[1023] = 0;
