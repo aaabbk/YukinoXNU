@@ -1,0 +1,14 @@
+--- a/iokit/IOKit/IOUserServer.h	2026-12-09 00:16:31.334549819 +0000
++++ b/iokit/IOKit/IOUserServer.h	2026-12-09 00:16:31.354549819 +0000
+@@ -163,6 +163,11 @@
+ 
+ class IOUserServer : public IOUserClient2022
+ {
++#if defined(IOUserServer_Methods)
++#pragma message("YUKINO_PROBE: IOUserServer_Methods IS a macro here")
++#else
++#pragma message("YUKINO_PROBE: IOUserServer_Methods is NOT a macro here")
++#endif
+ 	OSDeclareDefaultStructorsWithDispatch(IOUserServer);
+ 
+ 	IOLock       *        fLock;
