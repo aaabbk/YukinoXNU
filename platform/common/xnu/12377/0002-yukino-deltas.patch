@@ -6097,7 +6097,7 @@ index 08b3578..d389e66 100644
  
  
 diff --git a/pexpert/pexpert/arm64/apple_arm64_common.h b/pexpert/pexpert/arm64/apple_arm64_common.h
-index 1f86042..094b637 100644
+index 1f86042..ba695c2 100644
 --- a/pexpert/pexpert/arm64/apple_arm64_common.h
 +++ b/pexpert/pexpert/arm64/apple_arm64_common.h
 @@ -73,7 +73,15 @@
@@ -6117,6 +6117,28 @@ index 1f86042..094b637 100644
  #define HAS_APPLE_PAC                        1 /* Has Apple ARMv8.3a pointer authentication */
  #endif
  
+@@ -108,7 +116,20 @@
+ /*
+  * Conservatively assume that BTI will be enforced.
+  * Individual SoCs and kernel configurations may have different behavior.
++ *
++ * YukinoXNU: this port builds with an upstream clang and never passes
++ * -mbranch-protection, so no compiled function carries a landing pad: 'bti c'
++ * is absent and 'pacibsp' (which doubles as one while SCTLR_EL1.BT1 is set)
++ * is absent too. The flag has two effects that cannot be separated: it puts
++ * SCTLR_BT1_ENABLED into SCTLR_EL1_DEFAULT, and it makes arm_vm_init mark every
++ * __TEXT_EXEC page ARM_PTE_GP. With both on, the first indirect call after the
++ * TTBR1 switch - cur->func() in kernel_startup_initialize_upto, jumping to
++ * PE_init_kprintf, whose prologue is a bare stp - raises a Branch Target
++ * exception before its first instruction runs, and with no console yet the
++ * boot dies silently. Only the hand-written assembly entry points carry pads,
++ * so the claim stays off until the whole kernel is built with branch
++ * protection.
+  */
+-#define BTI_ENFORCED 1
++#define BTI_ENFORCED 0
+ 
+ #endif /* !_PEXPERT_ARM64_APPLE_ARM64_COMMON_H */
 diff --git a/pexpert/pexpert/arm64/board_config.h b/pexpert/pexpert/arm64/board_config.h
 index b10708d..c25d8bc 100644
 --- a/pexpert/pexpert/arm64/board_config.h
