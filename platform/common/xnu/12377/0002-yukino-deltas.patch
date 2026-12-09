@@ -3045,7 +3045,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..bc6d51e 100644
+index cd73ada..98859d5 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -214,6 +214,11 @@ extern void configure_late_apple_regs(bool cold_boot);
@@ -3238,21 +3238,32 @@ index cd73ada..bc6d51e 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -592,7 +709,13 @@ arm_init(
+@@ -590,10 +707,24 @@ arm_init(
+ #endif
+ 
  	PE_consistent_debug_inherit();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0x82);
++#endif
  
  	/* Setup debugging output. */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x20);
++    yukino_stage(0x20);
 +#endif
  	const unsigned int serial_exists = serial_init();
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    yukino_trace_stage(0x21);
++    yukino_stage(0x21);
 +#endif
  	kernel_startup_initialize_upto(STARTUP_SUB_KPRINTF);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    /* Bisects the window between the previous kernel mark and the console:
++     * a boot that stops at 0x21 died inside kernel_startup_initialize_upto. */
++    yukino_stage(0x83);
++#endif
  	kprintf("kprintf initialized\n");
  
-@@ -634,10 +757,22 @@ arm_init(
+ 	serialmode = 0;
+@@ -634,10 +765,22 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
