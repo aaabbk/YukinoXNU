@@ -1176,6 +1176,19 @@ index b4a5832..5c7c4bd 100644
  		} else {
  			_err = VNOP_RENAME(fdvp, *fvpp, fcnp, tdvp, *tvpp, tcnp, ctx);
  		}
+diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+index b8cf563..8a922f9 100644
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -117,7 +117,7 @@ native_lookup_has(const char *text, const char *part)
+ 	}
+ 	return false;
+ }
+-static void
++static void __unused
+ native_lookup_note(const char *path, int error)
+ {
+ 	char name[MAXCOMLEN + 1];
 diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
 index 5b038ca..8f374db 100644
 --- a/bsd/vfs/vfs_subr.c
@@ -3175,7 +3188,7 @@ index 551bb1e..e9d86f7 100644
  /* arm32 uses fixed counter shadows */
  #define FIXED_COUNTER_SHADOW  (1)
 diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
-index e3769ff..10db279 100644
+index e3769ff..ac76388 100644
 --- a/osfmk/arm/pmap/pmap.c
 +++ b/osfmk/arm/pmap/pmap.c
 @@ -125,6 +125,8 @@ sart_bootstrap(void)
@@ -3187,19 +3200,17 @@ index e3769ff..10db279 100644
  #define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
  #define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
  
-@@ -2356,7 +2358,11 @@ pmap_bootstrap(
+@@ -2356,6 +2358,9 @@ pmap_bootstrap(
  	/**
  	 * Bootstrap any necessary SART data structures and values needed from the device tree.
  	 */
-+#if !VMAPPLE
-+	/* SART is Apple firmware glue this platform does not have; 12377 calls it
-+	 * without a declaration because Apple builds the definition elsewhere. */
++/* SART is Apple firmware glue this platform does not have; 12377 calls it
++	 * without a declaration because Apple builds the definition elsewhere. The
++	 * public tree ships no arm64/ppl/sart.h, so the stub above stands in. */
  	sart_bootstrap();
-+#endif
  
  	/**
- 	 * Don't make any assumptions about the alignment of avail_start before this
-@@ -2730,6 +2736,45 @@ pmap_virtual_region(
+@@ -2730,6 +2735,45 @@ pmap_virtual_region(
  
  static unsigned int avail_page_count = 0;
  static bool need_ram_ranges_init = true;
@@ -3245,7 +3256,7 @@ index e3769ff..10db279 100644
  
  /*
   * Initialize the count of available pages. No lock needed here,
-@@ -2807,6 +2852,9 @@ pmap_next_page(
+@@ -2807,6 +2851,9 @@ pmap_next_page(
  bool
  pmap_is_page_restricted(__unused ppnum_t pn)
  {
@@ -3255,7 +3266,7 @@ index e3769ff..10db279 100644
  	return false;
  }
  
-@@ -2828,6 +2876,9 @@ pmap_init(
+@@ -2828,6 +2875,9 @@ pmap_init(
  
  	pmap_initialized = TRUE;
  
@@ -3265,7 +3276,7 @@ index e3769ff..10db279 100644
  	/*
  	 *	Create the zone of physical maps
  	 *	and the physical-to-virtual entries.
-@@ -2871,7 +2922,12 @@ pmap_verify_free(ppnum_t ppnum)
+@@ -2871,7 +2921,12 @@ pmap_verify_free(ppnum_t ppnum)
  	const pmap_paddr_t pa = ptoa(ppnum);
  
  	assert(pa != vm_page_fictitious_addr);
@@ -3279,7 +3290,7 @@ index e3769ff..10db279 100644
  	/* Only mappings to kernel-managed physical memory are tracked. */
  	if (!pa_valid(pa)) {
  		return false;
-@@ -11081,7 +11137,7 @@ pmap_batch_set_cache_attributes_internal(
+@@ -11081,7 +11136,7 @@ pmap_batch_set_cache_attributes_internal(
  				panic("%s: page is not managed; addr: 0x%016llx", __func__, paddr);
  			}
  
@@ -3672,6 +3683,30 @@ index 43b73c0..e80e5f7 100644
  	DECLARE("PGSHIFT", ARM_PGSHIFT);
  
  	DECLARE("VM_MIN_KERNEL_ADDRESS", VM_MIN_KERNEL_ADDRESS);
+diff --git a/osfmk/arm64/machine_machdep.h b/osfmk/arm64/machine_machdep.h
+index c8ab67c..93aa684 100644
+--- a/osfmk/arm64/machine_machdep.h
++++ b/osfmk/arm64/machine_machdep.h
+@@ -71,10 +71,17 @@
+  * Note that these are 32 bits wide.
+  */
+ 
+-#if defined(HAS_APPLE_PAC)
++/*
++ * The user-JOP flag is thread state, not compiler support: the start-up
++ * assembly and ml_thread_set_disable_user_jop() read and write it whichever
++ * toolchain signed the kernel. 12377 gates it on HAS_APPLE_PAC, which leaves a
++ * native-PAC build (HAS_NATIVE_PAC without Apple PAC builtins) without the
++ * constant its callers in kern_exec.c already use.
++ */
++#if defined(HAS_APPLE_PAC) || defined(HAS_NATIVE_PAC)
+ #define ARM_MACHINE_THREAD_DISABLE_USER_JOP_SHIFT       0
+ #define ARM_MACHINE_THREAD_DISABLE_USER_JOP             (1U << ARM_MACHINE_THREAD_DISABLE_USER_JOP_SHIFT)
+-#endif /* HAS_APPLE_PAC */
++#endif /* HAS_APPLE_PAC || HAS_NATIVE_PAC */
+ 
+ /* Thread should use 1 GHz timebase */
+ #define ARM_MACHINE_THREAD_USES_1GHZ_TIMBASE_SHIFT      1
 diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
 index 07143d5..a766a2a 100644
 --- a/osfmk/arm64/machine_routines.c
@@ -3865,6 +3900,26 @@ index 3d096ca..bf752a2 100644
  #if defined(HAS_APPLE_PAC)
  
  #if HAS_NATIVE_PAC
+diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
+index 51fdc9d..330554f 100644
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -616,7 +616,14 @@
+ #endif /* HAS_MTE */
+ 
+ #define SCTLR_RESERVED     ((3ULL << 28) | (1ULL << 20))
+-#if defined(HAS_APPLE_PAC)
++/*
++ * SCTLR_EL1's PAC enable bits are architectural ARMv8.3 state, not an Apple
++ * extension. UniXNU's start-up assembly programs them whenever HAS_NATIVE_PAC
++ * is set, so they must be visible for a native-PAC target too: with an upstream
++ * clang there are no Apple PAC builtins (YUKINO_NO_APPLE_PAC leaves
++ * HAS_APPLE_PAC undefined) yet the keys are still programmed and enabled.
++ */
++#if defined(HAS_APPLE_PAC) || defined(HAS_NATIVE_PAC)
+ 
+ // 31    PACIA_ENABLED AddPACIA and AuthIA functions enabled
+ #define SCTLR_PACIA_ENABLED_SHIFT 31
 diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 index 0554aa8..51fb2e1 100644
 --- a/osfmk/arm64/sleh.c
@@ -5036,6 +5091,23 @@ index 4bfc59a..df8ad8f 100644
  		thread_ast_clear(thread, AST_KPERF);
  #if CONFIG_CPU_COUNTERS
  		kpc_thread_ast_handler(thread);
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+index c3b6ac2..96eb0b7 100644
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -2586,6 +2586,12 @@ __attribute__((noinline, noreturn, used))
+ void
+ unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
+ {
++#if defined(HAS_APPLE_PAC) && __has_builtin(__builtin_ptrauth_strip)
+ 	panic("fileset: original component called an unmapped kernel function from %p (x0 0x%llx x1 0x%llx)",
+ 	    __builtin_ptrauth_strip(__builtin_return_address(0), 0), arg0, arg1);
++#else
++	/* Upstream clang has no ptrauth builtins; the address is still useful. */
++	panic("fileset: original component called an unmapped kernel function from %p (x0 0x%llx x1 0x%llx)",
++	    __builtin_return_address(0), arg0, arg1);
++#endif
+ }
 diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
 index 29d7dbe..a25abed 100644
 --- a/osfmk/kern/exception.c
