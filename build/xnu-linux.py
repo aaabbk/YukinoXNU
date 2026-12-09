@@ -201,7 +201,7 @@ def apply_patch(patch, source, fuzz, rejects):
 DIAGNOSTIC = re.compile(r":\d+(?::\d+)?: (?:fatal )?error:")
 
 
-def diagnostics(text, limit=40):
+def diagnostics(text, limit=200):
     """Return every diagnostic with the source line and caret underneath it.
 
     Printing the message line alone never says which token the parser gave up
@@ -641,7 +641,10 @@ def build_kernel(source, jobs):
     # Upstream build_all builds every kernel component and the final Mach-O.
     # config_all additionally packages the complete macOS KDK KPI/dSYM SDK;
     # that is a different product from this source-only core-kernel profile.
-    run(["make", "-r", "--output-sync=target", "-C", target, "-f", source / "Makefile", f"-j{jobs}",
+    # -k keeps make walking the other translation units after one fails. Without
+    # it a build reports the first broken file only, and every fix costs a full
+    # round trip to see the next one.
+    run(["make", "-r", "--output-sync=target", "-C", target, "-f", source / "Makefile", f"-j{jobs}", "-k",
          *[key + "=" + str(value) for key, value in options.items()], "build_all"], "xnu-kernel")
     kernel = target / "kernel.release.vmapple"
     undefined = subprocess.check_output([str(TOOLS / "bin/arm64-apple-darwin22-nm"), "-u", str(kernel)], text=True)
