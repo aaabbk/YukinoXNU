@@ -1,0 +1,24 @@
+--- a/iokit/DriverKit/IOUserServer.iig	2026-12-09 00:27:51.594549859 +0000
++++ b/iokit/DriverKit/IOUserServer.iig	2026-12-09 00:27:51.598549859 +0000
+@@ -55,7 +55,7 @@
+ 		IOUserServer ** server);
+ 
+ 	virtual kern_return_t
+-	Panic(const char reason[kIOUserServrMaxPanicReasonLength]);
++	Panic(const char reason[1024]);
+ 
+ 	virtual bool
+ 	init() override;
+@@ -64,10 +64,10 @@
+ 	free() override;
+ 
+ 	virtual kern_return_t
+-	Exit(const char reason[kIOUserServrMaxExitReasonLength]) LOCAL;
++	Exit(const char reason[1024]) LOCAL;
+ 
+ 	virtual kern_return_t
+-	LoadModule(const char path[kIOUserServrMaxModulePathLength]) LOCAL;
++	LoadModule(const char path[1024]) LOCAL;
+ 
+ 	virtual kern_return_t
+ 	RegisterService() override;
