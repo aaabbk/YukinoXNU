@@ -5605,10 +5605,33 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..3126b73 100644
+index c977c98..9e9e80e 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
-@@ -863,6 +863,11 @@ kernel_bootstrap_thread(void)
+@@ -475,6 +475,22 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+ 			continue;
+ 		}
+ #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		/* Name the entry that is about to run: high nibble is the subsystem,
++		 * low nibble is its position in that subsystem. A boot that stops
++		 * here leaves the killer in the sticky slot instead of a silent
++		 * "somewhere in kernel_startup_initialize_upto". */
++		{
++			extern void yukino_stage(unsigned stage);
++			static unsigned yukino_sub, yukino_at;
++			if (yukino_sub != (unsigned)cur->subsystem) {
++				yukino_sub = (unsigned)cur->subsystem;
++				yukino_at = 0;
++			}
++			yukino_stage(((yukino_sub & 0x0fu) << 4) |
++			    ((yukino_at++) & 0x0fu));
++		}
++#endif
+ 		startup_phase = cur->subsystem - 1;
+ 		kernel_startup_log(cur->subsystem);
+ 		cur->func(cur->arg);
+@@ -863,6 +879,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
