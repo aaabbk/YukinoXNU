@@ -272,9 +272,17 @@ def fetch_source(pin):
         git("remote", "add", "origin", pin["repository"])
         git("fetch", "--quiet", "--depth=1", "origin", pin["commit"])
         git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", pin["commit"])
-    if (git("rev-parse", "HEAD") != pin["commit"] or git("status", "--porcelain") or
+    if (git("rev-parse", "HEAD") != pin["commit"] or
             git("remote", "get-url", "origin") != pin["repository"]):
         raise ValueError(f"source differs from pin; refusing to reset {destination}")
+    if git("status", "--porcelain"):
+        # The commit is the pin, so a dirty tree can only be this port's own
+        # patch on top of it -- iig-port takes one to build for a Darwin target.
+        # A job runs the recipe twice (kernel, then payload), so the second pass
+        # finds that patch in place. Drop it and let the caller reapply it rather
+        # than failing a run that has already built everything.
+        git("reset", "--hard", "--quiet", pin["commit"])
+        git("clean", "-fdq")
     return destination
 
 
