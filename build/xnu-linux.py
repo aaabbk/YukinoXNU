@@ -543,7 +543,7 @@ def stage_sdk(manifest):
 def make_options(source, jobs):
     options = {"SRCROOT": source, "VERSDIR": source, "OBJROOT": OUT / "obj", "SYMROOT": OUT / "sym",
                "DSTROOT": OUT / "dst", "SDKROOT_RESOLVED": OUT / "sdk", "HOST_SDKROOT_RESOLVED": "/",
-               "SDKVERSION": "13.5", "PLATFORM": "iPhoneOS", "PLATFORMPATH": OUT / "sdk", "HOST_OS_VERSION": "0",
+               "SDKVERSION": "17.0", "PLATFORM": "iPhoneOS", "PLATFORMPATH": OUT / "sdk", "HOST_OS_VERSION": "0",
                "PLUTIL": ROOT / "build/linux/plutil.py", "CC": ROOT / "build/linux/target-cc.py",
                "CXX": ROOT / "build/linux/target-cc.py", "HOST_CC": ROOT / "build/linux/host-cc.py",
                "HOST_FLEX": "flex", "HOST_BISON": "bison", "HOST_GM4": "m4",
@@ -579,7 +579,7 @@ def make_options(source, jobs):
                               "".join(" " + flag for flag in
                                       config.get("XNU_PLATFORM_FLAGS", "").split()) +
                               " -I" + str(source / "iokit/Kernel/arm/yukino_hid"))
-    warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare deprecated-enum-enum-conversion void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict"
+    warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare deprecated-enum-enum-conversion void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict anon-enum-enum-conversion deprecated-anon-enum-enum-conversion deprecated-volatile"
     options["WARNFLAGS_STD"] = "-Wall -Wextra -Werror " + " ".join("-Wno-" + name for name in warnings.split())
     for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
         options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
