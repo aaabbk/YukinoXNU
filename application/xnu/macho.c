@@ -85,13 +85,18 @@ static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *
             if (length != 80) return LK_XNU_INVALID;
             if (lk_read_le32(cmd + 28) || lk_read_le32(cmd + 68) || lk_read_le32(cmd + 76))
                 return LK_XNU_UNSUPPORTED;
-        } else if (kind == 0x1d || kind == 0x26 || kind == 0x29 || kind == 0x80000033 ||
-                   kind == 0x80000034) {
-            /* 0x80000034 is LC_DYLD_CHAINED_FIXUPS: an arm64e kernel links with
-             * chained fixups because pointer signing needs rebases to name a key
-             * and a diversifier. XNU applies them itself during early startup,
-             * so the loader only has to carry the blob, which lives in a segment
-             * it already copies. */
+        } else if (kind == 0x80000034) {
+            /* LC_DYLD_CHAINED_FIXUPS. An arm64e kernel leaves every data
+             * pointer encoded as a vm offset plus a chain link; iBoot normally
+             * walks the chains while it maps the image. XNU applies them only
+             * to an MH_FILESET kernel collection, so an MH_EXECUTE kernel
+             * expects the loader to have done it. Record the payload here and
+             * let lk_xnu_apply_fixups() rewrite the loaded copy. */
+            if (length != 16 || !fits(lk_read_le32(cmd + 8), lk_read_le32(cmd + 12), size) ||
+                image->fixups_size) return LK_XNU_INVALID;
+            image->fixups_offset = lk_read_le32(cmd + 8);
+            image->fixups_size = lk_read_le32(cmd + 12);
+        } else if (kind == 0x1d || kind == 0x26 || kind == 0x29 || kind == 0x80000033) {
             if (length != 16 || !fits(lk_read_le32(cmd + 8), lk_read_le32(cmd + 12), size))
                 return LK_XNU_INVALID;
         } else if (kind == 0x1b) {
@@ -112,6 +117,7 @@ static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *
         cursor += length;
     }
     if (cursor != end || !entry_seen || !image->count || (image->entry & 3)) return LK_XNU_INVALID;
+    image->header_address = lowest;
     image->virtual_base = lowest & ~(LK_XNU_BASE_ALIGN - 1);
     if (highest - image->virtual_base > LK_XNU_MAX_IMAGE - (LK_XNU_PAGE_SIZE - 1)) return LK_XNU_INVALID;
     image->size = (highest - image->virtual_base + LK_XNU_PAGE_SIZE - 1) & ~(LK_XNU_PAGE_SIZE - 1);
@@ -130,6 +136,109 @@ int lk_xnu_inspect(const void *source, lk_u64 size, struct lk_xnu_image *image)
     int status = inspect(source, size, image);
     if (status) memset(image, 0, sizeof(*image));
     return status;
+}
+
+
+static lk_u16 fixup_u16(const unsigned char *p)
+{
+    return (lk_u16)(p[0] | ((lk_u16)p[1] << 8));
+}
+
+/* One page of one segment. DYLD_CHAINED_PTR_ARM64E_KERNEL (7) stores a 43-bit
+ * vm offset, an optional high8, an 11-bit link and the bind/auth flags. The
+ * link is a 4-byte stride from the current slot; zero ends the chain. */
+static int fixup_chain(const struct lk_xnu_image *image, lk_u64 physical_base,
+                       lk_u64 segment_offset, lk_u64 page_size, lk_u64 page,
+                       lk_u64 start, lk_u64 *written)
+{
+    lk_u64 cur = start;
+    while (cur + 8 <= page_size) {
+        lk_u64 va = image->header_address + segment_offset + page * page_size + cur;
+        if (va < image->virtual_base || va - image->virtual_base >= image->size)
+            return LK_XNU_INVALID;
+        unsigned char *slot = (unsigned char *)(lk_uptr)
+            (physical_base + (va - image->virtual_base));
+        lk_u64 word;
+        memcpy(&word, slot, sizeof(word));
+        lk_u32 next = (lk_u32)((word >> 51) & 0x7ff);
+        lk_u64 target = word & (((lk_u64)1 << 43) - 1);
+        lk_u64 high8 = (word >> 43) & 0xff;
+        /* Bind and auth rebases need a symbol table or a PAC signer. This
+         * kernel has neither (imports_count is zero), and a half-applied
+         * image is worse than a refusal. */
+        if (word >> 62) return LK_XNU_UNSUPPORTED;
+        if (target >= image->size) return LK_XNU_INVALID;
+        lk_u64 value = (image->header_address + target) | (high8 << 56);
+        memcpy(slot, &value, sizeof(value));
+        ++*written;
+        if (!next) return LK_XNU_OK;
+        cur += (lk_u64)next * 4;
+    }
+    return LK_XNU_INVALID;
+}
+
+int lk_xnu_apply_fixups(const void *source, lk_u64 source_size,
+                        const struct lk_xnu_image *image, lk_u64 physical_base)
+{
+    if (!image) return LK_XNU_INVALID;
+    if (!image->fixups_size) return 0;
+    if (!source || !fits(image->fixups_offset, image->fixups_size, source_size))
+        return LK_XNU_INVALID;
+    const unsigned char *blob = (const unsigned char *)source + image->fixups_offset;
+    lk_u64 limit = image->fixups_size;
+    if (!fits(0, 28, limit) || lk_read_le32(blob) != 0 ||
+        lk_read_le32(blob + 16) != 0) return LK_XNU_UNSUPPORTED;
+    lk_u64 starts = lk_read_le32(blob + 4);
+    if (!fits(starts, 4, limit)) return LK_XNU_INVALID;
+    lk_u32 segments = lk_read_le32(blob + starts);
+    if (!segments || !fits(starts + 4, (lk_u64)segments * 4, limit))
+        return LK_XNU_INVALID;
+    lk_u64 written = 0;
+    for (lk_u32 s = 0; s < segments; ++s) {
+        lk_u32 info = lk_read_le32(blob + starts + 4 + (lk_u64)s * 4);
+        if (!info) continue;
+        lk_u64 at = starts + info;
+        if (!fits(at, 22, limit)) return LK_XNU_INVALID;
+        lk_u32 size = lk_read_le32(blob + at);
+        lk_u16 page_size = fixup_u16(blob + at + 4);
+        lk_u16 format = fixup_u16(blob + at + 6);
+        lk_u64 segment_offset = lk_read_le64(blob + at + 8);
+        lk_u16 pages = fixup_u16(blob + at + 20);
+        /* The chain granularity is the layout page (4 KiB here), not the
+         * kernel's 16 KiB granule: LC_DYLD_CHAINED_FIXUPS indexes its starts
+         * by this page size. */
+        if (format != 7 || (page_size != 4096 && page_size != 16384) || size < 22)
+            return LK_XNU_UNSUPPORTED;
+        lk_u64 table = at + 22;
+        if (!fits(table, (lk_u64)pages * 2, limit)) return LK_XNU_INVALID;
+        for (lk_u16 page = 0; page < pages; ++page) {
+            lk_u16 start = fixup_u16(blob + table + (lk_u64)page * 2);
+            if (start == 0xffff) continue;
+            if (!(start & 0x8000)) {
+                int status = fixup_chain(image, physical_base, segment_offset,
+                                         page_size, page, start, &written);
+                if (status) return status;
+                continue;
+            }
+            /* DYLD_CHAINED_PTR_START_MULTI: the page lists its starts after the
+             * page_start array; the last entry sets 0x8000. */
+            lk_u32 index = start & 0x7fff;
+            for (;;) {
+                lk_u64 entry = table + (lk_u64)pages * 2 + (lk_u64)index * 2;
+                if (!fits(entry, 2, limit)) return LK_XNU_INVALID;
+                lk_u16 one = fixup_u16(blob + entry);
+                int status = fixup_chain(image, physical_base, segment_offset,
+                                         page_size, page, one & 0x7fff, &written);
+                if (status) return status;
+                if (one & 0x8000) break;
+                ++index;
+            }
+        }
+    }
+    /* The loader runs with translation and the D-cache off, so the stores are
+     * already in DRAM; order them before the image can be branched into. */
+    __asm__ volatile("dsb sy" ::: "memory");
+    return (int)written;
 }
 
 int lk_xnu_load_with_tail(const void *source, lk_u64 source_size, struct lk_memory_map *map,
@@ -164,6 +273,9 @@ int lk_xnu_load_with_tail(const void *source, lk_u64 source_size, struct lk_memo
         memcpy(destination + (segment->address - image.virtual_base),
                (const unsigned char *)source + segment->file_offset, segment->file_size);
     }
+    int fixups = lk_xnu_apply_fixups(source, source_size, &image, physical_base);
+    if (fixups < 0) return boot->status = fixups;
+    boot->fixups = (lk_u64)fixups;
     boot->physical_base = physical_base;
     boot->size = image.size;
     boot->entry = physical_base + (image.entry - image.virtual_base);

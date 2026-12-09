@@ -2,6 +2,7 @@
 #include <lk/xnu.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static unsigned rd32(const unsigned char *p)
 {
@@ -66,10 +67,34 @@ int main(int argc, char **argv)
     if (failed || count != (size_t)size) { free(data); return 2; }
     struct lk_xnu_image image;
     int status = lk_xnu_inspect(data, (lk_u64)size, &image);
+    /* Simulate the loader's copy so the production fixup walker runs against
+     * the exact bytes the kernel will see. ASan/UBSan are on: a chain that
+     * reads or writes outside the image fails this build, not the handset. */
+    long long fixups = -1;
+    if (!status && image.size) {
+        unsigned char *copy = calloc(1, (size_t)image.size);
+        if (!copy) { free(data); return 2; }
+        for (lk_u32 i = 0; i < image.count; ++i) {
+            const struct lk_xnu_segment *segment = &image.segments[i];
+            if (segment->file_size)
+                memcpy(copy + (segment->address - image.virtual_base),
+                       (const unsigned char *)data + segment->file_offset,
+                       (size_t)segment->file_size);
+        }
+        fixups = lk_xnu_apply_fixups(data, (lk_u64)size, &image, (lk_u64)(unsigned long)copy);
+        free(copy);
+    }
     printf("{\"status\":%d,\"segments\":%u,\"virtual_base\":\"0x%016llx\","
-           "\"memory_size\":%llu,\"entry\":\"0x%016llx\"}\n", status, image.count,
+           "\"memory_size\":%llu,\"entry\":\"0x%016llx\",\"fixups_offset\":%llu,"
+           "\"fixups_size\":%llu,\"fixups\":%lld}\n", status, image.count,
            (unsigned long long)image.virtual_base, (unsigned long long)image.size,
-           (unsigned long long)image.entry);
+           (unsigned long long)image.entry, (unsigned long long)image.fixups_offset,
+           (unsigned long long)image.fixups_size, fixups);
+    if (!status && image.fixups_size && fixups <= 0) {
+        fprintf(stderr, "chained fixups present (%llu bytes) but %lld pointers were rebased\n",
+                (unsigned long long)image.fixups_size, fixups);
+        status = -1;
+    }
     if (status) dump((const unsigned char *)data, (unsigned long long)size);
     free(data);
     return status ? 1 : 0;

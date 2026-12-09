@@ -4,6 +4,7 @@
 #include <lk/adt.h>
 #include <lk/memory.h>
 #include <lk/xnu_trace.h>
+#include <lk/log.h>
 #include <lk/ios_identity.h>
 
 _Static_assert(sizeof(struct lk_xnu_boot_args) <= LK_XNU_ADT_OFFSET, "boot_args before ADT");
@@ -315,6 +316,13 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
     if (window < image.size + tail) { blocked(boot, LK_XNU_NO_MEMORY, "XNU virtual memory window overflow"); return; }
     status = lk_xnu_load_with_tail(payload.kernel, payload.kernel_size, map, base, tail, boot);
     if (status) { blocked(boot, status, "XNU memory claim or load refused"); return; }
+    /* Proof that the image is handoff-shaped: an MH_EXECUTE kernel links with
+     * chained fixups and expects its loader to walk the rebase chains. Zero
+     * here for a fixup-carrying kernel means the chains were not applied and
+     * the first data-pointer call will fault. */
+    lk_puts("YukinoXNU: XNU fixups=");
+    lk_putdec(boot->fixups);
+    lk_puts("\n");
     boot->memory_size = window;
     boot->args = base + image.size;
     boot->adt = boot->args + LK_XNU_ADT_OFFSET;

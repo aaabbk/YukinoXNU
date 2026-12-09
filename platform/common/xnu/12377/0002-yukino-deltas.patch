@@ -3045,7 +3045,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..9bb97b8 100644
+index cd73ada..6683622 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -214,6 +214,9 @@ extern void configure_late_apple_regs(bool cold_boot);
@@ -3058,7 +3058,7 @@ index cd73ada..9bb97b8 100644
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -356,19 +359,51 @@ arm_init(
+@@ -356,19 +359,68 @@ arm_init(
  	DTEntry chosen = NULL;
  	unsigned int dt_entry_size = 0;
  
@@ -3072,6 +3072,23 @@ index cd73ada..9bb97b8 100644
 +	 * the kernel stopped. yukino_trace_begin() prints stage 4 as proof. */
 +	extern void yukino_trace_begin(const void *);
 +	yukino_trace_begin(args);
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Name the binary in the photo. Bump 0x5e's a/b pair every bring-up round:
++	 * a screen whose stamp is older than the flashed image is the cheapest
++	 * proof that the handset booted something else. 0x594e5831 spells "1XNY".
++	 *
++	 * 0x5d reads the two fields the 8796-shaped boot_args did not have: with
++	 * the 1152-byte 12377 ABI they must be 0 (bootFlags) and the hardware RAM
++	 * size (memSizeActual). Zero for both means the loader and the kernel
++	 * disagree about the structure again. */
++	{
++		extern void yukino_trace_values(unsigned stage, uint64_t a, uint64_t b,
++		    uint64_t c);
++		yukino_trace_values(0x5e, 0x594e5831ULL, 11, 0);
++		yukino_trace_values(0x5d, (uint64_t)args->bootFlags,
++		    (uint64_t)args->memSizeActual, 0);
++	}
 +#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	/* start.s prints 0x53 immediately before its `ret` into this function, and
@@ -3110,7 +3127,7 @@ index cd73ada..9bb97b8 100644
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +411,50 @@ arm_init(
+@@ -376,10 +428,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3161,7 +3178,7 @@ index cd73ada..9bb97b8 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +543,13 @@ arm_init(
+@@ -468,7 +560,13 @@ arm_init(
  	}
  #endif
  
@@ -3175,7 +3192,7 @@ index cd73ada..9bb97b8 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +581,17 @@ arm_init(
+@@ -500,11 +598,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3193,7 +3210,7 @@ index cd73ada..9bb97b8 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +599,9 @@ arm_init(
+@@ -512,6 +616,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3203,7 +3220,7 @@ index cd73ada..9bb97b8 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +669,13 @@ arm_init(
+@@ -579,7 +686,13 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3217,7 +3234,7 @@ index cd73ada..9bb97b8 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -592,7 +688,13 @@ arm_init(
+@@ -592,7 +705,13 @@ arm_init(
  	PE_consistent_debug_inherit();
  
  	/* Setup debugging output. */
@@ -5469,6 +5486,65 @@ index c977c98..3126b73 100644
  	/* Initialize the runtime for the trust cache interface */
  	trust_cache_runtime_init();
  
+diff --git a/osfmk/kern/static_if_common.c b/osfmk/kern/static_if_common.c
+index 1e553d6..b668e23 100644
+--- a/osfmk/kern/static_if_common.c
++++ b/osfmk/kern/static_if_common.c
+@@ -252,6 +252,21 @@ static_if_init(const char *args)
+ 	struct static_if_entry *sie = __static_if_entries_end;
+ 	unsigned long sie_flags;
+ 	static_if_key_t sie_key;
++	unsigned long sie_count = 0;
++
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* The 0x68 -> 0x69 window is exactly arm_static_if_init() ->
++	 * static_if_init(). These four marks split it into "the entry table",
++	 * "the initializers" and "the icache flush", so the next photo names the
++	 * step instead of the function. a/b/c carry the section boundaries and
++	 * the CommandLine pointer itself: a zero or a scrambled boundary is the
++	 * answer for a walk that faults on its first load. */
++	extern void yukino_trace_values(unsigned stage, uint64_t a, uint64_t b,
++	    uint64_t c);
++	yukino_trace_values(0x54, (uint64_t)(uintptr_t)__static_if_entries,
++	    (uint64_t)(uintptr_t)__static_if_entries_end,
++	    (uint64_t)(uintptr_t)__static_if_initializer_entries);
++#endif
+ 
+ 	while (--sie >= __static_if_entries) {
+ 		sie_flags = sie->sie_link & 3ul;
+@@ -260,14 +275,32 @@ static_if_init(const char *args)
+ 
+ 		sie_key->sik_entries_head = sie;
+ 		sie_key->sik_entries_count++;
++		sie_count++;
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_trace_values(unsigned stage, uint64_t a, uint64_t b,
++	    uint64_t c);
++	yukino_trace_values(0x55,
++	    (uint64_t)(uintptr_t)__static_if_initializer_entries_end,
++	    (uint64_t)(uintptr_t)args, (uint64_t)sie_count);
++#endif
++
+ 	for (static_if_initializer *f = __static_if_initializer_entries;
+ 	    f < __static_if_initializer_entries_end; f++) {
+ 		(*f)(args);
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	extern void yukino_trace_stage(unsigned stage);
++	yukino_trace_stage(0x56);
++#endif
++
+ 	ml_static_if_flush_icache();
++
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_trace_stage(0x57);
++#endif
+ }
+ 
+ MARK_AS_FIXUP_TEXT void
 diff --git a/osfmk/kern/task.c b/osfmk/kern/task.c
 index bac41b9..f4f7184 100644
 --- a/osfmk/kern/task.c

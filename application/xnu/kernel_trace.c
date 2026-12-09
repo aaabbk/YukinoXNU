@@ -1,7 +1,8 @@
 #include <lk/xnu_trace.h>
 
 /* The original boot-args page, including our sidecar, remains reserved. Apple's
- * later const_boot_args copy contains only the public 736-byte structure. */
+ * later const_boot_args copy contains only the public boot_args structure
+ * (1152 bytes for xnu-12377). */
 static volatile lk_u64 *trace;
 /* The fatal assembly vector must not dereference boot_args or the bad stack. */
 volatile lk_u64 yukino_trace_fault_capsule[2];

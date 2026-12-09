@@ -81,9 +81,11 @@ static void arguments(void)
     assert(args.video.base == fb.base && args.video.depth == 32);
     fb.format = LK_PIXEL_RGB565; assert(!lk_xnu_build_args(&in, &args)); assert(!args.video.base);
     in.framebuffer = 0;
-    char line[609]; memset(line, 'a', sizeof(line)); line[607] = 0;
+    assert(sizeof(args) == 1152);
+    assert((unsigned char *)&args.boot_flags - (unsigned char *)&args == 1136);
+    char line[1025]; memset(line, 'a', sizeof(line)); line[1023] = 0;
     in.command_line = line; assert(!lk_xnu_build_args(&in, &args));
-    line[607] = 'a'; line[608] = 0; assert(lk_xnu_build_args(&in, &args)); assert(!args.version);
+    line[1023] = 'a'; line[1024] = 0; assert(lk_xnu_build_args(&in, &args)); assert(!args.version);
     in.command_line = "bad\ncommand"; assert(lk_xnu_build_args(&in, &args));
     in.command_line = ""; in.adt_base = in.physical_base - 4;
     assert(lk_xnu_build_args(&in, &args));

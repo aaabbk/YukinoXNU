@@ -1,8 +1,9 @@
 #pragma once
 
-/* Private, optional sidecar in our reserved boot-args page. Apple boot_args
- * stays unchanged. All mappings are temporary 32 MiB bootstrap blocks. */
-#define LK_XNU_TRACE_OFFSET 768
+/* Private, optional sidecar in our reserved boot-args page. It starts right
+ * after the public boot_args (1152 bytes for xnu-12377) and must stay before
+ * LK_XNU_ADT_OFFSET. All mappings are temporary 32 MiB bootstrap blocks. */
+#define LK_XNU_TRACE_OFFSET 1152
 #define LK_XNU_TRACE_MAGIC 0x31524354584b5559
 #define LK_XNU_TRACE_BLOCK 0x2000000
 #define LK_XNU_TRACE_MAX 4

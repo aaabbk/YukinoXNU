@@ -20,12 +20,18 @@ enum lk_xnu_status {
 struct lk_xnu_segment { lk_u64 address, size, file_offset, file_size; lk_u32 protection; char name[16]; };
 struct lk_xnu_image {
     lk_u64 virtual_base, size, entry;
+    /* VA of the Mach-O header (lowest loaded segment). LC_DYLD_CHAINED_FIXUPS
+     * states every rebase target and segment offset relative to this address. */
+    lk_u64 header_address;
+    /* LC_DYLD_CHAINED_FIXUPS payload, a file range in the source image. */
+    lk_u64 fixups_offset, fixups_size;
     lk_u32 count;
     struct lk_xnu_segment segments[LK_XNU_MAX_SEGMENTS];
 };
 struct lk_xnu_boot {
     int status;
     lk_u64 physical_base, size, entry;
+    lk_u64 fixups; /* Rebased pointers written into the loaded image. */
     const char *unavailable;
     lk_u64 virtual_base, allocation_size, memory_size;
     lk_u64 args, adt, ramdisk, ramdisk_size, stack_top;
@@ -76,6 +82,11 @@ int lk_xnu_load(const void *source, lk_u64 source_size, struct lk_memory_map *ma
                  lk_u64 physical_base, struct lk_xnu_boot *boot);
 int lk_xnu_load_with_tail(const void *source, lk_u64 source_size, struct lk_memory_map *map,
                            lk_u64 physical_base, lk_u64 tail_size, struct lk_xnu_boot *boot);
+/* Walks every LC_DYLD_CHAINED_FIXUPS rebase chain in the loaded copy and
+ * returns the number of pointers rewritten, or a negative LK_XNU_* status. An
+ * MH_EXECUTE kernel expects its loader (iBoot, normally) to have done this. */
+int lk_xnu_apply_fixups(const void *source, lk_u64 source_size,
+                        const struct lk_xnu_image *image, lk_u64 physical_base);
 /* Called once before the menu. A loaded image alone is NOT a ready handoff:
  * Apple ADT, boot_args and secondary-CPU ownership are mandatory too. */
 void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
