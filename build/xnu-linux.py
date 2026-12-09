@@ -312,8 +312,18 @@ def bootstrap(manifest, jobs):
          *files, obj / "parser.c", obj / "lexxer.c", "-o", TOOLS / "bin/migcom"], "mig-build")
     shutil.copy2(mig / "mig.sh", TOOLS / "bin/mig")
     (TOOLS / "bin/mig").chmod(0o755)
-    run(["g++", "-O2", "-std=c++17", "-I" + str(sources["iig"] / "include"),
-         *[sources["iig"] / "src" / (name + ".cpp") for name in ("main", "parse", "codegen")],
+    # iig-port is a single file linked against libclang's C API. It has to be
+    # told where clang's resource headers live, and the Darwin-defaulting patch
+    # is what makes it emit Apple-flavoured output on Linux.
+    iig = sources["iig"]
+    run(["patch", "-d", str(iig), "-p1", "--batch", "--forward",
+         "-i", str(ROOT / "build/linux/iig-port-darwin-target.patch")], "iig-port-patch")
+    libdir = LLVM.parent / "lib"
+    run([str(LLVM / "clang++"), "-O2", "-std=c++17",
+         f'-DUNIXNU_CLANG_RESOURCE_DIR="{libdir / "clang" / "18"}"',
+         "-I" + str(LLVM.parent / "include"),
+         str(iig / "iig.cpp"),
+         f"-Wl,-rpath,{libdir}", "-L" + str(libdir), "-lclang", "-ldl",
          "-o", TOOLS / "bin/iig"], "iig-build")
     obj = TOOLS / "obj/unifdef"
     obj.mkdir(parents=True, exist_ok=True)
