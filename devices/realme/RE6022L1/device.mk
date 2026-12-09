@@ -13,6 +13,8 @@ SOC := MT6989
 LK_MEMU_MIUIX ?= 1
 PLATFORM_CONFIG := platform/$(SOC_VENDOR)/$(SOC)/platform.mk
 include $(PLATFORM_CONFIG)
+# Board identity for the boot menu (model name, codename).
+PLATFORM_INCLUDES += devices/realme/RE6022L1/include
 
 DIAGNOSTIC ?= ramoops-display
 DEVICE_DIAGNOSTICS := ramoops ramoops-display

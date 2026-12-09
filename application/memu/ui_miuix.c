@@ -33,6 +33,11 @@
 #define LK_MIUIX_CPU "CPU"
 #endif
 #endif
+#if defined(__has_include)
+#if __has_include(<lk/device_identity.h>)
+#include <lk/device_identity.h>
+#endif
+#endif
 #ifndef LK_MIUIX_MODEL
 #ifdef LK_DEVICE_CODENAME
 #define LK_MIUIX_MODEL LK_DEVICE_CODENAME

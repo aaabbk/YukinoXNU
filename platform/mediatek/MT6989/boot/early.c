@@ -178,8 +178,9 @@ const char *lk_platform_previous_stages(void)
     unsigned n = header[2];
     if (n > 32 || n == 0) return 0;
     const volatile unsigned char *data = (const volatile unsigned char *)header + 12;
-    /* The tail is where a boot stops: show the last twelve, never the first. */
-    const unsigned show = n > 12 ? 12 : n;
+    /* The tail is where a boot stops: show the last ten, never the first. Ten
+     * covers the whole pointer probe and still fits one menu row. */
+    const unsigned show = n > 10 ? 10 : n;
     lk_u32 at = 0;
     const char *head = "prev kernel:";
     while (head[at]) { text[at] = head[at]; ++at; }
