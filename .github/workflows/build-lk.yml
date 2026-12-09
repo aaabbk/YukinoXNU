@@ -85,8 +85,11 @@ jobs:
           path: build/tools
           key: arm-gnu-13.3-rel1-x86_64
 
+      # All the cores the runner has: the standard ubuntu-24.04 image exposes
+      # 4 vCPUs, so this is 4 today, but it scales if the job ever moves to a
+      # larger runner instead of pinning a number that silently underuses it.
       - name: Build the loader and pack the v2 boot image
-        run: ./build.sh RE6022L1 noxnu -j4 --target all --target boot-v2 --target boot-v4
+        run: ./build.sh RE6022L1 noxnu -j"$(nproc)" --target all --target boot-v2 --target boot-v4
 
       - name: Show the packing report
         run: |
@@ -163,7 +166,7 @@ jobs:
       - name: Build the source-only ARM64 kernel
         run: |
           set +e
-          ./build.sh RE6022L1 noxnu -j4 --target xnu-linux
+          ./build.sh RE6022L1 noxnu -j"$(nproc)" --target xnu-linux
           status=$?
           if [ $status -ne 0 ]; then
             echo "::group::xnu-kernel.log (errors)"
@@ -183,7 +186,7 @@ jobs:
           exit $status
 
       - name: Pack the payload with this device's boot arguments
-        run: ./build.sh RE6022L1 release -j4 --target xnu-ufs-payload
+        run: ./build.sh RE6022L1 release -j"$(nproc)" --target xnu-ufs-payload
 
       # One image, both entries: the Android Image is LZMA in a YKAL container
       # (10.4 MB) and the XNU payload is gzip (4.5 MB), so the kernel slot stays
@@ -196,7 +199,7 @@ jobs:
       # exactly when that trace is the only output left.
       - name: Build the combined loader with both payloads embedded
         run: >-
-          ./build.sh RE6022L1 debug -j4 --xnu-bootstrap
+          ./build.sh RE6022L1 debug -j"$(nproc)" --xnu-bootstrap
           --xnu-bundle out/RE6022L1/xnu-ufs-root.bin
           --set BOOT_IMAGE_SUFFIX=-xnu
           --target all --target boot-v4
