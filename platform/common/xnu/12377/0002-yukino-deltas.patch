@@ -1478,10 +1478,10 @@ index 69219cc..2ae29c3 100644
  #endif /*SOC_IS_VIRTUALIZED*/
 diff --git a/config/MASTER.arm64.VMAPPLE b/config/MASTER.arm64.VMAPPLE
 new file mode 100644
-index 0000000..5b1fc8a
+index 0000000..337f845
 --- /dev/null
 +++ b/config/MASTER.arm64.VMAPPLE
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,137 @@
 +#
 +# Mach Operating System
 +# Copyright (c) 1986 Carnegie-Mellon University
@@ -1552,12 +1552,11 @@ index 0000000..5b1fc8a
 +#  PERF_DBG_DEV =   [ PERF_DBG_BASE lock_stats zleaks alternate_debugger sched_hygiene_debug config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
 +#  PERF_DBG_DEBUG = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger sched_hygiene_debug config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
 +#  PERF_DBG_KASAN = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
-+# This port boots real SoC silicon, not a paravirtualizing hypervisor, so an
-+# hvc from EL1 has nobody to answer it. lock_ticket_pv.c issues one
-+# unconditionally and has no availability check at the call site, so the
-+# option stays off and the ticket lock uses its own path.
++#if SOC_IS_VIRTUALIZED
 +#  PARAVIRT_BASE =  [ config_pv_ticket ]
++#else
 +#  PARAVIRT_BASE =  [ ]
++#endif /*SOC_IS_VIRTUALIZED*/
 +#  MACH_BASE =      [ mach config_ecc_logging vc_progress_white importance_inheritance config_atm config_coalitions config_iosched config_sysdiagnose config_telemetry config_mach_bridge_recv_time config_quiesce_counter config_arm_pfz config_user_notification phys_write_acct config_service_port_info config_voucher_deprecated PARAVIRT_BASE ]
 +#  MACH_RELEASE =   [ MACH_BASE ]
 +#  MACH_DEV =       [ MACH_BASE config_io_accounting importance_trace config_task_suspend_stats ]
@@ -3349,19 +3348,6 @@ index f9e841f..b992790 100644
  #endif /* defined(CONFIG_ROSETTA) */
  
  #if DEVELOPMENT || DEBUG
-diff --git a/osfmk/arm64/arm64_hypercall.c b/osfmk/arm64/arm64_hypercall.c
-index 29fc9f5..b42f972 100644
---- a/osfmk/arm64/arm64_hypercall.c
-+++ b/osfmk/arm64/arm64_hypercall.c
-@@ -32,7 +32,7 @@
- 
- #include "hv_hvc.h"
- 
--#if APPLEVIRTUALPLATFORM
-+#if APPLEVIRTUALPLATFORM && !defined(YUKINO_EXPERIMENTAL_CLANG)
- 
- static inline void
- regs_to_uuid(const uint32_t (*const regs)[4], uuid_string_t uuid_str)
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
 index 01ab93b..8153ee0 100644
 --- a/osfmk/arm64/arm_vm_init.c
