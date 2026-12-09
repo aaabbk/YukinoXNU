@@ -236,8 +236,12 @@ int lk_xnu_apply_fixups(const void *source, lk_u64 source_size,
         }
     }
     /* The loader runs with translation and the D-cache off, so the stores are
-     * already in DRAM; order them before the image can be branched into. */
+     * already in DRAM; order them before the image can be branched into. The
+     * host build (check-xnu, xnu_abi_test) only simulates the walk, and x86 has
+     * no DSB, so the barrier is target-only. */
+#if defined(__aarch64__)
     __asm__ volatile("dsb sy" ::: "memory");
+#endif
     return (int)written;
 }
 
