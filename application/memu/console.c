@@ -24,14 +24,17 @@ static void draw_menu(struct lk_memu *menu)
     if (menu->render) menu->render(menu, menu->render_context);
     else lk_memu_render(menu);
     /* The previous boot's kernel leaves the stages it reached in sticky slot
-     * 30. Draw them on the last row: six hex bytes plus a short label fit one
-     * row, so this cannot wrap and cannot scroll the menu away. */
+     * 30. Draw them on one row above the key-hint band: ten hex bytes plus a
+     * short label fit one row, so this cannot wrap and cannot scroll away. */
     const char *previous = lk_platform_previous_stages();
     struct lk_fb_console *fb = menu->render_context;
     if (!previous || !previous[0] || !fb || !fb->pixels || !fb->rows) return;
     const lk_u32 column = fb->column, row = fb->row;
     fb->column = 0;
-    fb->row = fb->rows - 1;
+    /* The key-hint pill is erased with a black rectangle spanning H-114..H-30,
+     * which covers the last row's right half when the hint times out. Keep this
+     * line four rows higher, above that band. */
+    fb->row = fb->rows > 6 ? fb->rows - 5 : 0;
     lk_simplefb_puts(previous, fb);
     fb->column = column;
     fb->row = row;
