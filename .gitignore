@@ -4,6 +4,7 @@
 /ipsw/*
 !/ipsw/.gitkeep
 !/ipsw/source.json
+!/ipsw/source-ios27.json
 # Local upstream reference checkouts and reverse-engineering research inputs.
 **/references/
 __pycache__/

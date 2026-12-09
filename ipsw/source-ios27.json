@@ -1,0 +1,22 @@
+{
+  "_note": "iOS 27 firmware captured locally. This is a record of the pin, not the active manifest: fetch-ios.py still reads source.json (iOS 16.7.16 / iPhone10,3), and this file exists so the components that were pulled out of the 27 restore can be traced back to one exact artefact. 'url' is null because the file was obtained out of band; wire it when the download is to be reproducible.",
+  "product": "iPhone16,1",
+  "version": "27.2.1",
+  "build": "24B156",
+  "board": "d83ap",
+  "filename": "iPhone16,1_27.2.1_24B156_Restore.ipsw",
+  "url": null,
+  "local": "/mnt/DSH-GO/XNU/iPhone16,1_27.2.1_24B156_Restore.ipsw",
+  "size": 12571316605,
+  "sha256": "7888ca68b9a1607e24dd031498dcf804dd25c937016c255b93a4c4c2b2053903",
+  "components": {
+    "KernelCache": "kernelcache.release.iphone16",
+    "DeviceTree": "Firmware/all_flash/DeviceTree.d83ap.im4p",
+    "StaticTrustCache": "Firmware/141-08615-226.dmg.aea.trustcache",
+    "Cryptex1,SystemTrustCache": "Firmware/141-09586-233.dmg.aea.trustcache",
+    "OS": "141-08615-226.dmg.aea",
+    "Cryptex1,SystemOS": "141-09586-233.dmg.aea",
+    "Cryptex1,AppOS": "141-08824-252.dmg",
+    "RestoreTrustCache": "141-10399-248.dmg.trustcache"
+  }
+}
