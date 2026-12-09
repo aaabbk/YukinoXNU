@@ -1510,24 +1510,24 @@ diff -ruN pristine/iokit/conf/files migclean/iokit/conf/files
 -./DriverKit/IOWorkGroup.iig.cpp		optional iokitcpp
 -./DriverKit/IOUserServer.iig.cpp		optional iokitcpp
 -./DriverKit/IODMACommand.iig.cpp		optional iokitcpp
-+./DriverKit/OSObject.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/OSAction.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOService.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOExtensiblePaniclog.iig.cpp    optional iokitcpp_yukino_disabled
-+./DriverKit/IOUserClient.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOMemoryDescriptor.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOBufferMemoryDescriptor.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOMemoryMap.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IODispatchSource.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IODispatchQueue.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOInterruptDispatchSource.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IODataQueueDispatchSource.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOServiceNotificationDispatchSource.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOServiceStateNotificationDispatchSource.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOEventLink.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOWorkGroup.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IOUserServer.iig.cpp		optional iokitcpp_yukino_disabled
-+./DriverKit/IODMACommand.iig.cpp		optional iokitcpp_yukino_disabled
++./DriverKit/OSObject.iig.cpp		optional iokitcpp
++./DriverKit/OSAction.iig.cpp		optional iokitcpp
++./DriverKit/IOService.iig.cpp		optional iokitcpp
++./DriverKit/IOExtensiblePaniclog.iig.cpp    optional iokitcpp
++./DriverKit/IOUserClient.iig.cpp		optional iokitcpp
++./DriverKit/IOMemoryDescriptor.iig.cpp		optional iokitcpp
++./DriverKit/IOBufferMemoryDescriptor.iig.cpp		optional iokitcpp
++./DriverKit/IOMemoryMap.iig.cpp		optional iokitcpp
++./DriverKit/IODispatchSource.iig.cpp		optional iokitcpp
++./DriverKit/IODispatchQueue.iig.cpp		optional iokitcpp
++./DriverKit/IOInterruptDispatchSource.iig.cpp		optional iokitcpp
++./DriverKit/IODataQueueDispatchSource.iig.cpp		optional iokitcpp
++./DriverKit/IOServiceNotificationDispatchSource.iig.cpp		optional iokitcpp
++./DriverKit/IOServiceStateNotificationDispatchSource.iig.cpp		optional iokitcpp
++./DriverKit/IOEventLink.iig.cpp		optional iokitcpp
++./DriverKit/IOWorkGroup.iig.cpp		optional iokitcpp
++./DriverKit/IOUserServer.iig.cpp		optional iokitcpp
++./DriverKit/IODMACommand.iig.cpp		optional iokitcpp
  
  # libIOKit
  
