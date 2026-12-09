@@ -637,6 +637,11 @@ def build_firehose(source, jobs, manifest):
 
 def build_kernel(source, jobs):
     target = OUT / "obj/RELEASE_ARM64_VMAPPLE"
+    # doconf turns the files.* lists into per-component Makefiles and those are
+    # cached with the build tree. A component list that gained entries would
+    # otherwise be ignored, leaving the new objects out of the link.
+    for stale in target.rglob("RELEASE/Makefile"):
+        stale.unlink(missing_ok=True)
     options = core_options(source, jobs)
     # Upstream build_all builds every kernel component and the final Mach-O.
     # config_all additionally packages the complete macOS KDK KPI/dSYM SDK;
