@@ -1,5 +1,5 @@
---- a/osfmk/conf/files.arm64	2026-12-09 01:24:03.534550060 +0000
-+++ b/osfmk/conf/files.arm64	2026-12-09 01:24:08.946550061 +0000
+--- a/osfmk/conf/files.arm64	2026-12-09 01:25:59.158550067 +0000
++++ b/osfmk/conf/files.arm64	2026-12-09 01:25:59.182550067 +0000
 @@ -7,13 +7,12 @@
  
  osfmk/arm64/hi_res_clock_map.c 	optional hi_res_clock
@@ -20,14 +20,7 @@
  osfmk/arm64/sptm/pmap/pmap.c		optional nos_arm_asm config_sptm
  osfmk/arm64/sptm/pmap/pmap_cs.c		optional nos_arm_asm config_sptm
  osfmk/arm64/sptm/pmap/pmap_data.c	optional nos_arm_asm config_sptm
-@@ -37,12 +36,12 @@
- osfmk/arm64/lz4_encode_arm64.s  standard
- osfmk/arm64/amcc_rorgn_ppl.c optional nos_arm_asm config_pmap_ppl
- osfmk/arm64/amcc_rorgn_ppl_amcc.c optional nos_arm_asm config_pmap_ppl
--osfmk/arm64/amcc_rorgn_common.c optional nos_arm_asm
--osfmk/arm64/amcc_rorgn_pv_ctrr.c optional nos_arm_asm
-+osfmk/arm64/amcc_rorgn_common.c		standard
-+osfmk/arm64/amcc_rorgn_pv_ctrr.c		standard
+@@ -38,7 +37,7 @@
  osfmk/arm64/bcopy.s standard
  osfmk/arm64/bzero.s standard
  osfmk/arm/caches.c		standard
@@ -36,7 +29,7 @@
  osfmk/arm64/copyio.c	standard
  osfmk/arm64/cpu.c		standard
  osfmk/arm/cpu_common.c		standard
-@@ -56,22 +55,22 @@
+@@ -52,22 +51,22 @@
  osfmk/arm/io_map.c		standard
  osfmk/arm64/loose_ends.c	standard
  osfmk/arm/locks_arm.c	standard
@@ -67,7 +60,7 @@
  osfmk/arm/pal_routines.c		standard
  osfmk/arm/preemption_disable.c	standard
  osfmk/arm64/mcount.s		optional profile
-@@ -80,7 +79,7 @@
+@@ -76,7 +75,7 @@
  osfmk/arm64/strncmp.s   standard
  
  osfmk/arm/model_dep.c		standard
