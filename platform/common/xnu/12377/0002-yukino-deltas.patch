@@ -1478,10 +1478,10 @@ index 69219cc..2ae29c3 100644
  #endif /*SOC_IS_VIRTUALIZED*/
 diff --git a/config/MASTER.arm64.VMAPPLE b/config/MASTER.arm64.VMAPPLE
 new file mode 100644
-index 0000000..337f845
+index 0000000..5b1fc8a
 --- /dev/null
 +++ b/config/MASTER.arm64.VMAPPLE
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,138 @@
 +#
 +# Mach Operating System
 +# Copyright (c) 1986 Carnegie-Mellon University
@@ -1552,11 +1552,12 @@ index 0000000..337f845
 +#  PERF_DBG_DEV =   [ PERF_DBG_BASE lock_stats zleaks alternate_debugger sched_hygiene_debug config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
 +#  PERF_DBG_DEBUG = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger sched_hygiene_debug config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
 +#  PERF_DBG_KASAN = [ PERF_DBG_BASE lock_stats zleaks alternate_debugger config_debug_syscall_rejection config_iotrace config_memory_microstackshot ]
-+#if SOC_IS_VIRTUALIZED
++# This port boots real SoC silicon, not a paravirtualizing hypervisor, so an
++# hvc from EL1 has nobody to answer it. lock_ticket_pv.c issues one
++# unconditionally and has no availability check at the call site, so the
++# option stays off and the ticket lock uses its own path.
 +#  PARAVIRT_BASE =  [ config_pv_ticket ]
-+#else
 +#  PARAVIRT_BASE =  [ ]
-+#endif /*SOC_IS_VIRTUALIZED*/
 +#  MACH_BASE =      [ mach config_ecc_logging vc_progress_white importance_inheritance config_atm config_coalitions config_iosched config_sysdiagnose config_telemetry config_mach_bridge_recv_time config_quiesce_counter config_arm_pfz config_user_notification phys_write_acct config_service_port_info config_voucher_deprecated PARAVIRT_BASE ]
 +#  MACH_RELEASE =   [ MACH_BASE ]
 +#  MACH_DEV =       [ MACH_BASE config_io_accounting importance_trace config_task_suspend_stats ]
@@ -3187,6 +3188,30 @@ index 551bb1e..e9d86f7 100644
  
  /* arm32 uses fixed counter shadows */
  #define FIXED_COUNTER_SHADOW  (1)
+diff --git a/osfmk/arm/machine_routines_common.c b/osfmk/arm/machine_routines_common.c
+index 2254a39..3f289d1 100644
+--- a/osfmk/arm/machine_routines_common.c
++++ b/osfmk/arm/machine_routines_common.c
+@@ -1543,11 +1543,16 @@ machine_init(void)
+ 	ml_lockdown_init();
+ }
+ 
+-#if !defined(APPLE_ARM64_ARCH_FAMILY)
+-/* Non-Apple SoCs have no Apple fuses; report production like x86. */
++/*
++ * Non-Apple SoCs have no Apple fuses; report production like x86. VMAPPLE is
++ * paravirtualized Apple hardware, so Apple's own kernel takes this from a
++ * private source file that the public tree does not ship; kern_mib.c calls it
++ * unconditionally.
++ */
++#if !defined(APPLE_ARM64_ARCH_FAMILY) || defined(VMAPPLE)
+ boolean_t
+ ml_device_is_prod_fused(void)
+ {
+ 	return TRUE;
+ }
+-#endif /* !defined(APPLE_ARM64_ARCH_FAMILY) */
++#endif /* !defined(APPLE_ARM64_ARCH_FAMILY) || defined(VMAPPLE) */
 diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
 index e3769ff..ac76388 100644
 --- a/osfmk/arm/pmap/pmap.c
@@ -3534,6 +3559,31 @@ index 01ab93b..8153ee0 100644
  	/*
  	 * Adjust avail_start so that the range that the VM owns
  	 * starts on a PAGE_SIZE aligned boundary.
+diff --git a/osfmk/arm64/caches_asm.s b/osfmk/arm64/caches_asm.s
+index 251ea21..4a5305f 100644
+--- a/osfmk/arm64/caches_asm.s
++++ b/osfmk/arm64/caches_asm.s
+@@ -328,6 +328,20 @@ LEXT(CleanPoC_DcacheRegion_internal)
+ 	dsb		sy
+ 	ret
+ 
++#if defined(APPLE_ARM64_ARCH_FAMILY)
++/*
++ * Apple's kernel supplies this from a private source file the public tree does
++ * not ship, and CleanPoC_DcacheRegion_Force below is its only caller. It is the
++ * same clean-to-PoC loop, without the preemption dance the caller already
++ * performs around it.
++ */
++	.text
++	.align 2
++	.globl EXT(CleanPoC_DcacheRegion_Force_nopreempt)
++LEXT(CleanPoC_DcacheRegion_Force_nopreempt)
++	b	EXT(CleanPoC_DcacheRegion_internal)
++#endif /* defined(APPLE_ARM64_ARCH_FAMILY) */
++
+ /*
+  *	void CleanPoC_DcacheRegion(vm_offset_t va, size_t length)
+  *
 diff --git a/osfmk/arm64/copyio.c b/osfmk/arm64/copyio.c
 index 506754c..91cb3da 100644
 --- a/osfmk/arm64/copyio.c
