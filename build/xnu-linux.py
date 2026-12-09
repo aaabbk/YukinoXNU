@@ -213,7 +213,7 @@ def diagnostics(text, limit=40):
         if not DIAGNOSTIC.search(text[index]):
             index += 1
             continue
-        block = text[index:index + 3]
+        block = text[index:index + 12]
         while len(block) > 1 and not block[-1].strip():
             block.pop()
         excerpt.extend(block)
