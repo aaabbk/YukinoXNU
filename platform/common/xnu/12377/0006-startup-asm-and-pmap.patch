@@ -1,5 +1,5 @@
---- a/osfmk/conf/files.arm64	2026-12-09 01:18:10.182550039 +0000
-+++ b/osfmk/conf/files.arm64	2026-12-09 01:19:44.746550045 +0000
+--- a/osfmk/conf/files.arm64	2026-12-09 01:24:03.534550060 +0000
++++ b/osfmk/conf/files.arm64	2026-12-09 01:24:08.946550061 +0000
 @@ -7,13 +7,12 @@
  
  osfmk/arm64/hi_res_clock_map.c 	optional hi_res_clock
@@ -20,21 +20,39 @@
  osfmk/arm64/sptm/pmap/pmap.c		optional nos_arm_asm config_sptm
  osfmk/arm64/sptm/pmap/pmap_cs.c		optional nos_arm_asm config_sptm
  osfmk/arm64/sptm/pmap/pmap_data.c	optional nos_arm_asm config_sptm
-@@ -56,20 +55,20 @@
+@@ -37,12 +36,12 @@
+ osfmk/arm64/lz4_encode_arm64.s  standard
+ osfmk/arm64/amcc_rorgn_ppl.c optional nos_arm_asm config_pmap_ppl
+ osfmk/arm64/amcc_rorgn_ppl_amcc.c optional nos_arm_asm config_pmap_ppl
+-osfmk/arm64/amcc_rorgn_common.c optional nos_arm_asm
+-osfmk/arm64/amcc_rorgn_pv_ctrr.c optional nos_arm_asm
++osfmk/arm64/amcc_rorgn_common.c		standard
++osfmk/arm64/amcc_rorgn_pv_ctrr.c		standard
+ osfmk/arm64/bcopy.s standard
+ osfmk/arm64/bzero.s standard
+ osfmk/arm/caches.c		standard
+-osfmk/arm64/caches_asm.s		optional nos_arm_asm
++osfmk/arm64/caches_asm.s		standard
+ osfmk/arm64/copyio.c	standard
+ osfmk/arm64/cpu.c		standard
+ osfmk/arm/cpu_common.c		standard
+@@ -56,22 +55,22 @@
  osfmk/arm/io_map.c		standard
  osfmk/arm64/loose_ends.c	standard
  osfmk/arm/locks_arm.c	standard
 -osfmk/arm64/locore.s	optional nos_arm_asm
+-osfmk/arm64/iofilter_asm.s	optional nos_arm_asm
+-osfmk/arm64/iofilter.c	optional nos_arm_asm
+-osfmk/arm64/gxf_exceptions.s	optional nos_arm_asm
 +osfmk/arm64/locore.s		standard
- osfmk/arm64/iofilter_asm.s	optional nos_arm_asm
- osfmk/arm64/iofilter.c	optional nos_arm_asm
- osfmk/arm64/gxf_exceptions.s	optional nos_arm_asm
++osfmk/arm64/iofilter_asm.s		standard
++osfmk/arm64/iofilter.c		standard
++osfmk/arm64/gxf_exceptions.s		standard
  osfmk/arm64/lowmem_vectors.c	standard
  osfmk/arm64/sleh.c			standard
--osfmk/arm64/start.s	optional nos_arm_asm config_pmap_ppl
+ osfmk/arm64/start.s	optional nos_arm_asm config_pmap_ppl
 -osfmk/arm64/pinst.s	optional nos_arm_asm
 -osfmk/arm64/cswitch.s	optional nos_arm_asm
-+osfmk/arm64/start.s	optional config_pmap_ppl
 +osfmk/arm64/pinst.s		standard
 +osfmk/arm64/cswitch.s		standard
  osfmk/arm/machine_cpuid.c	standard
@@ -44,5 +62,17 @@
 -osfmk/arm64/machine_routines_asm.s	optional nos_arm_asm
 +osfmk/arm64/machine_routines_asm.s		standard
  osfmk/arm64/machine_task.c		standard
- osfmk/arm/machine_routines_apple.c	optional nos_arm_asm
+-osfmk/arm/machine_routines_apple.c	optional nos_arm_asm
++osfmk/arm/machine_routines_apple.c		standard
  osfmk/arm/pal_routines.c		standard
+ osfmk/arm/preemption_disable.c	standard
+ osfmk/arm64/mcount.s		optional profile
+@@ -80,7 +79,7 @@
+ osfmk/arm64/strncmp.s   standard
+ 
+ osfmk/arm/model_dep.c		standard
+-osfmk/arm64/pcb.c		optional nos_arm_asm
++osfmk/arm64/pcb.c		standard
+ osfmk/arm/rtclock.c		standard
+ osfmk/arm64/status.c		standard
+ osfmk/arm/status_shared.c	standard
