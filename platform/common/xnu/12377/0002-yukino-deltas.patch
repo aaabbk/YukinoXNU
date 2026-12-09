@@ -6237,7 +6237,7 @@ index 3ad743f..0b18bbe 100644
  MACHINE_TIMEOUT(gicr_wake_timeout_ns, "gicr-wake-timeout", GICR_WAKE_TIMEOUT_NS, MACHINE_TIMEOUT_UNIT_NSEC, NULL);
  
 diff --git a/pexpert/arm/pe_init.c b/pexpert/arm/pe_init.c
-index 70c5956..371c451 100644
+index 70c5956..7558b90 100644
 --- a/pexpert/arm/pe_init.c
 +++ b/pexpert/arm/pe_init.c
 @@ -8,6 +8,9 @@
@@ -6250,15 +6250,22 @@ index 70c5956..371c451 100644
  #include <pexpert/boot.h>
  #include <pexpert/device_tree.h>
  #include <pexpert/pe_images.h>
-@@ -561,6 +564,17 @@ PE_create_console(void)
+@@ -561,6 +564,24 @@ PE_create_console(void)
  	 */
  	check_for_panic_log();
  
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    int verbose = 0;
-+    if (PE_state.video.v_baseAddr && PE_parse_boot_argn("-v", &verbose, sizeof(verbose))) {
++    if (PE_state.video.v_baseAddr) {
 +        /* Native vc owns text, font, cursor and scrolling. Acquire before
-+         * early kernel printf, rather than waiting for IOKit/vcattach. */
++         * early kernel printf, rather than waiting for IOKit/vcattach.
++         *
++         * This used to require -v in the boot arguments. Without it the vc was
++         * never acquired at all: kPETextMode only records the mode and
++         * kPEAcquireScreen is the one that calls gc_enable(), and
++         * PE_init_printf(FALSE) skips vcattach() as well. gc_enabled therefore
++         * stayed FALSE, vcputc() returned on its first test, and the panel kept
++         * showing whatever the loader had left on it no matter what the kernel
++         * painted. */
 +        (void)switch_to_video_console();
 +        PE_initialize_console(&PE_state.video, kPETextMode);
 +        initialize_screen(NULL, kPEAcquireScreen);
