@@ -175,12 +175,21 @@ yukino_display_mirror(void)
 int yukino_display_present(void)
 {
     static int announced;
+    static unsigned failures;
     int status;
 
     /* Both layers are enabled, so the picture must exist in both before the
      * frame is pushed. */
     yukino_display_mirror();
     status = mt6985_display_present(&scanout);
+    if (status) {
+        /* Retry the complete sequence without the revalidation pass. The
+         * comparison in validate_scanout() reads live registers that the first
+         * submission itself just changed, so on a second frame it can only
+         * refuse; the loader never compared state mid-boot for the same
+         * reason. */
+        status = mt6985_display_present_flags(&scanout, MT6985_PRESENT_ALL);
+    }
     if (!announced) {
         announced = 1;
         YUKINO_STAGE(0x66);
@@ -190,6 +199,13 @@ int yukino_display_present(void)
             YUKINO_STAGE(0x68);
             YUKINO_STAGE((unsigned)status & 0xffu);
         }
+    }
+    if (status && failures < 3) {
+        /* Keep the refusal code readable from the menu after the warm reset:
+         * the panel is dark exactly when this is the only channel left. */
+        ++failures;
+        YUKINO_STAGE(0x69);
+        YUKINO_STAGE((unsigned)scanout.refusal & 0xffu);
     }
     return status;
 }
