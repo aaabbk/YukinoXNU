@@ -4,14 +4,40 @@
 #include <lk/xnu_trace.h>
 #include <lk/endian.h>
 
+/* One byte into the kernel's stage slot (0x480b0000 + 30 * 0x1000).
+ * The MMU and D-cache are off on this path, so the physical address is the one
+ * the next boot reads back. The kernel overwrites the whole record as soon as
+ * it publishes its first stage. */
+static void stage_note(unsigned char byte)
+{
+    volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x480b0000UL + 30UL * 0x1000UL);
+    header[1] = 0;
+    header[2] = 1;
+    ((volatile unsigned char *)header)[12] = byte;
+    header[0] = 0x47545359U;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
 _Noreturn void lk_xnu_enter(void *context)
 {
     const struct lk_xnu_boot *boot = context;
+    /* 0xfd: the menu really called into the handoff. Without this the next menu
+     * cannot tell "never entered" from "entered and refused". */
+    stage_note(0xfd);
     /* Two ways to prove the other CPUs are not going to wake up under XNU:
      * a retired SMP session, or the PSCI confirmation taken during prepare.
      * The single-CPU profile only ever has the second one. */
     int cpus_off = lk_smp_quiesced() || lk_smp_off_confirmed();
     if (!boot || !boot->ready || boot->status || boot->unavailable || !cpus_off) {
+        /* The watchdog is still armed here (the menu only disarms after a
+         * presented frame), so this branch ends in a warm reset. Leave the
+         * reason in the slot with its own byte instead of the reset looking
+         * exactly like a kernel that died. */
+        unsigned char why = !boot ? 1 :
+            !boot->ready ? 2 :
+            boot->status ? 3 :
+            boot->unavailable ? 4 : 5;
+        stage_note((unsigned char)(0xf0U | why));
         lk_puts("YukinoXNU: XNU handoff refused\n");
         for (;;) __asm__ volatile("wfe");
     }
@@ -62,20 +88,10 @@ _Noreturn void lk_xnu_enter(void *context)
         lk_puts("YukinoXNU: invalidated=");
         lk_putdec((end - base) >> 10); lk_puts(" KiB\n");
     }
-    {
-        /* Claim the kernel's stage slot before the jump with a single byte:
-         * 0xfe means "the loader handed off, the kernel has written nothing
-         * yet". The next menu can then tell three cases apart instead of one
-         * ambiguous blank row - the loader never jumped, the loader jumped and
-         * the kernel died before its first record, or the kernel's own marks.
-         * The kernel overwrites this as soon as it records its first stage. */
-        volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x480b0000UL + 30UL * 0x1000UL);
-        header[1] = 0;
-        header[2] = 1;
-        ((volatile unsigned char *)header)[12] = 0xfe;
-        header[0] = 0x47545359U;
-        __asm__ volatile("dsb sy" ::: "memory");
-    }
+    /* 0xfe: the handoff passed every precondition and the jump is next. The
+     * kernel overwrites the record as soon as it publishes its first stage, so
+     * "fe" on the next menu means the kernel died before that. */
+    stage_note(0xfe);
     lk_puts("YukinoXNU: entering XNU\n");
     lk_xnu_jump(boot->entry, boot->args, boot->stack_top);
 }
