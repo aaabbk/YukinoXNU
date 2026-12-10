@@ -25,10 +25,16 @@ static void draw_menu(struct lk_memu *menu)
     else lk_memu_render(menu);
     /* The previous boot's kernel leaves the stages it reached in sticky slot
      * 30. Draw them on one row above the key-hint band: ten hex bytes plus a
-     * short label fit one row, so this cannot wrap and cannot scroll away. */
+     * short label fit one row, so this cannot wrap and cannot scroll away.
+     *
+     * Always draw the row, even when the slot holds no record. "The menu shows
+     * nothing" used to be ambiguous between a kernel that wrote no stage and a
+     * slot that was never written at all, and that ambiguity cost several
+     * bring-up rounds. */
     const char *previous = lk_platform_previous_stages();
     struct lk_fb_console *fb = menu->render_context;
-    if (!previous || !previous[0] || !fb || !fb->pixels || !fb->rows) return;
+    if (!previous) previous = "prev kernel: none";
+    if (!previous[0] || !fb || !fb->pixels || !fb->rows) return;
     const lk_u32 column = fb->column, row = fb->row;
     fb->column = 0;
     /* The key-hint pill is erased with a black rectangle spanning H-114..H-30,

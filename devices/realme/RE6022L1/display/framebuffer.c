@@ -330,6 +330,11 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
          * the same number appeared for both attempts. */
 #ifdef LK_DISPLAY_SWEEP
         {
+            /* Slots 22/23, never 30: slot 30 is the kernel's stage ring, and a
+             * refused capture here used to overwrite it with this text. The
+             * next menu then found no magic and printed nothing at all, which
+             * read as "the kernel wrote no stages" when the kernel's record had
+             * in fact been destroyed by the loader. */
             char line[96];
             char *p = line;
             p = sw_str(p, "verdict ver=");
@@ -337,14 +342,14 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
             p = sw_str(p, " ref=");
             p = sw_dec(p, verified_refusal);
             *p = 0;
-            sw_note(30, line);
+            sw_note(22, line);
             p = line;
             p = sw_str(p, "verdict dt=");
             p = sw_dec(p, (lk_u32)(have_dt ? 0 : 9));
             p = sw_str(p, " ref=");
             p = sw_dec(p, (lk_u32)scanout.refusal);
             *p = 0;
-            sw_note(31, line);
+            sw_note(23, line);
         }
 #endif
         note_code(6, "refus", (lk_u32)scanout.refusal);

@@ -3621,7 +3621,7 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..c046b54 100644
+index 01ab93b..368b9c6 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
 @@ -1820,9 +1820,189 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
@@ -3864,22 +3864,30 @@ index 01ab93b..c046b54 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2378,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2378,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+    const int yukino_fb = yukino_console_prepare(yukino_checked_console_map);
-+    if (yukino_fb < 0) panic("YukinoXNU: final console mapping refused");
-+    /* One page for the stage ring, mapped while the safe mapper still exists. */
++    /* Map the stage ring before anything that can panic: it is the only
++     * channel that survives the warm reset, and a panic raised here used to
++     * happen while the slot was still NULL, so every mark was dropped and the
++     * next menu had nothing at all to show. */
 +    yukino_stage_slot = (volatile unsigned char *)
 +        yukino_checked_console_map(YUKINO_STAGE_SLOT_PA, PAGE_SIZE, 0);
++    const int yukino_fb = yukino_console_prepare(yukino_checked_console_map);
++    if (yukino_fb < 0) {
++        /* Silent by construction - there is no console yet - and fatal to the
++         * record above. Note it and keep booting; the caller skips activation
++         * when this is negative, so the console simply stays absent. */
++        yukino_stage(0x1b);
++    }
 +    yukino_trace_stage(14);
 +#endif
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2393,41 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2401,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3896,8 +3904,11 @@ index 01ab93b..c046b54 100644
 +    yukino_trace_values(0xfd, sctlr, tcr, cpacr);
 +    yukino_check_console_mappings(args);
 +    yukino_trace_stage(0x11);
-+    if (yukino_fb && yukino_console_activate() != 1)
-+        panic("YukinoXNU: final console activation failed");
++    if (yukino_fb > 0 && yukino_console_activate() != 1) {
++        /* Same reasoning as the prepare failure above: a panic here is silent
++         * and destroys the one record that outlives the reset. */
++        yukino_stage(0x1c);
++    }
 +    /* The capsule draws through the bootstrap identity mapping and has to
 +     * stop before TTBR0 is retired. Everything past that point is recorded in
 +     * the stage ring instead and printed later by the kernel's own console. */
@@ -3921,7 +3932,7 @@ index 01ab93b..c046b54 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2518,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2529,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -3936,7 +3947,7 @@ index 01ab93b..c046b54 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2640,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2651,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

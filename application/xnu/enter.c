@@ -62,6 +62,20 @@ _Noreturn void lk_xnu_enter(void *context)
         lk_puts("YukinoXNU: invalidated=");
         lk_putdec((end - base) >> 10); lk_puts(" KiB\n");
     }
+    {
+        /* Claim the kernel's stage slot before the jump with a single byte:
+         * 0xfe means "the loader handed off, the kernel has written nothing
+         * yet". The next menu can then tell three cases apart instead of one
+         * ambiguous blank row - the loader never jumped, the loader jumped and
+         * the kernel died before its first record, or the kernel's own marks.
+         * The kernel overwrites this as soon as it records its first stage. */
+        volatile lk_u32 *header = (volatile lk_u32 *)(lk_uptr)(0x480b0000UL + 30UL * 0x1000UL);
+        header[1] = 0;
+        header[2] = 1;
+        ((volatile unsigned char *)header)[12] = 0xfe;
+        header[0] = 0x47545359U;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
     lk_puts("YukinoXNU: entering XNU\n");
     lk_xnu_jump(boot->entry, boot->args, boot->stack_top);
 }
