@@ -1,6 +1,7 @@
 #include <lk/xnu.h>
 #include <lk/boot.h>
 #include <lk/log.h>
+#include <lk/platform.h>
 #include <lk/xnu_trace.h>
 #include <lk/endian.h>
 
@@ -24,6 +25,11 @@ _Noreturn void lk_xnu_enter(void *context)
     /* 0xfd: the menu really called into the handoff. Without this the next menu
      * cannot tell "never entered" from "entered and refused". */
     stage_note(0xfd);
+    /* Same fact in readable form. The binary record is what the menu decodes,
+     * but it is invisible to every text reader (build/pull-bootlog.sh greps
+     * YXNU: out of the ramoops window), so the handoff verdict would vanish
+     * whenever the menu path is the broken one. */
+    lk_platform_boot_note("xnu enter");
     /* Two ways to prove the other CPUs are not going to wake up under XNU:
      * a retired SMP session, or the PSCI confirmation taken during prepare.
      * The single-CPU profile only ever has the second one. */
@@ -38,6 +44,21 @@ _Noreturn void lk_xnu_enter(void *context)
             boot->status ? 3 :
             boot->unavailable ? 4 : 5;
         stage_note((unsigned char)(0xf0U | why));
+        {
+            /* A static table of string pointers would need R_AARCH64_ABS64
+             * relocations, which check-image.py rejects: the loader must stay
+             * position independent. Select the literal at the call site. */
+            const char *reason = "xnu refused";
+            switch (why) {
+            case 1: reason = "xnu refused no boot"; break;
+            case 2: reason = "xnu refused not ready"; break;
+            case 3: reason = "xnu refused status"; break;
+            case 4: reason = "xnu refused unavailable"; break;
+            case 5: reason = "xnu refused cpus off"; break;
+            default: break;
+            }
+            lk_platform_boot_note(reason);
+        }
         lk_puts("YukinoXNU: XNU handoff refused\n");
         for (;;) __asm__ volatile("wfe");
     }
@@ -92,6 +113,7 @@ _Noreturn void lk_xnu_enter(void *context)
      * kernel overwrites the record as soon as it publishes its first stage, so
      * "fe" on the next menu means the kernel died before that. */
     stage_note(0xfe);
+    lk_platform_boot_note("xnu jump");
     lk_puts("YukinoXNU: entering XNU\n");
     lk_xnu_jump(boot->entry, boot->args, boot->stack_top);
 }

@@ -34,13 +34,22 @@ static void draw_menu(struct lk_memu *menu)
     const char *previous = lk_platform_previous_stages();
     struct lk_fb_console *fb = menu->render_context;
     if (!previous) previous = "prev kernel: none";
-    if (!previous[0] || !fb || !fb->pixels || !fb->rows) return;
+    if (!fb || !fb->pixels || !fb->rows) return;
     const lk_u32 column = fb->column, row = fb->row;
     fb->column = 0;
     /* The key-hint pill is erased with a black rectangle spanning H-114..H-30,
-     * which covers the last row's right half when the hint times out. Keep this
-     * line four rows higher, above that band. */
-    fb->row = fb->rows > 6 ? fb->rows - 5 : 0;
+     * which covers the last row's right half when the hint times out. Keep
+     * these lines above that band.
+     *
+     * The boot counter goes on its own row because it answers a different
+     * question than the kernel stages do: whether this window survives the
+     * reset at all. A row that only ever says "none" cannot tell "the kernel
+     * wrote nothing" from "the SoC reloaded this region from scratch". */
+    const lk_u32 first = fb->rows > 7 ? fb->rows - 6 : 0;
+    const char *boot = lk_platform_boot_note_text();
+    fb->row = first;
+    lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
+    fb->row = first + 1;
     lk_simplefb_puts(previous, fb);
     fb->column = column;
     fb->row = row;

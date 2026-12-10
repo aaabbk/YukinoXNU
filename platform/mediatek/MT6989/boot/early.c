@@ -65,6 +65,12 @@ static void paint_legacy(lk_u32 color)
  * Runs from the entry stub before BSS exists: no globals, no libc. */
 #define PSTORE_SLOT_BASE 0x480b0000UL
 #define PSTORE_SLOT_STRIDE 0x1000UL
+/* The kernel's ring is 64 entries (YUKINO_STAGE_RING in arm_vm_init.c) but
+ * this reader used to refuse anything longer than 32 and report "no record".
+ * Adding stage marks therefore turned a perfectly good record into "none",
+ * which reads exactly like "the kernel never wrote anything". Keep the two
+ * limits equal; the data area is a 4 KiB page, so 64 bytes is nothing. */
+#define PSTORE_STAGE_MAX 64U
 
 static void pstore_slot_write(lk_u32 slot, const char *text, lk_u32 limit, int tag)
 {
@@ -176,7 +182,7 @@ const char *lk_platform_previous_stages(void)
         (const volatile lk_u32 *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
     if (header[0] != 0x47545359U) return 0;
     unsigned n = header[2];
-    if (n > 32 || n == 0) return 0;
+    if (n > PSTORE_STAGE_MAX || n == 0) return 0;
     const volatile unsigned char *data = (const volatile unsigned char *)header + 12;
     /* The tail is where a boot stops: show the last ten, never the first. Ten
      * covers the whole pointer probe and still fits one menu row. */
@@ -188,6 +194,97 @@ const char *lk_platform_previous_stages(void)
         text[at++] = ' ';
         text[at++] = "0123456789abcdef"[(data[i] >> 4) & 15];
         text[at++] = "0123456789abcdef"[data[i] & 15];
+    }
+    text[at] = 0;
+    return text;
+}
+
+/* Boot counter, slot 31. The number lives in header[1], which the text slots
+ * never use, so appending a handoff verdict does not disturb it.
+ *
+ * The reason this exists at all: "the sticky slot is empty" has two completely
+ * different causes - nothing was ever written, or the SoC reloaded the region
+ * from scratch when the reset happened - and a single byte cannot tell them
+ * apart. A number that grows across resets can. The stored text keeps the
+ * YXNU: prefix so build/pull-bootlog.sh finds it in the ramoops window too,
+ * which gives the adb path and the menu path the same bytes. */
+#define PSTORE_BOOT_SLOT 31UL
+
+static volatile lk_u32 *boot_slot(void)
+{
+    return (volatile lk_u32 *)(lk_uptr)(PSTORE_SLOT_BASE + PSTORE_BOOT_SLOT * PSTORE_SLOT_STRIDE);
+}
+
+static void boot_slot_text(volatile lk_u32 *header, const char *text)
+{
+    volatile unsigned char *data = (volatile unsigned char *)header + 12;
+    lk_u32 length = 0;
+    while (text && text[length] && length < 200) {
+        data[length] = (unsigned char)text[length];
+        ++length;
+    }
+    header[2] = length;
+    header[0] = 0x43474244U;
+#if defined(__aarch64__)
+    __asm__ volatile("dsb sy" ::: "memory");
+#endif
+}
+
+static lk_u32 append_decimal(char *text, lk_u32 at, lk_u32 value)
+{
+    char digits[10];
+    lk_u32 count = 0;
+    do { digits[count++] = (char)('0' + value % 10U); value /= 10U; } while (value);
+    while (count) text[at++] = digits[--count];
+    return at;
+}
+
+lk_u32 lk_platform_boot_cycle(void)
+{
+    volatile lk_u32 *header = boot_slot();
+    lk_u32 count = (header[0] == 0x43474244U) ? header[1] : 0;
+    count = (count >= 9999U) ? 1U : count + 1U;
+    header[1] = count;
+    char text[24];
+    lk_u32 at = 0;
+    const char *head = "YXNU:boot #";
+    while (head[at]) { text[at] = head[at]; ++at; }
+    at = append_decimal(text, at, count);
+    text[at] = 0;
+    boot_slot_text(header, text);
+    return count;
+}
+
+void lk_platform_boot_note(const char *text)
+{
+    volatile lk_u32 *header = boot_slot();
+    if (header[0] != 0x43474244U) return;
+    char line[208];
+    lk_u32 at = 0;
+    const char *head = "YXNU:boot #";
+    while (head[at]) { line[at] = head[at]; ++at; }
+    at = append_decimal(line, at, header[1]);
+    if (at < sizeof(line) - 2) line[at++] = ' ';
+    for (lk_u32 i = 0; text && text[i] && at < sizeof(line) - 1; ++i) line[at++] = text[i];
+    line[at] = 0;
+    boot_slot_text(header, line);
+}
+
+const char *lk_platform_boot_note_text(void)
+{
+    static char text[224];
+    const volatile lk_u32 *header = boot_slot();
+    if (header[0] != 0x43474244U) return 0;
+    unsigned n = header[2];
+    if (!n || n > 200) return 0;
+    const volatile unsigned char *data = (const volatile unsigned char *)header + 12;
+    lk_u32 at = 0;
+    const char *head = "prev ";
+    while (head[at]) { text[at] = head[at]; ++at; }
+    for (unsigned i = 0; i < n && at < sizeof(text) - 1; ++i) {
+        /* Drop the storage prefix: the row already says "prev". */
+        if (i < 5) continue;
+        text[at++] = (char)data[i];
     }
     text[at] = 0;
     return text;

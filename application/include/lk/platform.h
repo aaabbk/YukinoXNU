@@ -62,6 +62,17 @@ int lk_platform_display_last_present(void);
  * short line, or NULL when that slot holds no record. The loader reads it
  * directly: the page is plain DRAM and the loader runs untranslated. */
 const char *lk_platform_previous_stages(void);
+/* Boot counter kept in its own sticky slot. The loader increments it before
+ * the menu and appends whatever the handoff decided, so the next menu answers
+ * two questions that no single byte can: does this window survive the reset at
+ * all (the number grows), and did the handoff even run (the text is there).
+ * Without the number an empty slot is ambiguous between "nothing was written"
+ * and "the SoC reloaded the region from scratch". */
+lk_u32 lk_platform_boot_cycle(void);
+/* Append one word to the boot counter line, keeping the number. */
+void lk_platform_boot_note(const char *text);
+/* The counter line as one short string, or NULL when the slot has no record. */
+const char *lk_platform_boot_note_text(void);
 /* Words the platform observed when it handled the AP watchdog, so a reset that
  * happens mid-probe can be explained from the next boot's persistent note. */
 int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);

@@ -581,6 +581,9 @@ _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
     lk_platform_stage(1, "main");
     lk_log_init();
     lk_platform_stage(2, "log_init");
+    /* Before anything that can block: this number is the only evidence that
+     * the sticky window survived the reset that ended the previous run. */
+    (void)lk_platform_boot_cycle();
     lk_puts("YukinoXNU Booted\n");
     lk_platform_stage(3, "first_puts");
     lk_cpu_enable_icache(exception_level);
