@@ -1,9 +1,56 @@
-# 早期存储探测：bsd_init 之前把 UFS 拉起来，让启动日志落进 xnu 的 Log 窗口。
-# 走到这里说明 KMEM/ZALLOC/THREAD_CALL/SYSCTL 相都已完成，不硬推启动相。
+# 早期存储探测：在 bsd_init 之前把 UFS 拉起来，让启动日志落进 xnu 的 Log 窗口。
+# 三处调用，按"离卡点越来越远"排序：SYSCTL 相之后（PE_init_iokit 之前，中断仍关，
+# 驱动是忙等轮询）、spllo 之后（中断已开）、bsd_init 之前。探针自身有 hw_tried，
+# 后两遍只会补记 U1 already tried。
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
-@@ -1003,6 +1003,17 @@
+@@ -891,6 +891,23 @@
+ 
+ 	kernel_startup_initialize_upto(STARTUP_SUB_SYSCTL);
+ 
++#ifdef YUKINO_EARLY_STORAGE
++	{
++		extern void yukino_storage_early_probe(void);
++		extern void yukino_stage(unsigned stage);
++		/* 最早的一遍：在 PE_init_iokit() 之前、EARLY_BOOT 相之前。
++		 *
++		 * 中断这时还没开，但 UFS 状态机是忙等轮询（platform 下 ufs.c 的
++		 * delay() 自旋，transfer 靠 doorbell/AHIT 轮询），不需要中断。
++		 * 放这么早只有一个理由：启动循环最后一条 lockdown_mode_init
++		 * 就在 EARLY_BOOT 相里，它一卡，后面所有代码（包括 spllo 之后
++		 * 的探针）都不会跑。先把日志写进 Log 窗口，再谈别的。 */
++		yukino_stage(0xb5);
++		yukino_storage_early_probe();
++		yukino_stage(0xb6);
++	}
++#endif
++
+ 	/*
+ 	 * Initialize the globals used for permuting kernel
+ 	 * addresses that may be exported to userland as tokens
+@@ -930,6 +947,20 @@
+ 	yukino_boot_step(0x92, "T2 spllo");
+ #endif
+ 
++#ifdef YUKINO_EARLY_STORAGE
++	{
++		extern void yukino_storage_early_probe(void);
++		extern void yukino_stage(unsigned stage);
++		/* 一切都就绪（中断开了、线程有了、KMEM/ZALLOC/SYSCTL 都跑完），
++		 * 但屏幕还没接管：UFS、GPT、日志窗口都不需要画面，而
++		 * initialize_screen 是眼下最可疑的卡点。放在它前面，即使接屏
++		 * 卡死，Log 窗口里也已经有整份启动日志，可以直接读盘取证。 */
++		yukino_stage(0xb3);
++		yukino_storage_early_probe();
++		yukino_stage(0xb4);
++	}
++#endif
++
+ 	/*
+ 	 * This will start displaying progress to the user, start as early as possible
+ 	 */
+@@ -1091,6 +1122,18 @@
  	 *	Start the user bootstrap.
  	 */
  #ifdef  MACH_BSD
@@ -11,8 +58,9 @@ diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
 +	{
 +		extern void yukino_storage_early_probe(void);
 +		extern void yukino_stage(unsigned stage);
-+		/* 走到这里 KMEM/ZALLOC/THREAD_CALL/SYSCTL 相都已就绪、BSD 还没开始：
-+		 * 把 UFS 拉起来并落一次启动日志。硬推 STARTUP_SUB_KMEM 会整机卡死。 */
++		/* 第二遍。第一遍在 spllo() 之后、initialize_screen() 之前，
++		 * 那次负责把日志落盘；这里再叫一次只用来确认"走得到 bsd_init"。
++		 * 探针自己有 hw_tried 保护，第二遍只会补记一行 U1 already tried。 */
 +		yukino_stage(0xb0);
 +		yukino_storage_early_probe();
 +		yukino_stage(0xb1);

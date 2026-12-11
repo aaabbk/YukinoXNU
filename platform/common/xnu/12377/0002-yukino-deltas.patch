@@ -434,6 +434,55 @@ index 2d28e41..d139869 100644
  	/* Ensure static trust caches have been initialized */
  	if (trust_cache_static_init == false) {
  		panic("attempted to query static trust cache capabilities without init");
+diff --git a/bsd/kern/lockdown_mode.c b/bsd/kern/lockdown_mode.c
+index 1c104b3..538853a 100644
+--- a/bsd/kern/lockdown_mode.c
++++ b/bsd/kern/lockdown_mode.c
+@@ -26,8 +26,20 @@
+ #include <IOKit/IOPlatformExpert.h>
+ #include <IOKit/IOKitKeysPrivate.h>
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* 这条启动项是整个启动循环的最后一条（EARLY_BOOT / RANK_LAST）。2026-12 的
++ * v30 记录显示路标停在"跳进条目函数"前最后一笔（0x48），之后整机就没了；
++ * 这里把 NVRAM 读、打印、加锁三步拆开，卡在哪一步菜单能直接读出来。 */
++extern void yukino_stage(unsigned stage);
++extern void yukino_trace_log(const char *fmt, ...);
++#define YUKINO_LDM_STEP(n, s) do { yukino_stage(n); yukino_trace_log(s); } while (0)
++#else
++#define YUKINO_LDM_STEP(n, s) do { } while (0)
++#endif
++
+ static const char * kLockdownModeNVRAMVariableKey = kIOKitSystemGUID ":ldm";
+ 
++
+ #pragma mark Initialization
+ 
+ static LCK_GRP_DECLARE(lockdown_mode_init_lck_grp, "lockdown_mode_init_lock");
+@@ -44,15 +56,22 @@ __startup_func
+ void
+ lockdown_mode_init(void)
+ {
+-	if (!PEReadNVRAMBooleanProperty(kLockdownModeNVRAMVariableKey, &lockdown_mode_state)) {
++	boolean_t nvram_ok;
++
++	YUKINO_LDM_STEP(0x81, "L1 ldm nvram\n");
++	nvram_ok = PEReadNVRAMBooleanProperty(kLockdownModeNVRAMVariableKey, &lockdown_mode_state);
++	YUKINO_LDM_STEP(0x82, "L2 ldm read\n");
++	if (!nvram_ok) {
+ 		printf("lockdown_mode: error getting state from nvram\n");
+ 	}
+ 	printf("lockdown_mode: lockdown mode in nvram is %s\n", lockdown_mode_state ? "on" : "off");
++	YUKINO_LDM_STEP(0x83, "L3 ldm print\n");
+ 
+ 	lck_mtx_lock(&lockdown_mode_init_mtx);
+ 	lockdown_mode_init_done = 1;
+ 	wakeup(&lockdown_mode_init_done);
+ 	lck_mtx_unlock(&lockdown_mode_init_mtx);
++	YUKINO_LDM_STEP(0x84, "L4 ldm done\n");
+ }
+ 
+ #if defined (__i386__) || defined (__x86_64__)
 diff --git a/bsd/kern/mach_loader.c b/bsd/kern/mach_loader.c
 index 18cc33d..4ba8e4b 100644
 --- a/bsd/kern/mach_loader.c
@@ -6244,7 +6293,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..84839c5 100644
+index c977c98..dfab6e2 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6351,10 +6400,56 @@ index c977c98..84839c5 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -820,6 +908,35 @@ kernel_bootstrap_thread(void)
+@@ -696,6 +784,25 @@ SECURITY_READ_ONLY_LATE(vm_offset_t) vm_kernel_addrperm_ext;
+ SECURITY_READ_ONLY_LATE(uint64_t) vm_kernel_addrhash_salt;
+ SECURITY_READ_ONLY_LATE(uint64_t) vm_kernel_addrhash_salt_ext;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++extern void yukino_stage(unsigned stage);
++extern void yukino_trace_log(const char *fmt, ...);
++/* 启动相之间的路标：一格粘性槽字节 + 一行人能读的文字。
++ *
++ * 为什么需要：启动循环跑完之后到 bsd_init 之间这一段，原本一个路标都没有，
++ * 卡在那里时菜单只能显示循环的尾巴（s12 a6..ad），看起来和"循环都没跑完"
++ * 一模一样。逐段插桩之后，最后一行就是答案。
++ *
++ * 文字行控制在 20 字符以内：菜单那个方块只有 8 行、每行 42 列，超了会折行
++ * 把整块顶到黑色提示遮罩里去。 */
++static inline void
++yukino_boot_step(unsigned stage, const char *text)
++{
++	yukino_stage(stage);
++	yukino_trace_log("%s\n", text);
++}
++#endif
++
+ /*
+  * Now running in a thread.  Kick off other services,
+  * invoke user bootstrap, enter pageout loop.
+@@ -810,22 +917,64 @@ kernel_bootstrap_thread(void)
+ 	 */
+ 	kernel_startup_initialize_upto(STARTUP_SUB_EARLY_BOOT);
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x91, "T1 loop end");
++#endif
++
+ #if SCHED_HYGIENE_DEBUG
+ 	// Reset interrupts masked timeout before we enable interrupts
+ 	ml_spin_debug_clear_self();
+ #endif
+ 	(void) spllo();         /* Allow interruptions */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x92, "T2 spllo");
++#endif
+ 
+ 	/*
  	 * This will start displaying progress to the user, start as early as possible
  	 */
  	initialize_screen(NULL, kPEAcquireScreen);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x93, "T3 screen");
++#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		/* Acquiring the screen resets the grid and clears it, which wipes the
@@ -6387,7 +6482,16 @@ index c977c98..84839c5 100644
  
  	/*
  	 *	Initialize the shared region module.
-@@ -863,6 +980,11 @@ kernel_bootstrap_thread(void)
+ 	 */
+ 	vm_commpage_init();
+ 	vm_commpage_text_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x94, "T4 commpage");
++#endif
+ 
+ #if CONFIG_MACF
+ 	kernel_bootstrap_log("mac_policy_initmach");
+@@ -863,11 +1012,19 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
@@ -6399,6 +6503,61 @@ index c977c98..84839c5 100644
  	/* Initialize the runtime for the trust cache interface */
  	trust_cache_runtime_init();
  
+ 	/* Load the static and engineering trust caches */
+ 	load_static_trust_cache();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x9a, "T5 trustcache");
++#endif
+ 
+ 	kernel_startup_initialize_upto(STARTUP_SUB_LOCKDOWN);
+ 
+@@ -879,6 +1036,9 @@ kernel_bootstrap_thread(void)
+ 	 */
+ 	kernel_bootstrap_log("OSKextRemoveKextBootstrap");
+ 	OSKextRemoveKextBootstrap();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x9b, "T6 oskext");
++#endif
+ 
+ #if SOCKETS
+ 	/*
+@@ -890,6 +1050,9 @@ kernel_bootstrap_thread(void)
+ 	/* No changes to kernel text and rodata beyond this point. */
+ 	kernel_bootstrap_log("machine_lockdown");
+ 	machine_lockdown();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x9c, "T7 machlock");
++#endif
+ 
+ #ifdef CONFIG_XNUPOST
+ 	kern_return_t result = kernel_list_tests();
+@@ -903,17 +1066,26 @@ kernel_bootstrap_thread(void)
+ #ifdef  IOKIT
+ 	kernel_bootstrap_log("PE_lockdown_iokit");
+ 	PE_lockdown_iokit();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x9d, "T8 pelock");
++#endif
+ #endif
+ 	/*
+ 	 * max_cpus must be nailed down by the time PE_lockdown_iokit() finishes,
+ 	 * at the latest
+ 	 */
+ 	vm_set_restrictions(machine_info.max_cpus);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x9e, "T9 vmrestrict");
++#endif
+ 
+ 
+ #if KPERF
+ 	kperf_init_early();
+ #endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x9f, "Ta kperf");
++#endif
+ 
+ 	/*
+ 	 *	Start the user bootstrap.
 diff --git a/osfmk/kern/static_if_common.c b/osfmk/kern/static_if_common.c
 index 1e553d6..b668e23 100644
 --- a/osfmk/kern/static_if_common.c
