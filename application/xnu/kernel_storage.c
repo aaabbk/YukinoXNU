@@ -344,7 +344,7 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
         storage.disk=(struct lk_block){NULL,partition.count,disk.size,partition_read,NULL,NULL};
         /* Log 窗口的写权限单独 armed：只允许写这一段，根窗口仍只读。 */
         if (storage.log_blocks && !storage.source.write && !storage.root_rw) {
-            int lerr=lk_ufs_device_enable_writes(&storage.ufs,&storage.source,
+            int lerr=lk_ufs_device_enable_writes(storage.source.context,&storage.source,
                                                 storage.log_first,storage.log_blocks);
             printf("YukinoXNU: SHNGROOT log-window arm first=%llu blocks=%llu status=%d\n",
                 storage.log_first,storage.log_blocks,lerr);
