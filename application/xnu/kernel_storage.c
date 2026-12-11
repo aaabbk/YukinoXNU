@@ -60,6 +60,7 @@ static struct {
     lk_u64 log_first, log_blocks;
     unsigned log_bytes;
     int log_armed;
+    int log_sync_error;
     int virtio_used, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
 } storage;
@@ -792,6 +793,18 @@ int yukino_storage_log_write(unsigned long long offset,const void *data,unsigned
     lck_mtx_lock(&storage_lock);
     int error=storage.source.write(storage.source.context,
         storage.log_first+(offset>>12),bytes>>12,data);
+    /* UFS 设备有自己的写缓存：WRITE 被确认只代表数据进了设备缓存，不代表
+     * 进了闪存。日志是拿来跨热复位取证的，不刷缓存等于没写——v32 上
+     * "B armed" 之后整块窗口读回全零，就是栽在这里。SYNCHRONIZE CACHE
+     * (0x35) 把缓存落到介质，代价是一次几毫秒。
+     *
+     * 刷缓存失败不当作写失败：某些颗粒不支持 0x35，那时至少 WRITE 还在，
+     * 读回可能会对（走缓存），真正的判据留给跨复位那次读。错误单独记在
+     * storage.log_sync_error 里给菜单看。 */
+    if(!error && storage.source.flush){
+        int flushed=storage.source.flush(storage.source.context);
+        if(flushed) storage.log_sync_error=native_error(flushed);
+    }
     lck_mtx_unlock(&storage_lock);
     return native_error(error);
 }
@@ -814,6 +827,11 @@ int yukino_storage_log_verify(void)
 unsigned yukino_storage_log_bytes(void)
 {
     return storage.log_armed ? storage.log_bytes : 0;
+}
+
+int yukino_storage_log_sync_error(void)
+{
+    return storage.log_sync_error;
 }
 int yukino_storage_log_ready(void)
 {
@@ -853,7 +871,8 @@ void yukino_storage_early_probe(void)
     if(yukino_bootlog_ready()){
         extern unsigned yukino_bootlog_cursor(void);
         int ferr=yukino_bootlog_flush();
-        yukino_trace_log("B flush st=%d cur=%u\n",ferr,yukino_bootlog_cursor());
+        yukino_trace_log("B flush st=%d sync=%d cur=%u\n",ferr,
+            yukino_storage_log_sync_error(),yukino_bootlog_cursor());
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
             yukino_storage_log_bytes());
     }
