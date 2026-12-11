@@ -6523,7 +6523,7 @@ index 147488f..7e580f3 100644
  		should_swap = true;
  		vmcs_stats.thrashing_detected++;
 diff --git a/osfmk/vm/vm_kern.c b/osfmk/vm/vm_kern.c
-index 34de1af..34daf45 100644
+index 34de1af..f705cd0 100644
 --- a/osfmk/vm/vm_kern.c
 +++ b/osfmk/vm/vm_kern.c
 @@ -94,6 +94,9 @@
@@ -6548,7 +6548,131 @@ index 34de1af..34daf45 100644
  		kmr.kmr_ptr = vm_memtag_generate_and_store_tag(kmr.kmr_ptr, req_newsize);
  		kasan_tbi_retag_unused_space(kmr.kmr_ptr, newsize, req_newsize);
  #endif /* KASAN_TBI */
-@@ -3294,13 +3302,45 @@ __startup_func
+@@ -3148,6 +3156,14 @@ kmem_scramble_ranges(void)
+ 	 * could overflow into the heap.
+ 	 */
+ 	kext_alloc_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xdb);
++		yukino_trace_log("K4 kext_alloc\n");
++	}
++#endif
+ 
+ 	/*
+ 	 * Eat a random amount of kernel_map to fuzz subsequent heap, zone and
+@@ -3159,11 +3175,27 @@ kmem_scramble_ranges(void)
+ 	 * do not admit this address to be part of any zone submap.
+ 	 */
+ 	km_range = kmem_fuzz_start();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xdc);
++		yukino_trace_log("K5 fuzz\n");
++	}
++#endif
+ 
+ 	/*
+ 	 * Add claims for ptr and data kmem ranges
+ 	 */
+ 	kmem_add_extra_claims(km_range);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xdd);
++		yukino_trace_log("K6 claims\n");
++	}
++#endif
+ 
+ 	/*
+ 	 * Minimally verify that our placer will be able to resolve the constraints
+@@ -3186,15 +3218,38 @@ kmem_scramble_ranges(void)
+ 			panic("Cannot place with a max_address constraint");
+ 		}
+ 	}
+-
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xde);
++		yukino_trace_log("K7 verify\n");
++	}
++#endif
+ 
+ 	/*
+ 	 * Shuffle registered claims
+ 	 */
+ 	assert(kmem_claim_count < UINT16_MAX);
+ 	kmem_shuffle_claims();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xdf);
++		yukino_trace_log("K8 shuffle\n");
++	}
++#endif
+ 
+ 	vm_map_ilk_lock(kernel_map);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xe5);
++		yukino_trace_log("K9 ilk lock\n");
++	}
++#endif
+ 
+ 	/*
+ 	 * Apply restrictions and determine range for each claim
+@@ -3238,6 +3293,15 @@ kmem_scramble_ranges(void)
+ 		km_range.min_address += sp_size;
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xe6);
++		yukino_trace_log("Ka restrict\n");
++	}
++#endif
++
+ 	/*
+ 	 * We have settled on the ranges, now create temporary entries for the
+ 	 * claims
+@@ -3264,7 +3328,24 @@ kmem_scramble_ranges(void)
+ 		}
+ 	}
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xe7);
++		yukino_trace_log("Kb tempent\n");
++	}
++#endif
++
+ 	vm_map_ilk_unlock(kernel_map);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xe8);
++		yukino_trace_log("Kc done\n");
++	}
++#endif
+ 
+ #if DEBUG || DEVELOPMENT
+ 	for (uint32_t i = 0; i < kmem_claim_count; i++) {
+@@ -3294,13 +3375,45 @@ __startup_func
  static void
  kmem_range_init(void)
  {
