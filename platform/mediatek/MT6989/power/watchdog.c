@@ -8,21 +8,22 @@
 #define WDT_LENGTH 0x04
 #define WDT_LENGTH_KEY 0x8U
 #define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
-/* Twenty seconds is a deliberate diagnostic budget, not the hardware default.
- * The reload is owned by frame submission: lk_device_framebuffer_present()
- * pets the counter, so a path that keeps putting frames on the panel stays
- * alive and a path that stops drawing is reset by the SoC. The window has to
- * be long enough to read a screen of stage marks off the panel by eye and
- * still be shorter than a human's patience for unplugging the phone. Twenty
- * seconds was chosen for that, and it is also what makes the handoff honest:
- * a core that dies the instant it enables translation cannot pet anything, so
- * the reset - not a silent freeze - is what returns the log to the next boot.
- * A warm reset keeps DRAM, which is the only way the sticky notes survive. */
+/* Ten seconds is a deliberate diagnostic budget, not the hardware default
+ * (the vendor loader used ~10 s). The reload is owned by frame submission:
+ * lk_device_framebuffer_present() pets the counter, so a path that keeps
+ * putting frames on the panel stays alive and a path that stops drawing is
+ * reset by the SoC. Nothing pets the dog after the jump, so a hung kernel
+ * always costs the full window before the warm reset that returns the
+ * evidence - 20 s was too long to wait on every failed flash, hence 10 s on
+ * 2026-12-11 at the owner's request. The log flushes every 500 ms, so ten
+ * seconds is still far more than the boot log needs to reach disk. The reset,
+ * not a silent freeze, is what returns the record; a warm reset keeps DRAM,
+ * which is the only way the sticky notes survive. */
 /* The window the loader arms before a boot entry. It has to outlast any
  * diagnostic hold the kernel takes after the console exists (YUKINO_HOLD_SECONDS),
- * because nothing in the loader pets the dog after the jump. */
+ * which is what device.mk adds on top of this default. */
 #ifndef LK_WDT_ARM_SECONDS
-#define LK_WDT_ARM_SECONDS 20U
+#define LK_WDT_ARM_SECONDS 10U
 #endif
 #define WDT_ARM_SECONDS ((lk_u32)LK_WDT_ARM_SECONDS)
 #include <lk/fdt.h>
