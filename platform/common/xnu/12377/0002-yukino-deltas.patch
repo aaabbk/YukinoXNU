@@ -6523,7 +6523,7 @@ index 147488f..7e580f3 100644
  		should_swap = true;
  		vmcs_stats.thrashing_detected++;
 diff --git a/osfmk/vm/vm_kern.c b/osfmk/vm/vm_kern.c
-index 34de1af..f705cd0 100644
+index 34de1af..3c31f93 100644
 --- a/osfmk/vm/vm_kern.c
 +++ b/osfmk/vm/vm_kern.c
 @@ -94,6 +94,9 @@
@@ -6591,7 +6591,7 @@ index 34de1af..f705cd0 100644
  
  	/*
  	 * Minimally verify that our placer will be able to resolve the constraints
-@@ -3186,15 +3218,38 @@ kmem_scramble_ranges(void)
+@@ -3186,15 +3218,44 @@ kmem_scramble_ranges(void)
  			panic("Cannot place with a max_address constraint");
  		}
  	}
@@ -6628,10 +6628,59 @@ index 34de1af..f705cd0 100644
 +		yukino_trace_log("K9 ilk lock\n");
 +	}
 +#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("map %llx %llx n=%u\n", (unsigned long long)vm_map_min(kernel_map), (unsigned long long)vm_map_max(kernel_map), (unsigned)kmem_claim_count);
++	}
++#endif
  
  	/*
  	 * Apply restrictions and determine range for each claim
-@@ -3238,6 +3293,15 @@ kmem_scramble_ranges(void)
+@@ -3210,9 +3271,21 @@ kmem_scramble_ranges(void)
+ 		bool is_last = (i == kmem_claim_count - 1);
+ 		vm_map_offset_t hole_size, sp_size;
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("C%u %s\n", i, sp.kc_name ? sp.kc_name : "?");
++	}
++#endif
+ 		hole_size = vm_map_store_lookup_hole(kernel_map,
+ 		    km_range.min_address, vm_map_max(kernel_map));
+ 		sp_size   = kmem_claim_to_allocation_size(sp.kc_size, is_last);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("  h%llx s%llx\n", (unsigned long long)hole_size, (unsigned long long)sp_size);
++	}
++#endif
+ 
+ 		if (hole_size < sp_size) {
+ 			panic("kmem_range_init: vm_map_store_lookup_hole() "
+@@ -3225,7 +3298,20 @@ kmem_scramble_ranges(void)
+ 		 */
+ 		if (sp_range->min_address &&
+ 		    sp_range->min_address < km_range.min_address) {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("  Ra\n");
++	}
++#endif
+ 			kmem_readjust_ranges(i);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("  Rb\n");
++	}
++#endif
++
+ 		} else {
+ 			/*
+ 			 * Though the actual allocated space may be larger, provide only the
+@@ -3238,6 +3324,15 @@ kmem_scramble_ranges(void)
  		km_range.min_address += sp_size;
  	}
  
@@ -6647,7 +6696,7 @@ index 34de1af..f705cd0 100644
  	/*
  	 * We have settled on the ranges, now create temporary entries for the
  	 * claims
-@@ -3264,7 +3328,24 @@ kmem_scramble_ranges(void)
+@@ -3264,7 +3359,24 @@ kmem_scramble_ranges(void)
  		}
  	}
  
@@ -6672,7 +6721,7 @@ index 34de1af..f705cd0 100644
  
  #if DEBUG || DEVELOPMENT
  	for (uint32_t i = 0; i < kmem_claim_count; i++) {
-@@ -3294,13 +3375,45 @@ __startup_func
+@@ -3294,13 +3406,45 @@ __startup_func
  static void
  kmem_range_init(void)
  {
