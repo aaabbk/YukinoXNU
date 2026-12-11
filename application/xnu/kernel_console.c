@@ -48,8 +48,13 @@ int yukino_console_ready(void)
     return ready;
 }
 
+extern void yukino_watchdog_pet(void);
+
 int yukino_console_present(void)
 {
+    /* 画面提交 = 活着的证据：顺手喂一口看门狗（MTK TOPRGU WDT_RESTART）。
+     * 与装载器同一契约——不推帧就没人续命，20 秒后热复位把记录带回来。 */
+    yukino_watchdog_pet();
     if (!ready) return 0; /* Ordinary continuously scanned framebuffer. */
     if (__atomic_exchange_n(&busy,1,__ATOMIC_ACQUIRE)) return -1;
 #if defined(__aarch64__)

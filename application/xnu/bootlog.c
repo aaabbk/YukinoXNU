@@ -30,7 +30,6 @@
 /* bsd/libkern/libkern.h 的声明在本构建顺序里未必先被看到，显式再声明一次 */
 extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
 extern void yukino_trace_log(const char *fmt, ...);
-extern void yukino_watchdog_pet(void);
 
 static char ring[BOOTLOG_RING_BYTES];
 static volatile unsigned ring_head, ring_tail;      /* 单调计数，模 RING 取位置 */
@@ -137,7 +136,6 @@ static void log_worker(void *parameter, wait_result_t result)
     (void)result;
     for (;;) {
         flush_pending(1);
-        yukino_watchdog_pet();               /* 双保险：刷盘线程活着也顺手续命 */
         /* 日志区写满之后仍然每 10 秒试一次（新 boot 会重置 cursor）。
          * 线程不退出：BSD 侧看不到 thread_terminate 的私有声明。
          *
