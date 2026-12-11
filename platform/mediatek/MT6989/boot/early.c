@@ -11,10 +11,11 @@
  * "the picture moved" is the liveness proof, so a core that dies mid-handoff
  * cannot accidentally keep the watchdog fed.
  *
- * The window is WDT_ARM_SECONDS = 120 s (watchdog.c, 2026-12-11): a 10 s window
- * reset the kernel mid-boot while it was still in IOKit, so the window now has
- * to outlast a whole kernel boot. A warm reset keeps DRAM, which is the only
- * way the persistent notes survive: a forced power-key reset can drop them.
+ * The window is WDT_ARM_SECONDS = 30 s (watchdog.c, 2026-12-11): 10 s cut the
+ * kernel off mid-IOKit, and nothing pets the dog after the jump (the loader's
+ * frame submission is gone, the kernel never touches TOPRGU). A warm reset
+ * keeps DRAM, which is the only way the persistent notes survive: a forced
+ * power-key reset can drop them.
  *
  * The menu is the one place allowed to wait indefinitely, so console.c clears
  * the counter once a frame has actually been accepted, and re-arms it on the

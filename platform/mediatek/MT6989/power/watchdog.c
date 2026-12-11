@@ -8,20 +8,19 @@
 #define WDT_LENGTH 0x04
 #define WDT_LENGTH_KEY 0x8U
 #define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
-/* Two minutes: the boot now runs all the way into IOKit, and a ten second
- * window cut it off mid-flight (2026-12-11, v23: the kernel was reset by the
- * watchdog while still booting, not hung). Nothing pets the dog after the
- * jump, so the window is the only thing that decides how far a boot can get;
- * for bring-up it has to outlast the whole kernel boot, not just the console.
- * The cost is that a genuinely hung kernel takes the full window to reset,
- * so shrink this again once the boot reaches userland or a petted path exists.
+/* Thirty seconds. The reload is owned by the loader's frame submission, which
+ * only exists while the loader runs: once the kernel is jumped to, nothing
+ * pets the dog at all (the kernel deliberately never touches TOPRGU), so the
+ * window is a plain countdown and kernel frame pushes do not extend it. A ten
+ * second window cut v23 off mid-IOKit; thirty leaves room for the storage
+ * probe while still resetting a hung kernel quickly enough to iterate.
  * The reset, not a silent freeze, is what hands the record to the next boot;
  * a warm reset keeps DRAM, which is how the sticky notes survive. */
 /* The window the loader arms before a boot entry. It has to outlast any
  * diagnostic hold the kernel takes after the console exists (YUKINO_HOLD_SECONDS),
  * which is what device.mk adds on top of this default. */
 #ifndef LK_WDT_ARM_SECONDS
-#define LK_WDT_ARM_SECONDS 120U
+#define LK_WDT_ARM_SECONDS 30U
 #endif
 #define WDT_ARM_SECONDS ((lk_u32)LK_WDT_ARM_SECONDS)
 #include <lk/fdt.h>
