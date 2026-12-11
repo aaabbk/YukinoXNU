@@ -3085,7 +3085,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..6c85fde 100644
+index cd73ada..a466e55 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3313,7 +3313,7 @@ index cd73ada..6c85fde 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,125 @@ arm_init(
+@@ -634,10 +768,133 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3423,8 +3423,16 @@ index cd73ada..6c85fde 100644
 +         * it go to the screen with the kernel's own glyphs and scrolling, and
 +         * one submission makes that text visible on a command-mode panel. */
 +        extern int yukino_console_present(void);
++        /* v9 已经证明两件事：探针采到的几何是好的（2780x1264、rowbytes
++         * 5056），而 0x82 之后一颗爪印都没有，屏幕只花了一下。这段"画路标
++         * 再提交一帧"就成了唯一嫌疑，拆成三颗爪印：
++         *   0xa0 画之前 / 0xa1 画完 / 0xa2 提交返回。
++         * 花屏说明像素确实被写上屏了，所以缺失哪一颗就能定位到哪一步。 */
++        yukino_stage(0xa0);
 +        yukino_stage_dump("boot");
++        yukino_stage(0xa1);
 +        (void)yukino_console_present();
++        yukino_stage(0xa2);
 +    }
 +#endif
 +#if defined(YUKINO_HOLD_SECONDS) && YUKINO_HOLD_SECONDS > 0
@@ -3439,6 +3447,67 @@ index cd73ada..6c85fde 100644
  
  #if __arm64__
  #if DEBUG
+@@ -646,11 +903,20 @@ arm_init(
+ #endif
+ 
+ 	cpu_machine_idle_init(TRUE);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa3);
++#endif
+ 
+ 	PE_init_platform(TRUE, &BootCpuData);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa4);
++#endif
+ 
+ 	/* Initialize the debug infrastructure system-wide and on the local core. */
+ 	pe_arm_debug_init_early(&BootCpuData);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa5);
++#endif
+ 
+ #if __arm64__
+ 	extern bool cpu_config_correct;
+@@ -659,6 +925,9 @@ arm_init(
+ 	}
+ 
+ 	ml_map_cpu_pio();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa6);
++#endif
+ 
+ #if APPLE_ARM64_ARCH_FAMILY
+ 	configure_late_apple_regs(true);
+@@ -667,6 +936,9 @@ arm_init(
+ #endif
+ 
+ 	cpu_timebase_init(TRUE);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa7);
++#endif
+ 
+ #if KPERF
+ 	/* kptimer_curcpu_up() must be called after cpu_timebase_init */
+@@ -679,6 +951,9 @@ arm_init(
+ 	apt_msg_init_cpu();
+ #endif
+ 	fiq_context_init(TRUE);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa8);
++#endif
+ 
+ 
+ #if HIBERNATION
+@@ -697,6 +972,9 @@ arm_init(
+ 	 * against string vulnerabilities
+ 	 */
+ 	__stack_chk_guard &= ~(0xFFULL << 8);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++    yukino_stage(0xa9);      /* arm_init 的最后一条语句之前；它不返回 */
++#endif
+ 	machine_startup(args);
+ }
+ 
 diff --git a/osfmk/arm/io_map.c b/osfmk/arm/io_map.c
 index f81176e..720bbd4 100644
 --- a/osfmk/arm/io_map.c
