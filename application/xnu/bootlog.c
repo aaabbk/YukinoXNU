@@ -136,8 +136,12 @@ static void log_worker(void *parameter, wait_result_t result)
     for (;;) {
         flush_pending(1);
         /* 日志区写满之后仍然每 10 秒试一次（新 boot 会重置 cursor）。
-         * 线程不退出：BSD 侧看不到 thread_terminate 的私有声明。 */
-        assert_wait_timeout((event_t)&ring, THREAD_UNINT, log_full ? 10000 : 2000,
+         * 线程不退出：BSD 侧看不到 thread_terminate 的私有声明。
+         *
+         * 500 ms 而不是 2 s：落盘是"保留头、丢尾巴"的线性追加，卡死时
+         * 最后一段还在内存环里就永远出不来了。周期越短，落盘的末尾离
+         * 卡死点越近；代价只是慢速刷屏时多耗几块 4 KiB 的换行补白。 */
+        assert_wait_timeout((event_t)&ring, THREAD_UNINT, log_full ? 10000 : 500,
                             1000 * NSEC_PER_USEC);
         thread_block(THREAD_CONTINUE_NULL);
     }
