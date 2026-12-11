@@ -790,6 +790,18 @@ void yukino_storage_early_probe(void)
     yukino_bootlog_allow_thread=0;          /* 这时还没有可用的内核线程 */
     int error=initialize_hardware();
     printf("YukinoXNU: early storage probe status=%d (hw_ready=%d)\n",error,storage.hw_ready);
+    /* 探针里把 allow_thread 关了（这个点还不敢建内核线程），所以没有刷盘
+     * 线程；不主动刷的话，从"日志窗口 armed"往后写的每一行都只留在
+     * 128 KiB 内存环里，重启就没了。yukino_bootlog_flush() 一次就能把
+     * 环排空（内部一直写到 pending 不满 4 KiB 再补最后一个块）。 */
+    if(yukino_bootlog_ready()){
+        int ferr=yukino_bootlog_flush();
+        printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
+            yukino_storage_log_bytes());
+    }
+    /* 之后 bsd_init 里的存储探测会再调 initialize()，那里可以安全地建刷盘
+     * 线程；把开关还回去，否则 start_flusher() 会一直被它挡住。 */
+    yukino_bootlog_allow_thread=1;
 }
 
 void yukino_storage_probe(void)
