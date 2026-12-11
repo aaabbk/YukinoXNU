@@ -584,6 +584,19 @@ _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
     /* Before anything that can block: this number is the only evidence that
      * the sticky window survived the reset that ended the previous run. */
     (void)lk_platform_boot_cycle();
+    /* Put the whole previous stage record into the loader log as well as on the
+     * menu: a photograph of five hex rows can lose bytes at the screen edge or
+     * under the hint band, while the log is exported intact (Advanced -> Logs
+     * or the QR pages) and still carries the YXNU: prefix the pull script
+     * greps for. */
+    {
+        const char *record = lk_platform_previous_stages_all();
+        if (record && record[0]) {
+            lk_puts("YXNU:prev ");
+            lk_puts(record);
+            lk_puts("\n");
+        }
+    }
     lk_puts("YukinoXNU Booted\n");
     lk_platform_stage(3, "first_puts");
     lk_cpu_enable_icache(exception_level);

@@ -55,22 +55,37 @@ static void draw_menu(struct lk_memu *menu)
     const lk_u32 need = 5;
     const lk_u32 first = fb->rows > band_rows + need ? fb->rows - band_rows - need : 0;
     const char *boot = lk_platform_boot_note_text();
+    /* Paint the block's own background first. The page underneath carries the
+     * menu's own text and the hint band's black rectangle is painted later, so
+     * text drawn straight onto the page can be overlapped by either. */
+    if (row_h) {
+        lk_fb_fill_rect(fb, 0, (int)(first * row_h), (int)fb->framebuffer.width,
+                        (int)(need * row_h), 0x000000);
+    }
+    fb->column = 0;
     fb->row = first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
+    fb->column = 0;
     fb->row = first + 1;
     lk_simplefb_puts(previous, fb);
-    /* The whole record, 21 bytes per row: with the tail alone a chain that
-     * starts mid-boot is indistinguishable from one that was recorded out of
-     * order, and that ambiguity is what the last round hit. */
+    /* The whole record, 21 bytes per row, each row starting at column zero:
+     * with the tail alone a chain that starts mid-boot is indistinguishable
+     * from one recorded out of order, and a row that continues the previous
+     * row's column looks exactly like that. */
     const char *all = lk_platform_previous_stages_all();
     if (all && all[0]) {
         static char row_text[4 + 2 * 21 + 1];
-        lk_u32 at = 0, row = first + 2;
-        for (const char *p = all; *p && row < first + 5; ) {
-            at = 0;
-            row_text[at++] = 'k'; row_text[at++] = ' '; row_text[at++] = ' ';
-            for (unsigned n = 0; n < 2 * 21 && *p; ++n) row_text[at++] = *p++;
+        const char *label[3] = {"k0 ", "k1 ", "k2 "};
+        lk_u32 row = first + 2;
+        for (unsigned r = 0; r < 3 && *all; ++r) {
+            lk_u32 at = 0;
+            row_text[at++] = label[r][0];
+            row_text[at++] = label[r][1];
+            row_text[at++] = label[r][2];
+            row_text[at++] = ':';
+            for (unsigned n = 0; n < 2 * 21 && *all; ++n) row_text[at++] = *all++;
             row_text[at] = 0;
+            fb->column = 0;
             fb->row = row++;
             lk_simplefb_puts(row_text, fb);
         }
