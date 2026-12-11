@@ -3101,25 +3101,22 @@ index 0000000..fe4c92d
 +#include "yukino_bearssl/src/hash/sha2big.c"
 +#endif
 diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
-index 2496023..cdd740e 100644
+index 2496023..76b775b 100644
 --- a/makedefs/MakeInc.def
 +++ b/makedefs/MakeInc.def
-@@ -93,7 +93,13 @@ MACHINE_FLAGS_ARM64_T8122 = -DARM64_BOARD_CONFIG_T8122_T8130		-mcpu=apple-m3
+@@ -93,6 +93,11 @@ MACHINE_FLAGS_ARM64_T8122 = -DARM64_BOARD_CONFIG_T8122_T8130		-mcpu=apple-m3
  MACHINE_FLAGS_ARM64_T8132 = -DARM64_BOARD_CONFIG_T8132			-mcpu=apple-m4
  MACHINE_FLAGS_ARM64_T8142 = -DARM64_BOARD_CONFIG_T8142 			-mcpu=apple-m4+memtag+predres2
  
--MACHINE_FLAGS_ARM64_VMAPPLE = -DARM64_BOARD_CONFIG_VMAPPLE              -march=armv8.5a+sme2
-+# YukinoXNU：去掉 +sme2。SME2 蕴含 SVE，clang 于是把 initialize_screen 里
-+# 的清屏填充循环自动向量化成 ptrue/谓词存储；而 EL1 的 CPACR_EL1.ZEN 是 0
-+# （苹果硬件没有 SVE，XNU 也从不开它），第一条 SVE 指令就 trap 成
-+# "Undefined kernel instruction: pc=... instr=2598e080 (ptrue p0.s, vl4)"。
-+# 2026-12-12 的 v32 记录就死在这里（PE_init_iokit → PE_initialize_console
-+# → initialize_screen）。内核用不到 SME/SVE，直接按 armv8.5a 编。
-+MACHINE_FLAGS_ARM64_VMAPPLE = -DARM64_BOARD_CONFIG_VMAPPLE              -march=armv8.5a
++# YukinoXNU：这里**保留** +sme2（去掉它会让 sme.c 与 thread_status.h 里的
++# SME/NEON 内建属性编不过，v34 的 CI 就是这么失败的），改成运行时把 SVE
++# 打开：arm_vm_init() 里置 CPACR_EL1.ZEN。clang 会因为 SME2 蕴含 SVE 而把
++# initialize_screen 的清屏填充自动向量化成 ptrue/谓词存储，ZEN=0 时第一条
++# 就 trap（v32 的 "Undefined kernel instruction: instr=2598e080"）。
+ MACHINE_FLAGS_ARM64_VMAPPLE = -DARM64_BOARD_CONFIG_VMAPPLE              -march=armv8.5a+sme2
  
  
- #
-@@ -1159,6 +1165,7 @@ LDFILES_KERNEL_ONLY = $(TARGET)/all-kpi.exp $(TARGET)/all-alias.exp $(TARGET)/sy
+@@ -1159,6 +1164,7 @@ LDFILES_KERNEL_ONLY = $(TARGET)/all-kpi.exp $(TARGET)/all-alias.exp $(TARGET)/sy
  #
  LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
@@ -3127,7 +3124,7 @@ index 2496023..cdd740e 100644
  
  # Link binary support library
  KERNEL_SUPPORT_ARCHIVE = $(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a
-@@ -1167,6 +1174,7 @@ ifneq ($(wildcard $(KERNEL_SUPPORT_ARCHIVE)),)
+@@ -1167,6 +1173,7 @@ ifneq ($(wildcard $(KERNEL_SUPPORT_ARCHIVE)),)
          LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KERNEL_SUPPORT_ARCHIVE)
  endif
  endif
@@ -3766,10 +3763,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..3b674cd 100644
+index 01ab93b..b853e39 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,341 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,361 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -4106,12 +4103,32 @@ index 01ab93b..3b674cd 100644
 +	extern void yukino_trace_stage(unsigned);
 +	extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
 +	extern void yukino_trace_disable(void);
++	/* 打开 SVE（CPACR_EL1.ZEN = 0b11，EL0/EL1 都不 trap）。
++	 *
++	 * 这台机器是 ARMv9.2（X4/A720 有 SVE2，VL=128），而内核是按
++	 * `-march=armv8.5a+sme2` 编的：SME2 蕴含 SVE，clang 于是把
++	 * initialize_screen 的清屏填充自动向量化成了 ptrue/谓词存储。
++	 * 苹果硬件没有 SVE、XNU 也从不开 ZEN，于是第一条 SVE 指令就 trap 成
++	 * "Undefined kernel instruction: pc=... instr=2598e080 (ptrue p0.s, vl4)"。
++	 *
++	 * 反方向（把 +sme2 从编译参数里去掉）走不通：sme.c 和 thread_status.h
++	 * 需要 SME/NEON 内建，v34 的 CI 直接编不过。所以改成运行时开 ZEN。
++	 * 注意：内核目前不保存/恢复 Z 寄存器，SVE 只用在这些编译器生成的
++	 * 填充循环里，短窗口内可接受；等用户态跑起来要在内核入口处补 Z 状态
++	 * 的保存，或者干脆把内核重新按无 SVE 目标编。 */
++	{
++		uint64_t cpacr = __builtin_arm_rsr64("CPACR_EL1");
++		if (!(cpacr & (0x3ULL << 16))) {
++			__builtin_arm_wsr64("CPACR_EL1", cpacr | (0x3ULL << 16));
++			__asm__ volatile("isb" ::: "memory");
++		}
++	}
 +	yukino_trace_stage(12);
 +#endif
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +2170,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2190,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -4123,7 +4140,7 @@ index 01ab93b..3b674cd 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2191,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2211,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -4135,7 +4152,7 @@ index 01ab93b..3b674cd 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2216,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2236,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -4161,7 +4178,7 @@ index 01ab93b..3b674cd 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2530,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2550,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -4184,7 +4201,7 @@ index 01ab93b..3b674cd 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2553,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2573,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -4229,7 +4246,7 @@ index 01ab93b..3b674cd 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2681,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2701,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -4244,7 +4261,7 @@ index 01ab93b..3b674cd 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2803,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2823,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  
