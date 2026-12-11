@@ -5886,6 +5886,24 @@ diff --git a/osfmk/kern/printf.c b/osfmk/kern/printf.c
 index 2fc6931..56ccb1e 100644
 --- a/osfmk/kern/printf.c
 +++ b/osfmk/kern/printf.c
+@@ -892,6 +892,16 @@ vprintf_internal(const char *fmt, va_list ap_in, void *caller)
+ 		__doprnt(fmt, ap, console_printbuf_putc, &info_data, 16, TRUE);
+ 		console_printbuf_clear(&info_data);
+ 
++		/* YUKINO: mirror every formatted line into the persistent boot log
++		 * ring (flushed to the `xnu` Log window by bsd/dev/yukino_bootlog.c). */
++		{
++			extern int yukino_bootlog_vprintf(const char *, va_list);
++			va_list bootlog_ap;
++			va_copy(bootlog_ap, ap_in);
++			yukino_bootlog_vprintf(fmt, bootlog_ap);
++			va_end(bootlog_ap);
++		}
++
+ 		va_end(ap);
+ 	}
+ 	return 0;
+
 @@ -925,6 +925,10 @@ vprintf(const char *fmt, va_list ap)
  void
  consdebug_putc(char c)

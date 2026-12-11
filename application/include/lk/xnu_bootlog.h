@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: MIT
+ * YukinoXNU 内核启动日志 → `xnu` 分区 Log 窗口。
+ *
+ * 为什么在 Log 窗口里：那个 32 MiB 是 manifest 里 flags=2 的可写窗口，
+ * 刷写时是 DONT_CARE（不会被根镜像覆盖），掉电/复位后内容还在，
+ * 所以 XNU 早期日志可以事后从安卓侧 dd 出来看，不依赖 UART。
+ *
+ * 写入被限制在 Log 窗口内（UFS 的 WRITE 只对这一段 armed），碰不到
+ * OS/SystemOS/App/Data 任何一个字节。
+ */
+#ifndef LK_XNU_BOOTLOG_H
+#define LK_XNU_BOOTLOG_H
+
+#include <stdarg.h>
+
+/* 追加一段文本（满了丢新行，绝不阻塞） */
+void yukino_bootlog_append(const char *text, unsigned length);
+
+/* printf 钩子入口：格式化一行后追加 */
+int yukino_bootlog_vprintf(const char *fmt, va_list ap);
+
+/* Log 窗口可写之后调用：把环里的内容立刻落盘 */
+int yukino_bootlog_start(void);
+
+/* 安全点主动落盘（挂载前后 / panic 前） */
+int yukino_bootlog_flush(void);
+
+/* 是否已经落过盘（诊断用） */
+int yukino_bootlog_ready(void);
+
+#endif /* LK_XNU_BOOTLOG_H */

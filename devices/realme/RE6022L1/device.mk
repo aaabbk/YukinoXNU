@@ -43,10 +43,16 @@ ifneq ($(YUKINO_HOLD_SECONDS),0)
 XNU_PLATFORM_FLAGS += -DYUKINO_HOLD_SECONDS=$(YUKINO_HOLD_SECONDS)
 PLATFORM_FLAGS += -DLK_WDT_ARM_SECONDS=$(shell expr $(YUKINO_HOLD_SECONDS) + 150)
 endif
-# No root partition yet: userdata still holds Android's F2FS data. The ADT is
-# published read-only and the kernel must not mount (or repair) that volume
-# until ios.sh has provisioned an HFS root there.
-XNU_UFS_ROOT_PARTITION :=
+# Root partition: the 84 GiB `xnu` partition carved on 2026-12-11 holds the iOS
+# SHNGROOT root image (manifest + OS/SystemOS/App windows, flashed in Android
+# boot state). The kernel reads the GPT entry, parses the manifest and exposes
+# the OS window as yukino0; it never arms writes unless `yukino-root-rw=1` is
+# on the command line, so the ADT stays effectively read-only.
+#
+# UFS stays untouched by the loader: only the kernel's storage probe ever
+# initialises the controller, so the Android entry always inherits the
+# preloader's "not enabled" state it expects.
+XNU_UFS_ROOT_PARTITION := xnu
 # The bootstrap image is the ramoops-display build: that diagnostic is the one
 # that carries the display pipeline, which the XNU console adopts.
 # LK_XNU_BOOTSTRAP stays off by default: the normal image is the Android

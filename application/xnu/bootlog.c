@@ -1,0 +1,173 @@
+/* SPDX-License-Identifier: MIT
+ * YukinoXNU 内核启动日志 → `xnu` 分区 Log 窗口（manifest flags=2, 32 MiB）。
+ *
+ * 结构（Log 窗口内）：
+ *   0x0000  header 4096 B（"YXNBLOG1" + cursor + capacity，最后提交）
+ *   0x1000  文本区，线性追加，每次按 4096 对齐落一个块；满了就置 full 并停
+ *
+ * 只从内核线程里落盘（可以睡眠），并且写入被 UFS 的 WRITE armed 限制在
+ * Log 窗口内，物理上碰不到 OS/SystemOS/App/Data。
+ */
+#include <sys/param.h>
+#include <sys/systm.h>
+#include <sys/errno.h>
+#include <mach/kern_return.h>
+#include <mach/clock_types.h>
+#include <kern/thread.h>
+#include <kern/sched_prim.h>
+#include <kern/clock.h>
+#include <kern/locks.h>
+#include <libkern/libkern.h>
+#include <lk/xnu_bootlog.h>
+#include <lk/xnu_storage.h>
+
+#define BOOTLOG_RING_BYTES   (128 * 1024)
+#define BOOTLOG_BLOCK        4096
+#define BOOTLOG_HEADER_BYTES 4096
+#define BOOTLOG_MIN_BYTES    (256 * 1024)
+#define BOOTLOG_MAGIC        "YXNBLOG1"
+
+/* bsd/libkern/libkern.h 的声明在本构建顺序里未必先被看到，显式再声明一次 */
+extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
+
+static char ring[BOOTLOG_RING_BYTES];
+static volatile unsigned ring_head, ring_tail;      /* 单调计数，模 RING 取位置 */
+static volatile int ring_busy;
+static unsigned char staging[BOOTLOG_BLOCK];
+
+static int log_started, log_full;
+static unsigned log_bytes;                          /* Log 窗口总字节 */
+static unsigned log_text_capacity;                  /* 文本区容量 */
+static unsigned long long log_cursor;               /* 文本区已写字节 */
+static thread_t log_thread;
+
+static void ring_append(const char *text, unsigned length)
+{
+    unsigned head, room, i;
+    if (!text || !length) return;
+    if (__atomic_exchange_n(&ring_busy, 1, __ATOMIC_ACQ_REL)) return;   /* 并发就丢，不阻塞 */
+    head = ring_head;
+    room = BOOTLOG_RING_BYTES - (head - ring_tail);
+    if (length > room) length = room;
+    for (i = 0; i < length; ++i) ring[(head + i) % BOOTLOG_RING_BYTES] = text[i];
+    __atomic_store_n(&ring_head, head + length, __ATOMIC_RELEASE);
+    __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
+}
+
+void yukino_bootlog_append(const char *text, unsigned length)
+{
+    ring_append(text, length);
+}
+
+int yukino_bootlog_vprintf(const char *fmt, va_list ap)
+{
+    char line[512];
+    va_list copy;
+    int length;
+    if (!fmt) return 0;
+    va_copy(copy, ap);
+    length = vsnprintf(line, sizeof(line), fmt, copy);
+    va_end(copy);
+    if (length < 0) return length;
+    if ((unsigned)length >= sizeof(line)) length = sizeof(line) - 1;
+    ring_append(line, (unsigned)length);
+    return length;
+}
+
+static int write_header(void)
+{
+    unsigned char header[BOOTLOG_HEADER_BYTES];
+    unsigned i;
+    memset(header, 0, sizeof(header));
+    for (i = 0; i < 8; ++i) header[i] = (unsigned char)BOOTLOG_MAGIC[i];
+    header[8] = 1;                                   /* version */
+    for (i = 0; i < 8; ++i) {                        /* cursor */
+        header[16 + i] = (unsigned char)(log_cursor >> (i * 8));
+    }
+    for (i = 0; i < 4; ++i) {                        /* capacity */
+        header[24 + i] = (unsigned char)(log_text_capacity >> (i * 8));
+    }
+    for (i = 0; i < 4; ++i) {                        /* 标志 */
+        header[28 + i] = (unsigned char)(log_full ? 1 : 0);
+    }
+    return yukino_storage_log_write(0, header, BOOTLOG_HEADER_BYTES);
+}
+
+static int flush_pending(int force)
+{
+    unsigned tail, head, pending;
+    if (!log_started) return EAGAIN;
+    for (;;) {
+        if (__atomic_exchange_n(&ring_busy, 1, __ATOMIC_ACQ_REL)) return EBUSY;
+        tail = ring_tail;
+        head = ring_head;
+        pending = head - tail;
+        if (pending == 0 || (!force && pending < BOOTLOG_BLOCK)) {
+            __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
+            return 0;
+        }
+        if (log_cursor + BOOTLOG_BLOCK > log_text_capacity) {
+            log_full = 1;
+            __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
+            return ENOSPC;
+        }
+        memset(staging, 0, sizeof(staging));
+        for (unsigned i = 0; i < BOOTLOG_BLOCK; ++i) {
+            if (i >= pending) { staging[i] = '\n'; continue; }
+            staging[i] = (unsigned char)ring[(tail + i) % BOOTLOG_RING_BYTES];
+        }
+        __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
+        if (yukino_storage_log_write(BOOTLOG_HEADER_BYTES + log_cursor,
+                                     staging, BOOTLOG_BLOCK))
+            return EIO;
+        log_cursor += BOOTLOG_BLOCK;
+        tail = (pending < BOOTLOG_BLOCK) ? head : tail + BOOTLOG_BLOCK;
+        __atomic_store_n(&ring_tail, tail, __ATOMIC_RELEASE);
+        write_header();                              /* 每块提交一次 cursor */
+    }
+}
+
+static void log_worker(void *parameter, wait_result_t result)
+{
+    (void)parameter;
+    (void)result;
+    for (;;) {
+        flush_pending(1);
+        if (log_full) break;
+        assert_wait_timeout((event_t)&ring, THREAD_UNINT, 2000, 1000 * NSEC_PER_USEC);
+        thread_block(THREAD_CONTINUE_NULL);
+    }
+    thread_terminate(current_thread());
+}
+
+int yukino_bootlog_start(void)
+{
+    kern_return_t result;
+    unsigned capacity = yukino_storage_log_bytes();
+    if (log_started) return 0;
+    if (!yukino_storage_log_ready() || capacity <= BOOTLOG_HEADER_BYTES + BOOTLOG_MIN_BYTES)
+        return ENXIO;
+    log_bytes = capacity;
+    log_text_capacity = capacity - BOOTLOG_HEADER_BYTES;
+    log_text_capacity &= ~(unsigned)(BOOTLOG_BLOCK - 1);
+    log_cursor = 0;
+    log_full = 0;
+    log_started = 1;
+    if (write_header()) { log_started = 0; return EIO; }
+    flush_pending(1);
+    result = kernel_thread_start(log_worker, NULL, &log_thread);
+    if (result != KERN_SUCCESS) log_thread = NULL;   /* 没有线程也能靠主动 flush 落盘 */
+    printf("YukinoXNU: bootlog armed log_bytes=%u text=%u thread=%s\n",
+           log_bytes, log_text_capacity, log_thread ? "yes" : "no");
+    return 0;
+}
+
+int yukino_bootlog_flush(void)
+{
+    return flush_pending(1);
+}
+
+int yukino_bootlog_ready(void)
+{
+    return log_started;
+}

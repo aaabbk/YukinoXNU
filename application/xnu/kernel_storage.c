@@ -27,6 +27,8 @@
 #include <lk/ufs.h>
 #include <lk/block_cache.h>
 #include <lk/xnu_storage.h>
+#include <lk/xnu_manifest.h>
+#include <lk/xnu_bootlog.h>
 #include <arm/caches_internal.h>
 
 extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
@@ -51,8 +53,14 @@ static struct {
     int bmajor, cmajor, initialized, error, root_rw, statistics;
     uint64_t io_bytes[2], io_us[2], io_calls[2], io_errors, queue_us;
     dev_t device;
+    char root_window[32];
+    lk_u64 log_first, log_blocks;
+    unsigned log_bytes;
+    int log_armed;
     _Alignas(64) unsigned char scratch[8192];
 } storage;
+/* SHNGROOT 页缓冲：放静态区，别占内核栈 */
+static unsigned char manifest_page[LK_XNU_MANIFEST_PAGE];
 static LCK_GRP_DECLARE(storage_group,"yukino-storage");
 static LCK_MTX_DECLARE(storage_lock,&storage_group);
 static LCK_MTX_DECLARE(queue_lock,&storage_group);
@@ -272,8 +280,76 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
         if (matches++) return LK_BLOCK_INVALID;
         printf("YukinoXNU: UFS LUN%u partition=%s first=%llu blocks=%llu GPT=%s\n",lun,wanted,
             partition.first,partition.count,report.used_backup ? "backup":"primary");
+        /* SHNGROOT：GPT 分区里可能不是裸文件系统，而是「manifest + 只读窗口」。
+         * 在分区之上再解一层，把根窗口当成块设备交出去；认不出来才保持
+         * 旧行为（整个分区一个盘），这样老镜像照常可用。 */
+        if (partition.count * disk.size >= LK_XNU_MANIFEST_PAGE) {
+            int merr=lk_block_read_bytes(&disk,partition.first*disk.size,sizeof(manifest_page),
+                manifest_page,storage.scratch,sizeof(storage.scratch));
+            if (merr) {
+                printf("YukinoXNU: SHNGROOT page read status=%d, using whole partition\n",merr);
+            } else if (!memcmp(manifest_page,LK_XNU_MANIFEST_MAGIC,8)) {
+                struct lk_xnu_window windows[LK_XNU_WINDOWS_MAX];
+                unsigned count=0;
+                unsigned long long partition_bytes=partition.count*disk.size;
+                merr=lk_xnu_manifest_parse(manifest_page,partition_bytes,
+                    windows,LK_XNU_WINDOWS_MAX,&count);
+                printf("YukinoXNU: SHNGROOT v1 partition=%s first=%llu blocks=%llu bytes=%llu MiB\n",
+                    wanted,partition.first,partition.count,partition_bytes>>20);
+                printf("YukinoXNU: SHNGROOT page=0x%x%x%x%x%x%x%x%x self-hash=%s image_bytes=%llu MiB windows=%u status=%d\n",
+                    manifest_page[0],manifest_page[1],manifest_page[2],manifest_page[3],
+                    manifest_page[4],manifest_page[5],manifest_page[6],manifest_page[7],
+                    lk_xnu_manifest_selfhash(manifest_page)?"ok":"BAD",
+                    lk_xnu_le64(manifest_page+16)>>20,count,merr);
+                if (merr) {
+                    printf("YukinoXNU: SHNGROOT refused status=%d (partition left untouched)\n",merr);
+                    return LK_BLOCK_INVALID;
+                }
+                for (unsigned i=0;i<count;++i)
+                    printf("YukinoXNU: SHNGROOT window[%u]=%s off=%llu MiB size=%llu MiB blocks=%llu flags=%u sha=%02x%02x%02x%02x\n",
+                        i,windows[i].name,windows[i].offset>>20,windows[i].size>>20,
+                        windows[i].size/disk.size,windows[i].flags,
+                        windows[i].sha256[0],windows[i].sha256[1],
+                        windows[i].sha256[2],windows[i].sha256[3]);
+                char window[32]="OS";
+                PE_parse_boot_argn("yukino-root-window",window,sizeof(window));
+                printf("YukinoXNU: SHNGROOT root-window requested=%s\n",window);
+                const struct lk_xnu_window *root=lk_xnu_manifest_find(windows,count,window);
+                if (!root) {
+                    printf("YukinoXNU: SHNGROOT no window=%s (have %u); use yukino-root-window=<name>\n",
+                        window,count);
+                    return LK_BLOCK_NOT_FOUND;
+                }
+                const struct lk_xnu_window *logwin=lk_xnu_manifest_find(windows,count,"Log");
+                if (logwin && (logwin->flags&2)) {
+                    storage.log_first=partition.first+logwin->offset/disk.size;
+                    storage.log_blocks=logwin->size/disk.size;
+                    storage.log_bytes=logwin->size>0xFFFFFFFFULL ? 0xFFFFFFFFU:(unsigned)logwin->size;
+                    printf("YukinoXNU: SHNGROOT log-window off=%llu MiB size=%llu MiB first=%llu blocks=%llu\n",
+                        logwin->offset>>20,logwin->size>>20,storage.log_first,storage.log_blocks);
+                } else {
+                    storage.log_first=storage.log_blocks=0;storage.log_bytes=0;
+                    printf("YukinoXNU: SHNGROOT has no writable Log window (no persistent boot log)\n");
+                }
+                for (unsigned i=0;i<sizeof(storage.root_window)-1 && root->name[i];++i)
+                    storage.root_window[i]=root->name[i];
+                storage.root_window[sizeof(storage.root_window)-1]=0;
+                printf("YukinoXNU: SHNGROOT selected window=%s off=%llu MiB blocks=%llu action=first+%llu\n",
+                    root->name,root->offset>>20,root->size/disk.size,root->offset/disk.size);
+                partition.first+=root->offset/disk.size;
+                partition.count=root->size/disk.size;
+            }
+        }
         storage.source=disk; storage.partition_first=partition.first;
         storage.disk=(struct lk_block){NULL,partition.count,disk.size,partition_read,NULL,NULL};
+        /* Log 窗口的写权限单独 armed：只允许写这一段，根窗口仍只读。 */
+        if (storage.log_blocks && !storage.source.write && !storage.root_rw) {
+            int lerr=lk_ufs_device_enable_writes(&storage.ufs,&storage.source,
+                                                storage.log_first,storage.log_blocks);
+            printf("YukinoXNU: SHNGROOT log-window arm first=%llu blocks=%llu status=%d\n",
+                storage.log_first,storage.log_blocks,lerr);
+            if (!lerr) { storage.log_armed=1; yukino_bootlog_start(); }
+        }
     }
     if (!wanted[0]) printf("YukinoXNU: UFS probe complete; no root partition selected\n");
     if(matches!=1)return LK_BLOCK_NOT_FOUND;
@@ -296,6 +372,8 @@ static int initialize_ufs(DTEntry node,const char *compatible,const uint64_t reg
     memcpy(&read_only,value,4);if(read_only>1)return EINVAL;
     int writable=0;char wanted[64]={0};
     PE_parse_boot_argn("yukino-root-rw",&writable,sizeof(writable));
+    printf("YukinoXNU: UFS ADT read-only=%u root-rw-arg=%d (writes armed only when both allow)\n",
+        read_only,writable);
     if(writable==1){
         PE_parse_boot_argn("yukino-root-partition",wanted,sizeof(wanted));
         if(read_only || !wanted[0] || SecureDTGetProperty(node,"root-partition",&value,&size)!=kSuccess ||
@@ -648,10 +726,33 @@ static int initialize(void)
     if (!devfs_make_node(storage.device,DEVFS_BLOCK,UID_ROOT,GID_OPERATOR,0640,"yukino0") ||
         !devfs_make_node(makedev(storage.cmajor,0),DEVFS_CHAR,UID_ROOT,GID_OPERATOR,0640,"ryukino0")) return ENXIO;
     storage.error=0;
-    printf("YukinoXNU: block root %s %llu MiB %s\n",virtio ? "virtio":"UFS",storage.disk.count*storage.disk.size>>20,
-           storage.disk.write ? "read-write":"read-only");
+    printf("YukinoXNU: block root %s %llu MiB %s%s%s first=%llu blocks=%llu\n",
+           virtio ? "virtio":"UFS",storage.disk.count*storage.disk.size>>20,
+           storage.disk.write ? "read-write":"read-only",
+           storage.root_window[0] ? " window=" : "",storage.root_window,
+           storage.partition_first,storage.disk.count);
     return 0;
 }
+int yukino_storage_log_write(unsigned long long offset,const void *data,unsigned bytes)
+{
+    if(!storage.log_armed || !storage.source.write || !data) return ENXIO;
+    if(!bytes || (offset&4095ULL) || (bytes&4095U)) return EINVAL;
+    if(offset>storage.log_bytes || bytes>storage.log_bytes-offset) return EINVAL;
+    lck_mtx_lock(&storage_lock);
+    int error=storage.source.write(storage.source.context,
+        storage.log_first+(offset>>12),bytes>>12,data);
+    lck_mtx_unlock(&storage_lock);
+    return native_error(error);
+}
+unsigned yukino_storage_log_bytes(void)
+{
+    return storage.log_armed ? storage.log_bytes : 0;
+}
+int yukino_storage_log_ready(void)
+{
+    return storage.log_armed;
+}
+
 int yukino_storage_rootdev(dev_t *device)
 {
     if (!device) return EINVAL;

@@ -15,3 +15,10 @@ int lk_xnu_platform_ufs_power(const struct lk_dma_io *,struct lk_ufs_power_state
 struct lk_native_partition {lk_u64 first,count,bytes;unsigned block_size;};
 int yukino_storage_partition_open(const char *,struct lk_native_partition *);
 int yukino_storage_partition_read(void *,lk_u64,unsigned,void *);
+
+/* ---- `xnu` 分区 Log 窗口（manifest flags=2）------------------------------
+ * UFS 的 WRITE 只对这一段 armed；offset 是窗口内字节偏移，要求 4096 对齐。
+ * 启动日志用它落盘，物理上碰不到 OS/SystemOS/App/Data。 */
+int yukino_storage_log_write(unsigned long long offset, const void *data, unsigned bytes);
+unsigned yukino_storage_log_bytes(void);
+int yukino_storage_log_ready(void);
