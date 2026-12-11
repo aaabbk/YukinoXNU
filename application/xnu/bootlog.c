@@ -166,9 +166,8 @@ int yukino_bootlog_start(void)
 
 int yukino_bootlog_start_flusher(void)
 {
-    kern_return_t result;
     if (!log_started || log_thread || !yukino_bootlog_allow_thread) return 0;
-    result = kernel_thread_start(log_worker, NULL, &log_thread);
+    kern_return_t result = kernel_thread_start(log_worker, NULL, &log_thread);
     if (result != KERN_SUCCESS) log_thread = NULL;   /* 没有线程也能靠主动 flush 落盘 */
     return 0;
 }

@@ -58,7 +58,7 @@ static struct {
     lk_u64 log_first, log_blocks;
     unsigned log_bytes;
     int log_armed;
-    int virtio, hw_ready, hw_tried;
+    int virtio_used, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
 } storage;
 /* SHNGROOT 页缓冲：放静态区，别占内核栈 */
@@ -686,7 +686,7 @@ static int initialize_hardware(void)
     if (virtio) error=native_error(lk_virtio_block_open(&storage.virtio,&io,&storage.disk));
     else error=initialize_ufs(node,compatible,reg,&io);
     if (error) return error;
-    storage.virtio=virtio;
+    storage.virtio_used=virtio;
     storage.hw_ready=1;
     return 0;
 }
@@ -696,7 +696,7 @@ static int initialize(void)
 {
     int error=initialize_hardware();
     if(error){ storage.error=error; return error; }
-    int virtio=storage.virtio;
+    int virtio=storage.virtio_used;
     int direct=1;PE_parse_boot_argn("yukino-ufs-direct",&direct,sizeof(direct));
     if(!virtio && direct==1){
         storage.ufs.direct.physical=direct_physical;
