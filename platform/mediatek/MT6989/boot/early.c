@@ -175,6 +175,15 @@ int lk_platform_watchdog_arm(void)
  * this one page into the kernel's tables and stamps the magic last, which is
  * what makes a torn write fail closed here. Only the tail is shown: the menu
  * has room for one short line, and the tail is where a boot stops. */
+static lk_u32 append_decimal(char *text, lk_u32 at, lk_u32 value)
+{
+    char digits[10];
+    lk_u32 count = 0;
+    do { digits[count++] = (char)('0' + value % 10U); value /= 10U; } while (value);
+    while (count) text[at++] = digits[--count];
+    return at;
+}
+
 const char *lk_platform_previous_stages(void)
 {
     static char text[128];
@@ -188,8 +197,10 @@ const char *lk_platform_previous_stages(void)
      * covers the whole pointer probe and still fits one menu row. */
     const unsigned show = n > 10 ? 10 : n;
     lk_u32 at = 0;
-    const char *head = "prev kernel:";
+    const char *head = "prev kernel n=";
     while (head[at]) { text[at] = head[at]; ++at; }
+    at = append_decimal(text, at, header[1]);
+    text[at++] = ':';
     for (unsigned i = n - show; i < n; ++i) {
         text[at++] = ' ';
         text[at++] = "0123456789abcdef"[(data[i] >> 4) & 15];
@@ -250,14 +261,6 @@ static void boot_slot_text(volatile lk_u32 *header, const char *text)
 #endif
 }
 
-static lk_u32 append_decimal(char *text, lk_u32 at, lk_u32 value)
-{
-    char digits[10];
-    lk_u32 count = 0;
-    do { digits[count++] = (char)('0' + value % 10U); value /= 10U; } while (value);
-    while (count) text[at++] = digits[--count];
-    return at;
-}
 
 lk_u32 lk_platform_boot_cycle(void)
 {

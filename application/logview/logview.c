@@ -119,108 +119,126 @@ void lk_log_view_run(struct lk_fb_console *fb)
     }
     frames = (length + QR_CHUNK - 1) / QR_CHUNK;
 
+    int first_draw = 1;
+    lk_u64 repeat = 0;
     for (;;) {
-        lk_u64 now = lk_cpu_ticks();
+        const lk_u64 now = lk_cpu_ticks();
+        const lk_u64 hz = lk_cpu_counter_frequency();
         unsigned pressed = 0;
+        int redraw = 0;
         if (lk_device_memu_raw(&pressed)) break;
         if ((pressed & LK_KEY_POWER) && !(previous & LK_KEY_POWER)) power_since = now;
         if (!(pressed & LK_KEY_POWER)) power_since = 0;
-        if (power_since && now - power_since > lk_cpu_counter_frequency()) break;
+        if (power_since && now - power_since > hz) break;
 
-        clear(fb, W, H);
-        char line[VIEW_COLS + 2];
-        if (!qr) {
-            lk_fb_draw_text(fb, 24, 24, "Logs  up/down=scroll  power=QR", C_DIM, C_BG, 1);
-            for (int i = 0; i < visible && top + i < total; ++i) {
-                if (!line_at(text, length, top + (lk_u32)i, line)) break;
-                lk_fb_draw_text(fb, 24, VIEW_HEADER_H + i * VIEW_LINE_H, line,
-                                C_FG, C_BG, 1);
-            }
-            char footer[48];
-            lk_u32 at = 0;
-            const char *word = "line ";
-            while (*word) footer[at++] = *word++;
-            lk_u32 value = top + 1;
-            char digits[12]; int n = 0;
-            do { digits[n++] = (char)('0' + value % 10); value /= 10; } while (value);
-            while (n) footer[at++] = digits[--n];
-            footer[at++] = '/';
-            value = total; n = 0;
-            do { digits[n++] = (char)('0' + value % 10); value /= 10; } while (value);
-            while (n) footer[at++] = digits[--n];
-            footer[at] = 0;
-            lk_fb_draw_text(fb, 24, H - VIEW_FOOTER_H + 24, footer, C_DIM, C_BG, 1);
-        } else {
-            lk_fb_fill_rect(fb, 0, 0, W, 4, C_MARK);
-            /* Frame header keeps the receiver able to order the carousel:
-             * "YX <seq>/<total>" then the raw transcript bytes. */
-            char payload[QR_CHUNK + 32];
-            lk_u32 at = 0;
-            payload[at++] = 'Y'; payload[at++] = 'X'; payload[at++] = ' ';
-            lk_u32 v = (lk_u32)frame + 1, n = 0; char digits[12];
-            do { digits[n++] = (char)('0' + v % 10); v /= 10; } while (v);
-            while (n) payload[at++] = digits[--n];
-            payload[at++] = '/';
-            v = frames; n = 0;
-            do { digits[n++] = (char)('0' + v % 10); v /= 10; } while (v);
-            while (n) payload[at++] = digits[--n];
-            payload[at++] = '\n';
-            lk_u32 start = (lk_u32)frame * QR_CHUNK;
-            lk_u32 take = length - start < QR_CHUNK ? length - start : QR_CHUNK;
-            for (lk_u32 i = 0; i < take && at + 1 < sizeof(payload); ++i) {
-                char c = text[start + i];
-                payload[at++] = (c == '\r' || c == '\t') ? ' ' : c;
-            }
-            payload[at] = 0;
-            int ok = qrcodegen_encodeText(payload, qr_temp, qr_code,
-                                          qrcodegen_Ecc_LOW, qrcodegen_VERSION_MIN,
-                                          10, qrcodegen_Mask_AUTO, true);
-            if (ok) {
-                int size = qrcodegen_getSize(qr_code);
-                int scale = QR_PIXELS / (size + QR_QUIET * 2);
-                if (scale < 1) scale = 1;
-                int total_px = (size + QR_QUIET * 2) * scale;
-                draw_frame(fb, qr_code, size,
-                           (W - total_px) / 2, (H - total_px) / 2, scale);
-                lk_fb_draw_text(fb, 24, H - VIEW_FOOTER_H + 24,
-                                "scan, power=back", C_DIM, C_BG, 1);
-            }
-            if (!next_frame) next_frame = now + lk_cpu_counter_frequency();
-            if (now >= next_frame) {
-                next_frame = now + lk_cpu_counter_frequency();
-                frame = (frame + 1) % (int)frames;
-            }
-        }
-        present(fb);
-
-        /* Edge detection on the raw state: one line per press, and a page jump
-         * when the same key is held (the OS repeat is ours, not the PMIC's). */
-        unsigned changed = pressed ^ previous;
-        unsigned rising = changed & pressed;
+        /* Act on the edges before drawing, so the frame painted below already
+         * shows the result. The loop only paints when something changed: a
+         * full-page redraw plus a DSI submit takes long enough that painting
+         * every pass dropped the raw-input sampling rate to 1-2 Hz, and a
+         * normal-length press fell between two samples. */
+        const unsigned rising = (pressed ^ previous) & pressed;
+        previous = pressed;
         if (rising & LK_KEY_DOWN) {
-            if (qr) frame = (frame + 1) % (int)frames;
+            if (qr) { frame = (frame + 1) % (int)frames; next_frame = now + hz; }
             else if (top + 1 < total) ++top;
+            redraw = 1;
         }
         if (rising & LK_KEY_UP) {
-            if (qr) frame = (frame + (int)frames - 1) % (int)frames;
+            if (qr) { frame = (frame + (int)frames - 1) % (int)frames; next_frame = now + hz; }
             else if (top) --top;
+            redraw = 1;
         }
         if (rising & LK_KEY_POWER) {
             qr = !qr;
             next_frame = 0;
+            redraw = 1;
         }
         if (!qr && (pressed & (LK_KEY_UP | LK_KEY_DOWN))) {
             /* Holding a volume key scrolls continuously. */
-            static lk_u64 repeat;
-            if (!repeat) repeat = now + lk_cpu_counter_frequency() / 2;
+            if (!repeat) repeat = now + hz / 2;
             else if (now > repeat) {
-                repeat = now + lk_cpu_counter_frequency() / 12;
-                if ((pressed & LK_KEY_DOWN) && top + 1 < total) ++top;
-                if ((pressed & LK_KEY_UP) && top) --top;
+                repeat = now + hz / 12;
+                if ((pressed & LK_KEY_DOWN) && top + 1 < total) { ++top; redraw = 1; }
+                if ((pressed & LK_KEY_UP) && top) { --top; redraw = 1; }
             }
-            if (!(pressed & (LK_KEY_UP | LK_KEY_DOWN))) repeat = 0;
+        } else {
+            repeat = 0;
         }
-        previous = pressed;
+        if (qr) {
+            if (!next_frame) { next_frame = now + hz; redraw = 1; }
+            else if (now >= next_frame) {
+                next_frame = now + hz;
+                frame = (frame + 1) % (int)frames;
+                redraw = 1;
+            }
+        }
+        if (first_draw) { redraw = 1; first_draw = 0; }
+        if (!redraw) {
+            lk_platform_watchdog_pet();
+            continue;
+        }
+
+            clear(fb, W, H);
+            char line[VIEW_COLS + 2];
+            if (!qr) {
+                lk_fb_draw_text(fb, 24, 24, "Logs  up/down=scroll  power=QR", C_DIM, C_BG, 1);
+                for (int i = 0; i < visible && top + i < total; ++i) {
+                    if (!line_at(text, length, top + (lk_u32)i, line)) break;
+                    lk_fb_draw_text(fb, 24, VIEW_HEADER_H + i * VIEW_LINE_H, line,
+                                    C_FG, C_BG, 1);
+                }
+                char footer[48];
+                lk_u32 at = 0;
+                const char *word = "line ";
+                while (*word) footer[at++] = *word++;
+                lk_u32 value = top + 1;
+                char digits[12]; int n = 0;
+                do { digits[n++] = (char)('0' + value % 10); value /= 10; } while (value);
+                while (n) footer[at++] = digits[--n];
+                footer[at++] = '/';
+                value = total; n = 0;
+                do { digits[n++] = (char)('0' + value % 10); value /= 10; } while (value);
+                while (n) footer[at++] = digits[--n];
+                footer[at] = 0;
+                lk_fb_draw_text(fb, 24, H - VIEW_FOOTER_H + 24, footer, C_DIM, C_BG, 1);
+            } else {
+                lk_fb_fill_rect(fb, 0, 0, W, 4, C_MARK);
+                /* Frame header keeps the receiver able to order the carousel:
+                 * "YX <seq>/<total>" then the raw transcript bytes. */
+                char payload[QR_CHUNK + 32];
+                lk_u32 at = 0;
+                payload[at++] = 'Y'; payload[at++] = 'X'; payload[at++] = ' ';
+                lk_u32 v = (lk_u32)frame + 1, n = 0; char digits[12];
+                do { digits[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+                while (n) payload[at++] = digits[--n];
+                payload[at++] = '/';
+                v = frames; n = 0;
+                do { digits[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+                while (n) payload[at++] = digits[--n];
+                payload[at++] = '\n';
+                lk_u32 start = (lk_u32)frame * QR_CHUNK;
+                lk_u32 take = length - start < QR_CHUNK ? length - start : QR_CHUNK;
+                for (lk_u32 i = 0; i < take && at + 1 < sizeof(payload); ++i) {
+                    char c = text[start + i];
+                    payload[at++] = (c == '\r' || c == '\t') ? ' ' : c;
+                }
+                payload[at] = 0;
+                int ok = qrcodegen_encodeText(payload, qr_temp, qr_code,
+                                              qrcodegen_Ecc_LOW, qrcodegen_VERSION_MIN,
+                                              10, qrcodegen_Mask_AUTO, true);
+                if (ok) {
+                    int size = qrcodegen_getSize(qr_code);
+                    int scale = QR_PIXELS / (size + QR_QUIET * 2);
+                    if (scale < 1) scale = 1;
+                    int total_px = (size + QR_QUIET * 2) * scale;
+                    draw_frame(fb, qr_code, size,
+                               (W - total_px) / 2, (H - total_px) / 2, scale);
+                    lk_fb_draw_text(fb, 24, H - VIEW_FOOTER_H + 24,
+                                    "scan, power=back", C_DIM, C_BG, 1);
+                }
+            }
+            present(fb);
+
         lk_platform_watchdog_pet();
     }
     clear(fb, W, H);
