@@ -156,13 +156,21 @@ index 60d8aa6..0e714b4 100644
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..87685c0 100644
+index 6799ecf..444937b 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -569,6 +569,11 @@ native_mobile_graphics_load_probe(void)
+@@ -569,6 +569,19 @@ native_mobile_graphics_load_probe(void)
  void
  bsd_init(void)
  {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xb2);
++		yukino_trace_log("Td bsd_init\n");
++	}
++#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	/* First BSD code the boot reaches after the Mach side finishes. */
 +	extern void yukino_trace_stage(unsigned);
@@ -171,7 +179,7 @@ index 6799ecf..87685c0 100644
  	struct uthread *ut;
  	vnode_t init_rootvnode = NULLVP;
  	struct proc_ro_data kernproc_ro_data = {
-@@ -785,6 +790,18 @@ bsd_init(void)
+@@ -785,6 +798,18 @@ bsd_init(void)
  	/* Initialize the file systems. */
  	bsd_init_kprintf("calling vfsinit\n");
  	vfsinit();
@@ -190,7 +198,7 @@ index 6799ecf..87685c0 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -1066,7 +1083,7 @@ bsd_init(void)
+@@ -1066,7 +1091,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -199,7 +207,7 @@ index 6799ecf..87685c0 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1106,15 @@ bsd_init(void)
+@@ -1089,6 +1114,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -6325,7 +6333,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..dfab6e2 100644
+index c977c98..4c6178d 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6563,7 +6571,7 @@ index c977c98..dfab6e2 100644
  
  #ifdef CONFIG_XNUPOST
  	kern_return_t result = kernel_list_tests();
-@@ -903,17 +1066,26 @@ kernel_bootstrap_thread(void)
+@@ -903,17 +1066,50 @@ kernel_bootstrap_thread(void)
  #ifdef  IOKIT
  	kernel_bootstrap_log("PE_lockdown_iokit");
  	PE_lockdown_iokit();
@@ -6576,14 +6584,39 @@ index c977c98..dfab6e2 100644
  	 * at the latest
  	 */
  	vm_set_restrictions(machine_info.max_cpus);
+-
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	yukino_boot_step(0x9e, "T9 vmrestrict");
++	{
++		/* 日志窗口自检结果写在最后：菜单只有 8 行轨迹，v35 上
++		 * `B verify/flush` 就是被后面的 T 行挤掉的。 */
++		extern int yukino_storage_log_verify(void);
++		extern int yukino_storage_log_sync_error(void);
++		extern unsigned yukino_bootlog_cursor(void);
++		extern int yukino_bootlog_ready(void);
++		yukino_trace_log("BLOG v=%d s=%d c=%u\n",
++		    yukino_storage_log_verify(), yukino_storage_log_sync_error(),
++		    yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0);
++	}
 +#endif
  
- 
  #if KPERF
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	yukino_boot_step(0x8b, "Tb kperf in");
++	/* kperf 第一句是 ml_wait_max_cpus()：它 sleep 在 max_cpus_initialized
++	 * 上等次级核报到。我们还没起从核，没人会 set MAX_CPUS_SET，于是永远
++	 * 睡下去（v35 就停在 T9 之后、Ta 之前）。kperf 只是性能计数器，
++	 * 降到单核可用就别等了；从核起来之后再打开。 */
++	if (machine_info.avail_cpus >= machine_info.max_cpus) {
++		kperf_init_early();
++		yukino_boot_step(0x8c, "Tc kperf ok");
++	} else {
++		yukino_boot_step(0x8d, "Tc kperf skip");
++	}
++#else
  	kperf_init_early();
  #endif
++#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	yukino_boot_step(0x9f, "Ta kperf");
 +#endif
