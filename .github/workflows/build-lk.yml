@@ -56,10 +56,12 @@ permissions:
   contents: read
 
 env:
-  # build/xnu-linux.py reads this; pushes keep the non-PAC kernel and a
-  # manual run can ask for the arm64e build of the same tree.
-  YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || 'arm64' }}
-  YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || '8796' }}
+  # build/xnu-linux.py reads this. Manual runs can still pick 8796/arm64;
+  # pushes on the ios27 branch default to the tree this line of work uses
+  # (xnu-12377 + UniXNU arm64e baseline), so a push never builds the wrong
+  # source tree by accident.
+  YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || (github.ref_name == 'ios27-lk' && 'arm64e' || 'arm64') }}
+  YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || (github.ref_name == 'ios27-lk' && '12377' || '8796') }}
 
 concurrency:
   group: build-lk-${{ github.ref }}
