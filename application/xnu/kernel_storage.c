@@ -795,6 +795,22 @@ int yukino_storage_log_write(unsigned long long offset,const void *data,unsigned
     lck_mtx_unlock(&storage_lock);
     return native_error(error);
 }
+/* 写完立刻读回来比对 magic：写路径（SCSI WRITE + DMA）在这台机器上从来没
+ * 验证过，"命令返回成功"和"数据真的落地"是两件事。读回同一个块是唯一能
+ * 区分它们的办法，也顺手回答"为什么 Android 侧读不到日志"。 */
+int yukino_storage_log_verify(void)
+{
+    static const char magic[8] = {'Y','X','N','B','L','O','G','1'};
+    static _Alignas(64) unsigned char block[4096];
+    if (!storage.log_armed || !storage.source.read) return -1;
+    memset(block, 0, sizeof(block));
+    lck_mtx_lock(&storage_lock);
+    int error = storage.source.read(storage.source.context, storage.log_first, 1, block);
+    lck_mtx_unlock(&storage_lock);
+    if (error) return -2;
+    return memcmp(block, magic, 8) ? -3 : 0;
+}
+
 unsigned yukino_storage_log_bytes(void)
 {
     return storage.log_armed ? storage.log_bytes : 0;
@@ -835,7 +851,9 @@ void yukino_storage_early_probe(void)
      * 128 KiB 内存环里，重启就没了。yukino_bootlog_flush() 一次就能把
      * 环排空（内部一直写到 pending 不满 4 KiB 再补最后一个块）。 */
     if(yukino_bootlog_ready()){
+        extern unsigned yukino_bootlog_cursor(void);
         int ferr=yukino_bootlog_flush();
+        yukino_trace_log("B flush st=%d cur=%u\n",ferr,yukino_bootlog_cursor());
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
             yukino_storage_log_bytes());
     }

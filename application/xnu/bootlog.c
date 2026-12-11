@@ -165,6 +165,12 @@ int yukino_bootlog_start(void)
     log_started = 1;
     if (write_header()) { log_started = 0; yukino_trace_log("B hdr write fail\n"); return EIO; }
     yukino_trace_log("B armed cap=%u\n", capacity);
+    {
+        extern int yukino_storage_log_verify(void);
+        /* 立刻读回 header 块：0 = magic 对上了，-1 没 arm，-2 读失败，
+         * -3 读回来 magiC 不对（写命令成功但没落地）。 */
+        yukino_trace_log("B verify=%d\n", yukino_storage_log_verify());
+    }
     flush_pending(1);
     if (yukino_bootlog_allow_thread) yukino_bootlog_start_flusher();
     printf("YukinoXNU: bootlog armed log_bytes=%u text=%u thread=%s\n",
@@ -188,4 +194,9 @@ int yukino_bootlog_flush(void)
 int yukino_bootlog_ready(void)
 {
     return log_started;
+}
+
+unsigned yukino_bootlog_cursor(void)
+{
+    return log_cursor;
 }

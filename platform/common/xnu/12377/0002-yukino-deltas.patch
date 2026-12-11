@@ -3101,10 +3101,25 @@ index 0000000..fe4c92d
 +#include "yukino_bearssl/src/hash/sha2big.c"
 +#endif
 diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
-index 2496023..eddf57a 100644
+index 2496023..cdd740e 100644
 --- a/makedefs/MakeInc.def
 +++ b/makedefs/MakeInc.def
-@@ -1159,6 +1159,7 @@ LDFILES_KERNEL_ONLY = $(TARGET)/all-kpi.exp $(TARGET)/all-alias.exp $(TARGET)/sy
+@@ -93,7 +93,13 @@ MACHINE_FLAGS_ARM64_T8122 = -DARM64_BOARD_CONFIG_T8122_T8130		-mcpu=apple-m3
+ MACHINE_FLAGS_ARM64_T8132 = -DARM64_BOARD_CONFIG_T8132			-mcpu=apple-m4
+ MACHINE_FLAGS_ARM64_T8142 = -DARM64_BOARD_CONFIG_T8142 			-mcpu=apple-m4+memtag+predres2
+ 
+-MACHINE_FLAGS_ARM64_VMAPPLE = -DARM64_BOARD_CONFIG_VMAPPLE              -march=armv8.5a+sme2
++# YukinoXNU：去掉 +sme2。SME2 蕴含 SVE，clang 于是把 initialize_screen 里
++# 的清屏填充循环自动向量化成 ptrue/谓词存储；而 EL1 的 CPACR_EL1.ZEN 是 0
++# （苹果硬件没有 SVE，XNU 也从不开它），第一条 SVE 指令就 trap 成
++# "Undefined kernel instruction: pc=... instr=2598e080 (ptrue p0.s, vl4)"。
++# 2026-12-12 的 v32 记录就死在这里（PE_init_iokit → PE_initialize_console
++# → initialize_screen）。内核用不到 SME/SVE，直接按 armv8.5a 编。
++MACHINE_FLAGS_ARM64_VMAPPLE = -DARM64_BOARD_CONFIG_VMAPPLE              -march=armv8.5a
+ 
+ 
+ #
+@@ -1159,6 +1165,7 @@ LDFILES_KERNEL_ONLY = $(TARGET)/all-kpi.exp $(TARGET)/all-alias.exp $(TARGET)/sy
  #
  LD_KERNEL_LIBS	   = -lcc_kext
  LD_KERNEL_ARCHIVES = $(LDFLAGS_KERNEL_SDK) -lfirehose_kernel
@@ -3112,7 +3127,7 @@ index 2496023..eddf57a 100644
  
  # Link binary support library
  KERNEL_SUPPORT_ARCHIVE = $(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a
-@@ -1167,6 +1168,7 @@ ifneq ($(wildcard $(KERNEL_SUPPORT_ARCHIVE)),)
+@@ -1167,6 +1174,7 @@ ifneq ($(wildcard $(KERNEL_SUPPORT_ARCHIVE)),)
          LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KERNEL_SUPPORT_ARCHIVE)
  endif
  endif
