@@ -3085,7 +3085,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..a466e55 100644
+index cd73ada..805fcb7 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3313,7 +3313,7 @@ index cd73ada..a466e55 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,133 @@ arm_init(
+@@ -634,10 +768,137 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3419,20 +3419,24 @@ index cd73ada..a466e55 100644
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    yukino_stage(0x82);
 +    {
-+        /* The console exists now, so the stages that could not be drawn before
-+         * it go to the screen with the kernel's own glyphs and scrolling, and
-+         * one submission makes that text visible on a command-mode panel. */
-+        extern int yukino_console_present(void);
-+        /* v9 已经证明两件事：探针采到的几何是好的（2780x1264、rowbytes
-+         * 5056），而 0x82 之后一颗爪印都没有，屏幕只花了一下。这段"画路标
-+         * 再提交一帧"就成了唯一嫌疑，拆成三颗爪印：
-+         *   0xa0 画之前 / 0xa1 画完 / 0xa2 提交返回。
-+         * 花屏说明像素确实被写上屏了，所以缺失哪一颗就能定位到哪一步。 */
-+        yukino_stage(0xa0);
-+        yukino_stage_dump("boot");
-+        yukino_stage(0xa1);
-+        (void)yukino_console_present();
-+        yukino_stage(0xa2);
++        /* 默认不画。UFS 的日志通道比屏幕重要得多：v9 的记录显示像素确实
++         * 被写上屏（花屏），而 0x82 之后再没有爪印，所以这一段是"到不了
++         * bsd_init"的头号嫌疑。关掉它，内核才有机会走到 bsd_init 前的
++         * 早期存储探针（0xb0/0xb1）把 UFS 拉起来、把日志落到 Log 窗口。
++         *
++         * 想再看屏幕就带 boot-arg `yukino-vc-dump=1`：
++         *   0xa0 画之前 / 0xa1 画完 / 0xa2 提交返回。 */
++        extern int PE_parse_boot_argn(const char *, void *, int);
++        int vc_dump = 0;
++        (void)PE_parse_boot_argn("yukino-vc-dump", &vc_dump, sizeof(vc_dump));
++        if (vc_dump) {
++            extern int yukino_console_present(void);
++            yukino_stage(0xa0);
++            yukino_stage_dump("boot");
++            yukino_stage(0xa1);
++            (void)yukino_console_present();
++            yukino_stage(0xa2);
++        }
 +    }
 +#endif
 +#if defined(YUKINO_HOLD_SECONDS) && YUKINO_HOLD_SECONDS > 0
@@ -3447,7 +3451,7 @@ index cd73ada..a466e55 100644
  
  #if __arm64__
  #if DEBUG
-@@ -646,11 +903,20 @@ arm_init(
+@@ -646,11 +907,20 @@ arm_init(
  #endif
  
  	cpu_machine_idle_init(TRUE);
@@ -3468,7 +3472,7 @@ index cd73ada..a466e55 100644
  
  #if __arm64__
  	extern bool cpu_config_correct;
-@@ -659,6 +925,9 @@ arm_init(
+@@ -659,6 +929,9 @@ arm_init(
  	}
  
  	ml_map_cpu_pio();
@@ -3478,7 +3482,7 @@ index cd73ada..a466e55 100644
  
  #if APPLE_ARM64_ARCH_FAMILY
  	configure_late_apple_regs(true);
-@@ -667,6 +936,9 @@ arm_init(
+@@ -667,6 +940,9 @@ arm_init(
  #endif
  
  	cpu_timebase_init(TRUE);
@@ -3488,7 +3492,7 @@ index cd73ada..a466e55 100644
  
  #if KPERF
  	/* kptimer_curcpu_up() must be called after cpu_timebase_init */
-@@ -679,6 +951,9 @@ arm_init(
+@@ -679,6 +955,9 @@ arm_init(
  	apt_msg_init_cpu();
  #endif
  	fiq_context_init(TRUE);
@@ -3498,7 +3502,7 @@ index cd73ada..a466e55 100644
  
  
  #if HIBERNATION
-@@ -697,6 +972,9 @@ arm_init(
+@@ -697,6 +976,9 @@ arm_init(
  	 * against string vulnerabilities
  	 */
  	__stack_chk_guard &= ~(0xFFULL << 8);
