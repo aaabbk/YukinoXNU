@@ -29,6 +29,7 @@
 
 /* bsd/libkern/libkern.h 的声明在本构建顺序里未必先被看到，显式再声明一次 */
 extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
+extern void yukino_trace_log(const char *fmt, ...);
 
 static char ring[BOOTLOG_RING_BYTES];
 static volatile unsigned ring_head, ring_tail;      /* 单调计数，模 RING 取位置 */
@@ -151,15 +152,19 @@ int yukino_bootlog_start(void)
 {
     unsigned capacity = yukino_storage_log_bytes();
     if (log_started) return 0;
-    if (!yukino_storage_log_ready() || capacity <= BOOTLOG_HEADER_BYTES + BOOTLOG_MIN_BYTES)
+    if (!yukino_storage_log_ready() || capacity <= BOOTLOG_HEADER_BYTES + BOOTLOG_MIN_BYTES) {
+        yukino_trace_log("B no window cap=%u ready=%d\n", capacity,
+            yukino_storage_log_ready());
         return ENXIO;
+    }
     log_bytes = capacity;
     log_text_capacity = capacity - BOOTLOG_HEADER_BYTES;
     log_text_capacity &= ~(unsigned)(BOOTLOG_BLOCK - 1);
     log_cursor = 0;
     log_full = 0;
     log_started = 1;
-    if (write_header()) { log_started = 0; return EIO; }
+    if (write_header()) { log_started = 0; yukino_trace_log("B hdr write fail\n"); return EIO; }
+    yukino_trace_log("B armed cap=%u\n", capacity);
     flush_pending(1);
     if (yukino_bootlog_allow_thread) yukino_bootlog_start_flusher();
     printf("YukinoXNU: bootlog armed log_bytes=%u text=%u thread=%s\n",

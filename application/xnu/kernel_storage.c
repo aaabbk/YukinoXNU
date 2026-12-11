@@ -31,6 +31,8 @@
 #include <lk/xnu_bootlog.h>
 #include <arm/caches_internal.h>
 
+/* 粘性槽可读日志（arm_vm_init.c），UFS 探针每一步都写一行 */
+extern void yukino_trace_log(const char *fmt, ...);
 extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 extern ppnum_t pmap_find_phys(pmap_t, addr64_t);
 void yukino_storage_early_probe(void);
@@ -303,6 +305,7 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
                     manifest_page[4],manifest_page[5],manifest_page[6],manifest_page[7],
                     lk_xnu_manifest_selfhash(manifest_page)?"ok":"BAD",
                     lk_xnu_le64(manifest_page+16)>>20,count,merr);
+                yukino_trace_log("S7 win count=%u st=%d\n",count,merr);
                 if (merr) {
                     printf("YukinoXNU: SHNGROOT refused status=%d (partition left untouched)\n",merr);
                     return LK_BLOCK_INVALID;
@@ -350,6 +353,8 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
                                                 storage.log_first,storage.log_blocks);
             printf("YukinoXNU: SHNGROOT log-window arm first=%llu blocks=%llu status=%d\n",
                 storage.log_first,storage.log_blocks,lerr);
+            yukino_trace_log("S8 arm st=%d first=%llu blk=%llu\n",lerr,
+                (unsigned long long)storage.log_first,(unsigned long long)storage.log_blocks);
             if (!lerr) { storage.log_armed=1; yukino_bootlog_start(); }
         }
     }
@@ -651,7 +656,7 @@ static int initialize_hardware(void)
     uint64_t reg[2];
     if (SecureDTLookupEntry(NULL,"/yukino-storage",&node)!=kSuccess ||
         SecureDTGetProperty(node,"compatible",&value,&size)!=kSuccess || !size || size>64 ||
-        ((const char *)value)[size-1]!=0) return ENXIO;
+        ((const char *)value)[size-1]!=0){yukino_trace_log("S1 no DT node\n");return ENXIO;}
     char compatible[64]; memcpy(compatible,value,size);
     bool virtio=!strcmp(compatible,"qemu,virtio-blk-mmio");
     if (SecureDTGetProperty(node,"reg",&value,&size)!=kSuccess || size!=sizeof(reg)) return ENXIO;
@@ -661,11 +666,14 @@ static int initialize_hardware(void)
     if (!virtio) {
         /* Resource admissibility is SoC-owned. No MMIO is accessed here until
          * the platform accepts the exact resource and protocol identity. */
-        if (lk_xnu_platform_ufs_resource(compatible,reg[0],reg[1]))
+        if (lk_xnu_platform_ufs_resource(compatible,reg[0],reg[1])) {
+            yukino_trace_log("S2 resource refused %llx/%llx\n",
+                (unsigned long long)reg[0],(unsigned long long)reg[1]);
             return ENXIO;
+        }
     }
     storage.regs=ml_io_map(reg[0],reg[1]);
-    if (!storage.regs) return ENOMEM;
+    if (!storage.regs){yukino_trace_log("S3 io_map fail\n");return ENOMEM;}
     vm_offset_t base=storage.regs, selected=virtio ? 0:storage.regs;
     for (unsigned i=0;virtio && i<32;++i) {
         storage.regs=base+i*0x200;
@@ -677,7 +685,8 @@ static int initialize_hardware(void)
     if (!selected) return ENXIO;
     storage.regs=selected;
     if (kmem_alloc_contig(kernel_map,&storage.allocation,LK_VIRTIO_DMA_BYTES,PAGE_MASK,0,0,
-        KMA_DATA|KMA_ZERO|KMA_PERMANENT,VM_KERN_MEMORY_IOKIT)!=KERN_SUCCESS) return ENOMEM;
+        KMA_DATA|KMA_ZERO|KMA_PERMANENT,VM_KERN_MEMORY_IOKIT)!=KERN_SUCCESS) {
+        yukino_trace_log("S4 dma alloc fail\n");return ENOMEM; }
     ppnum_t pn=pmap_find_phys(kernel_pmap,storage.allocation);
     if (!pn) return ENOMEM;
     struct lk_dma_io io={NULL,mmio_read,mmio_write,time_us,coherent_sync,
@@ -685,8 +694,9 @@ static int initialize_hardware(void)
     int error;
     if (virtio) error=native_error(lk_virtio_block_open(&storage.virtio,&io,&storage.disk));
     else error=initialize_ufs(node,compatible,reg,&io);
-    if (error) return error;
+    if (error){yukino_trace_log("S5 ufs init st=%d\n",error);return error;}
     storage.virtio_used=virtio;
+    yukino_trace_log("S6 hw ok virtio=%d\n",virtio);
     storage.hw_ready=1;
     storage.error=0;
     return 0;
@@ -783,13 +793,17 @@ int yukino_storage_rootdev(dev_t *device)
 void yukino_storage_early_probe(void)
 {
     int enabled=0;
-    if(!PE_parse_boot_argn("yukino-storage-early",&enabled,sizeof(enabled)) || enabled!=1) return;
-    if(storage.hw_tried) return;
+    int parsed=PE_parse_boot_argn("yukino-storage-early",&enabled,sizeof(enabled));
+    yukino_trace_log("U0 arg p=%d v=%d\n",parsed,enabled);
+    if(!parsed || enabled!=1)return;
+    if(storage.hw_tried){yukino_trace_log("U1 already tried\n");return;}
     storage.hw_tried=1;
+    yukino_trace_log("U1 enter\n");
     extern int yukino_bootlog_allow_thread;
     yukino_bootlog_allow_thread=0;          /* 这时还没有可用的内核线程 */
     int error=initialize_hardware();
     printf("YukinoXNU: early storage probe status=%d (hw_ready=%d)\n",error,storage.hw_ready);
+    yukino_trace_log("U2 hw st=%d ready=%d arm=%d\n",error,storage.hw_ready,storage.log_armed);
     /* 探针里把 allow_thread 关了（这个点还不敢建内核线程），所以没有刷盘
      * 线程；不主动刷的话，从"日志窗口 armed"往后写的每一行都只留在
      * 128 KiB 内存环里，重启就没了。yukino_bootlog_flush() 一次就能把
