@@ -6333,7 +6333,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..58b6e8f 100644
+index c977c98..05dbd02 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6571,7 +6571,7 @@ index c977c98..58b6e8f 100644
  
  #ifdef CONFIG_XNUPOST
  	kern_return_t result = kernel_list_tests();
-@@ -903,17 +1066,52 @@ kernel_bootstrap_thread(void)
+@@ -903,17 +1066,47 @@ kernel_bootstrap_thread(void)
  #ifdef  IOKIT
  	kernel_bootstrap_log("PE_lockdown_iokit");
  	PE_lockdown_iokit();
@@ -6606,15 +6606,10 @@ index c977c98..58b6e8f 100644
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	yukino_boot_step(0x8b, "Tb kperf in");
 +	/* kperf 第一句是 ml_wait_max_cpus()：它 sleep 在 max_cpus_initialized
-+	 * 上等次级核报到。我们还没起从核，没人会 set MAX_CPUS_SET，于是永远
-+	 * 睡下去（v35 就停在 T9 之后、Ta 之前）。kperf 只是性能计数器，
-+	 * 降到单核可用就别等了；从核起来之后再打开。 */
-+	if (machine_info.avail_cpus >= machine_info.max_cpus) {
-+		kperf_init_early();
-+		yukino_boot_step(0x8c, "Tc kperf ok");
-+	} else {
-+		yukino_boot_step(0x8d, "Tc kperf skip");
-+	}
++	 * 上等次级核报到。我们还没起从核，没人会调 ml_set_max_cpus()，于是
++	 * 永久睡下去（v35 就停在 T9 之后、Ta 之前，而且那个 sleep 没有超时）。
++	 * kperf 只是性能计数器，bring-up 阶段直接跳过；等从核起来再打开。 */
++	yukino_boot_step(0x8d, "Tc kperf skip");
 +#else
  	kperf_init_early();
  #endif
