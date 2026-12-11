@@ -3083,7 +3083,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..c2d4df6 100644
+index cd73ada..7f71343 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3311,7 +3311,7 @@ index cd73ada..c2d4df6 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,127 @@ arm_init(
+@@ -634,10 +768,128 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3427,6 +3427,7 @@ index cd73ada..c2d4df6 100644
 +        yukino_stage_dump("boot");
 +        (void)yukino_console_present();
 +    }
++#endif
 +#if defined(YUKINO_HOLD_SECONDS) && YUKINO_HOLD_SECONDS > 0
 +    {
 +        /* Diagnostic build: leave the dump on the glass long enough to be
