@@ -5240,7 +5240,7 @@ index 7784e72..2a50572 100644
  
  /**
 diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
-index 648cb70..463aae4 100644
+index 648cb70..4edd2a8 100644
 --- a/osfmk/console/video_console.c
 +++ b/osfmk/console/video_console.c
 @@ -89,6 +89,9 @@
@@ -5356,7 +5356,7 @@ index 648cb70..463aae4 100644
  	}
  }
  
-@@ -1230,12 +1300,28 @@ gc_update_color(int color, boolean_t fore)
+@@ -1230,12 +1300,37 @@ gc_update_color(int color, boolean_t fore)
  void
  vcputc_options(char c, __unused bool poll)
  {
@@ -5377,15 +5377,24 @@ index 648cb70..463aae4 100644
 +             * stalls the whole boot. Batch instead: this panel is a status
 +             * display during bring-up, not a character-accurate terminal, and
 +             * callers that need the text immediately submit explicitly. */
++#if defined(YUKINO_VC_PUSH_EACH_LINE)
++            /* Bring-up: push every completed line so the panel tracks the
++             * console instead of showing whatever was there 16 lines ago. */
++            if (c == '\n') {
++                gc_lines_since_push = 0;
++                (void)yukino_console_present();
++            }
++#else
 +            if (c == '\n' && ++gc_lines_since_push >= 16) {
 +                gc_lines_since_push = 0;
 +                (void)yukino_console_present();
 +            }
 +#endif
++#endif
  		}
  #if SCHED_HYGIENE_DEBUG
  		abandon_preemption_disable_measurement();
-@@ -1291,7 +1377,7 @@ static uint32_t vc_rendered_font_size = 0;
+@@ -1291,7 +1386,7 @@ static uint32_t vc_rendered_font_size = 0;
  static int vc_rendered_char_size = 0;
  
  #define REN_MAX_DEPTH   32
@@ -5394,7 +5403,7 @@ index 648cb70..463aae4 100644
  
  #if defined(XNU_TARGET_OS_OSX)
  #define CONFIG_VC_PROGRESS_METER_SUPPORT        1
-@@ -1336,7 +1422,7 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
+@@ -1336,7 +1431,7 @@ vc_clear_screen(unsigned int xx, unsigned int yy, unsigned int scrreg_top,
  		return;
  	}
  
@@ -5403,7 +5412,7 @@ index 648cb70..463aae4 100644
  	rowline = vinfo.v_rowscanbytes >> 2;
  	rowlongs = vinfo.v_rowbytes >> 2;
  
-@@ -1388,26 +1474,23 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
+@@ -1388,26 +1483,23 @@ vc_render_char(unsigned char ch, unsigned char *renderptr, short newdepth)
  
  	current.charptr = renderptr;
  	theChar = iso_font + (ch * ISO_CHAR_HEIGHT);
@@ -5438,7 +5447,7 @@ index 648cb70..463aae4 100644
  	}
  }
  
-@@ -1426,14 +1509,14 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1426,14 +1518,14 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theChar = (uint32_t*)(vc_rendered_char);
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5457,7 +5466,7 @@ index 648cb70..463aae4 100644
  				uint32_t val = *theChar++;
  				val = (vc_color_back & ~val) | (vc_color_fore & val);
  				*store++ = val;
-@@ -1442,10 +1525,10 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1442,10 +1534,10 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5470,7 +5479,7 @@ index 648cb70..463aae4 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (lastpixel && !(save & 0xFF000000)) {
-@@ -1464,7 +1547,7 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1464,7 +1556,7 @@ vc_paint_char_8(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5479,7 +5488,7 @@ index 648cb70..463aae4 100644
  					val = ~val;
  				}
  
-@@ -1494,14 +1577,14 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1494,14 +1586,14 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theChar = (uint32_t*)(vc_rendered_char);
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5498,7 +5507,7 @@ index 648cb70..463aae4 100644
  				uint32_t val = *theChar++;
  				val = (vc_color_back & ~val) | (vc_color_fore & val);
  				*store++ = val;
-@@ -1510,10 +1593,10 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1510,10 +1602,10 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t*)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5511,7 +5520,7 @@ index 648cb70..463aae4 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (save == 0xFFFF0000) {
-@@ -1525,7 +1608,7 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1525,7 +1617,7 @@ vc_paint_char_16(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5520,7 +5529,7 @@ index 648cb70..463aae4 100644
  					val = ~val;
  				}
  
-@@ -1564,14 +1647,14 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1564,14 +1656,14 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  		theCharPrevious = NULL;
  	}
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5539,7 +5548,7 @@ index 648cb70..463aae4 100644
  				uint32_t val = *theChar++;
  				if (theCharPrevious == NULL || val != *theCharPrevious++) {
  					val = (vc_color_back & ~val) | (vc_color_fore & val);
-@@ -1584,10 +1667,10 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1584,10 +1676,10 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  			where = (uint32_t *)(((unsigned char*)where) + vinfo.v_rowbytes);
  		}
  	} else {
@@ -5552,7 +5561,7 @@ index 648cb70..463aae4 100644
  				uint32_t val = *theChar++, save = val;
  				if (attrs & ATTR_BOLD) { /* bold support */
  					if (lastpixel && !save) {
-@@ -1597,7 +1680,7 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+@@ -1597,7 +1689,7 @@ vc_paint_char_32(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
  				if (attrs & ATTR_REVERSE) {
  					val = ~val;
  				}
@@ -5561,7 +5570,7 @@ index 648cb70..463aae4 100644
  					val = ~val;
  				}
  
-@@ -1667,7 +1750,7 @@ vc_render_font(short newdepth)
+@@ -1667,7 +1759,7 @@ vc_render_font(short newdepth)
  	kfree_data(rendered_font, rendered_font_size);
  
  	if (newdepth) {
@@ -5570,7 +5579,7 @@ index 648cb70..463aae4 100644
  		rendered_font_size = (ISO_CHAR_MAX - ISO_CHAR_MIN + 1) * rendered_char_size;
  		rendered_font = kalloc_data(rendered_font_size, Z_WAITOK);
  	}
-@@ -1708,21 +1791,22 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
+@@ -1708,21 +1800,22 @@ vc_reverse_cursor(unsigned int xx, unsigned int yy)
  	}
  
  	where = (uint32_t*)(vinfo.v_baseaddr +
@@ -5600,7 +5609,7 @@ index 648cb70..463aae4 100644
  				where[col] = ~where[col];
  			}
  			break;
-@@ -1740,7 +1824,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1740,7 +1833,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  		return;
  	}
  
@@ -5609,7 +5618,7 @@ index 648cb70..463aae4 100644
  	rowline = vinfo.v_rowbytes >> 2;
  	rowscanline = vinfo.v_rowscanbytes >> 2;
  
-@@ -1751,7 +1835,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1751,7 +1844,7 @@ vc_scroll_down(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  	i = (scrreg_bottom - scrreg_top) - num;
  
  	while (i-- > 0) {
@@ -5618,7 +5627,7 @@ index 648cb70..463aae4 100644
  			/*
  			 * Only copy what is displayed
  			 */
-@@ -1774,7 +1858,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1774,7 +1867,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  		return;
  	}
  
@@ -5627,7 +5636,7 @@ index 648cb70..463aae4 100644
  	rowline = vinfo.v_rowbytes >> 2;
  	rowscanline = vinfo.v_rowscanbytes >> 2;
  
-@@ -1784,7 +1868,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
+@@ -1784,7 +1877,7 @@ vc_scroll_up(int num, unsigned int scrreg_top, unsigned int scrreg_bottom)
  	i = (scrreg_bottom - scrreg_top) - num;
  
  	while (i-- > 0) {
@@ -5636,7 +5645,7 @@ index 648cb70..463aae4 100644
  			/*
  			 * Only copy what is displayed
  			 */
-@@ -2782,8 +2866,16 @@ gc_pause( boolean_t pause, boolean_t graphics_now )
+@@ -2782,8 +2875,16 @@ gc_pause( boolean_t pause, boolean_t graphics_now )
  static void
  vc_initialize(__unused struct vc_info * vinfo_p)
  {
@@ -5655,7 +5664,7 @@ index 648cb70..463aae4 100644
  	vinfo.v_rowscanbytes = ((vinfo.v_depth + 7) / 8) * vinfo.v_width;
  	vc_uiscale = vinfo.v_scale;
  	if (vc_uiscale > kMaxProgressData) {
-@@ -2793,6 +2885,40 @@ vc_initialize(__unused struct vc_info * vinfo_p)
+@@ -2793,6 +2894,40 @@ vc_initialize(__unused struct vc_info * vinfo_p)
  	}
  }
  
@@ -5696,7 +5705,7 @@ index 648cb70..463aae4 100644
  void
  initialize_screen(PE_Video * boot_vinfo, unsigned int op)
  {
-@@ -2860,7 +2986,11 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
+@@ -2860,7 +2995,11 @@ initialize_screen(PE_Video * boot_vinfo, unsigned int op)
  			gc_acquired = TRUE;
  		} else {
  			if (makeMapping) {
@@ -5940,7 +5949,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..e20b7af 100644
+index c977c98..b78abc4 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6020,7 +6029,26 @@ index c977c98..e20b7af 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -863,6 +924,11 @@ kernel_bootstrap_thread(void)
+@@ -820,6 +881,18 @@ kernel_bootstrap_thread(void)
+ 	 * This will start displaying progress to the user, start as early as possible
+ 	 */
+ 	initialize_screen(NULL, kPEAcquireScreen);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		/* Acquiring the screen resets the grid and clears it, which wipes the
++		 * dump the early console had already put on the glass. Draw it again
++		 * on the real video console and submit once, so the bring-up log is
++		 * readable on the panel instead of a black screen. */
++		extern void yukino_stage_dump(const char *);
++		extern int yukino_console_present(void);
++		yukino_stage_dump("vc");
++		(void)yukino_console_present();
++	}
++#endif
+ 
+ 	/*
+ 	 *	Initialize the shared region module.
+@@ -863,6 +936,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  

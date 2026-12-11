@@ -28,11 +28,17 @@ XNU_CPU_COUNT := 1
 # sandbox) return once this board has a provisioned HFS root to exercise.
 XNU_BOOT_ARGS := -v serial=3 debug=0x8 keepsyms=1 -noprogress \
     yukino-irq-test=1 yukino-no-rtc=1 yukino-panic-halt=1
-# Diagnostic hold: after the stage dump reaches the panel, the kernel spins this
-# long before the console takes over and the screen empties. The loader's
-# watchdog window is raised to outlast it, since nothing pets the dog after the
-# jump. Set YUKINO_HOLD_SECONDS := 0 to build a normal image.
-YUKINO_HOLD_SECONDS ?= 30
+# Bring-up console: the stage dump is redrawn on the real video console once it
+# acquires the screen, and every completed line is pushed to the command-mode
+# panel, so the log is readable on the glass instead of a black screen. Set
+# YUKINO_VC_PUSH_EACH_LINE := 0 to go back to batching 16 lines per push.
+YUKINO_VC_PUSH_EACH_LINE ?= 1
+ifeq ($(YUKINO_VC_PUSH_EACH_LINE),1)
+XNU_PLATFORM_FLAGS += -DYUKINO_VC_PUSH_EACH_LINE=1
+endif
+# Optional still frame: spin this long after the dump, before the console takes
+# over. 0 disables it; the loader raises its watchdog only when this is nonzero.
+YUKINO_HOLD_SECONDS ?= 0
 ifneq ($(YUKINO_HOLD_SECONDS),0)
 XNU_PLATFORM_FLAGS += -DYUKINO_HOLD_SECONDS=$(YUKINO_HOLD_SECONDS)
 PLATFORM_FLAGS += -DLK_WDT_ARM_SECONDS=$(shell expr $(YUKINO_HOLD_SECONDS) + 150)
