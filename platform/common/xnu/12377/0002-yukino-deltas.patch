@@ -4592,6 +4592,69 @@ index 0554aa8..51fb2e1 100644
  }
  
  void
+diff --git a/osfmk/arm64/sptm/pmap/pmap.c b/osfmk/arm64/sptm/pmap/pmap.c
+index 54faef4..3eee6da 100644
+--- a/osfmk/arm64/sptm/pmap/pmap.c
++++ b/osfmk/arm64/sptm/pmap/pmap.c
+@@ -2576,7 +2576,19 @@ pmap_init(
+ 	 *	(can be overruled by permanent transltion
+ 	 *	table entries at page zero - see arm_vm_init).
+ 	 */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd6);          /* 进入 pmap_init（vm_protect 之前） */
++	}
++#endif
+ 	vm_protect(kernel_map, 0, PAGE_SIZE, TRUE, VM_PROT_NONE);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd7);          /* page zero 保护完成 */
++	}
++#endif
+ 
+ 	pmap_initialized = TRUE;
+ 
+@@ -2586,6 +2598,12 @@ pmap_init(
+ 	 */
+ 	pmap_zone = zone_create_ext("pmap", sizeof(struct pmap),
+ 	    ZC_ZFREE_CLEARMEM, ZONE_ID_PMAP, NULL);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd8);          /* pmap zone 建出来 */
++	}
++#endif
+ 
+ 
+ 	/*
+@@ -2595,6 +2613,12 @@ pmap_init(
+ 	 */
+ 	_vm_object_allocate(mem_size, pmap_object, VM_MAP_SERIAL_SPECIAL);
+ 	pmap_object->copy_strategy = MEMORY_OBJECT_COPY_NONE;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd9);          /* pmap_object 分配完成 */
++	}
++#endif
+ 
+ 	/*
+ 	 *	Initialize the TXM VM object in the same way as the
+@@ -2613,6 +2637,12 @@ pmap_init(
+ 	if ((uint32_t)hard_maxproc > pmap_max_asids) {
+ 		hard_maxproc = pmap_max_asids;
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xda);          /* pmap_init 全部完成 */
++	}
++#endif
+ }
+ 
+ /**
 diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
 index a75f02a..2b249e3 100644
 --- a/osfmk/arm64/start.s
@@ -6030,7 +6093,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..a654969 100644
+index c977c98..4f27b7c 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6059,7 +6122,7 @@ index c977c98..a654969 100644
 +		{
 +			extern int PE_parse_boot_argn(const char *, void *, int);
 +			extern void yukino_stage(unsigned stage);
-+			int skip_kmem_range = 1;
++			int skip_kmem_range = 0;   /* v15 实测：跳过会让 ZALLOC 第 1 条就死 */
 +			(void)PE_parse_boot_argn("yukino-skip-kmem-range",
 +			    &skip_kmem_range, sizeof(skip_kmem_range));
 +			if (skip_kmem_range && cur->subsystem == STARTUP_SUB_KMEM &&
