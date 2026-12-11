@@ -5946,10 +5946,37 @@ index 4bfc59a..df8ad8f 100644
  #if CONFIG_CPU_COUNTERS
  		kpc_thread_ast_handler(thread);
 diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
-index c3b6ac2..96eb0b7 100644
+index c3b6ac2..d20a8ca 100644
 --- a/osfmk/kern/debug.c
 +++ b/osfmk/kern/debug.c
-@@ -2586,6 +2586,12 @@ __attribute__((noinline, noreturn, used))
+@@ -1257,6 +1257,26 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
+ 	read_lbr();
+ #endif
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		/* 把 panic 的第一行也写进粘性槽的文字日志：RELEASE 构建里 assert 是
++		 * 空操作，但显式 panic 仍然生效，而 panic 文字只进控制台/日志环，
++		 * 这两条路在 UFS 起来之前都留不到复位之后。文字日志能留，所以菜单
++		 * 就能直接显示"到底是 panic 还是真卡死"。 */
++		extern void yukino_trace_log(const char *, ...);
++		extern int vsnprintf(char *, size_t, const char *, va_list);
++		char yukino_panic_text[160];
++		va_list yukino_panic_args;
++		va_copy(yukino_panic_args, *panic_args);
++		if (vsnprintf(yukino_panic_text, sizeof(yukino_panic_text),
++		    panic_format_str, yukino_panic_args) > 0) {
++			yukino_trace_log("PANIC %s\n", yukino_panic_text);
++			yukino_trace_log("  caller %lx\n", panic_caller);
++		}
++		va_end(yukino_panic_args);
++	}
++#endif
++
+ 	/* For very early panics before XNU serial initialization. */
+ 	if (PE_kputc == NULL) {
+ 		char buf[EARLY_PANIC_BUFLEN];
+@@ -2586,6 +2606,12 @@ __attribute__((noinline, noreturn, used))
  void
  unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
  {
