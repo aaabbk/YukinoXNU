@@ -46,7 +46,7 @@ index 296699b..fd8b3e0 100755
  ######################################################################
  # HISTORY
 diff --git a/bsd/conf/Makefile.template b/bsd/conf/Makefile.template
-index 16c4182..64e33eb 100644
+index 16c4182..b9d8753 100644
 --- a/bsd/conf/Makefile.template
 +++ b/bsd/conf/Makefile.template
 @@ -44,6 +44,24 @@ CFLAGS+= -include meta_features.h -DDRIVER_PRIVATE \
@@ -84,7 +84,7 @@ index 16c4182..64e33eb 100644
 +yukino_bootlog.o_CFLAGS_ADD += -mgeneral-regs-only
 +endif
 diff --git a/bsd/conf/files b/bsd/conf/files
-index 60d8aa6..7c44155 100644
+index 60d8aa6..0e714b4 100644
 --- a/bsd/conf/files
 +++ b/bsd/conf/files
 @@ -103,6 +103,9 @@ bsd/dev/dtrace/fasttrap.c		optional config_dtrace
@@ -97,7 +97,7 @@ index 60d8aa6..7c44155 100644
  bsd/dev/mem.c				standard
  bsd/dev/munge.c 			optional config_requires_u32_munging
  bsd/dev/unix_startup.c			standard
-@@ -380,6 +382,9 @@ bsd/security/audit/audit_syscalls.c		standard
+@@ -380,6 +383,9 @@ bsd/security/audit/audit_syscalls.c		standard
  bsd/security/audit/audit_worker.c		optional config_audit
  
  bsd/pthread/pthread_shims.c		standard
@@ -107,7 +107,7 @@ index 60d8aa6..7c44155 100644
  bsd/pthread/pthread_priority.c		standard
  bsd/pthread/pthread_workqueue.c		standard
  
-@@ -398,6 +403,47 @@ bsd/kern/kern_core.c			optional config_ucoredump
+@@ -398,6 +404,47 @@ bsd/kern/kern_core.c			optional config_ucoredump
  bsd/kern/kern_credential.c		standard
  bsd/kern/kern_crossarch.c		standard
  bsd/kern/kern_cs.c			standard
@@ -3085,7 +3085,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..7f71343 100644
+index cd73ada..6c85fde 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3313,7 +3313,7 @@ index cd73ada..7f71343 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,128 @@ arm_init(
+@@ -634,10 +768,125 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3370,50 +3370,47 @@ index cd73ada..7f71343 100644
 +        (void)switch_to_video_console();
 +    }
 +    {
-+        /* Decisive split. Fill the whole canvas with a colour no bootloader
-+         * paints, then draw two cells through the console's own path and submit
-+         * once. A green panel without the letters means the mapped address and
-+         * the submission are fine and only the glyph path is wrong; an
-+         * unchanged panel means the mapped address or the submission is wrong.
++        /* Read-only probe. The previous version filled the whole canvas with
++         * green to tell "bad mapping or bad submission" apart from "bad glyph
++         * path", but it put no upper bound on v_height/v_rowbytes: one garbage
++         * value turns it into a multi-gigabyte write loop that never returns,
++         * and the boot then dies here with no mark after 0x90.
 +         *
-+         * The first probe painted 0x00101010 along the bottom rows, which is
-+         * within a few counts of the loader's own 0x101820 clear colour, so
-+         * "still the same" could not be read either way. */
++         * That is what the handset shows. The ring of a boot that hangs with a
++         * black panel ends ... 0x80 0x66 0x67 0x81 0x90 and no 0x91, while
++         * 0x66/0x67 prove the display submission itself returned 0 during
++         * PE_create_console. So nothing past this block has ever run, which is
++         * also why the early storage probe before bsd_init never printed
++         * anything: the kernel never got out of arm_init.
++         *
++         * Dump the three values that decide the follow-up instead - height,
++         * rowbytes and the mapped base - each behind a tag byte, so a value
++         * byte that happens to equal a tag is still consumed as data. 0x99
++         * closes the block: a boot that stops at 0x99 died in PE_init_printf,
++         * not here. */
 +        extern int yukino_vc_framebuffer(uintptr_t *, unsigned int *,
 +            unsigned int *, unsigned int *, unsigned int *);
-+        extern int yukino_console_present(void);
-+        extern void vcputc(char);
 +        uintptr_t base = 0;
 +        unsigned int rowbytes = 0, depth = 0, columns = 0, rows = 0;
 +        unsigned int height = (unsigned int)PE_state.video.v_height;
++        uint32_t probe[3];
++        unsigned int i, b;
 +
 +        yukino_stage(0x90);
-+        if (yukino_vc_framebuffer(&base, &rowbytes, &depth, &columns, &rows) == 0 &&
-+            base != 0 && rowbytes >= 4 && height > 64) {
-+            volatile unsigned char *line = (volatile unsigned char *)base;
-+            unsigned int y, x;
-+
-+            for (y = 0; y < height; ++y) {
-+                volatile uint32_t *pixel = (volatile uint32_t *)line;
-+                for (x = 0; x < rowbytes / 4; ++x) {
-+                    pixel[x] = 0x0000ff00U;
-+                }
-+                line += rowbytes;
-+            }
-+            __asm__ volatile("dsb sy" ::: "memory");
-+            vcputc('O');
-+            vcputc('K');
-+            yukino_stage(0x91);
-+            {
-+                int status = yukino_console_present();
-+                if (status == 0) {
-+                    yukino_stage(0x92);
-+                } else {
-+                    yukino_stage(0x93);
-+                    yukino_stage((unsigned)status & 0xffu);
++        if (yukino_vc_framebuffer(&base, &rowbytes, &depth, &columns, &rows)) {
++            yukino_stage(0xee);                  /* vc has no mapping yet */
++        } else {
++            probe[0] = (uint32_t)height;
++            probe[1] = (uint32_t)rowbytes;
++            probe[2] = (uint32_t)base;
++            for (i = 0; i < 3; ++i) {
++                yukino_stage(0xe1 + i);          /* tag: height/rowbytes/base */
++                for (b = 0; b < 4; ++b) {
++                    yukino_stage((probe[i] >> (b * 8)) & 0xffu);
 +                }
 +            }
 +        }
++        yukino_stage(0x99);                      /* this block always ends */
 +    }
 +#endif
  
@@ -5885,7 +5882,7 @@ index ce389de..badb94e 100644
  
  #endif  /* KERNEL_PRIVATE */
 diff --git a/osfmk/kern/printf.c b/osfmk/kern/printf.c
-index 2fc6931..56ccb1e 100644
+index 2fc6931..b0a07ee 100644
 --- a/osfmk/kern/printf.c
 +++ b/osfmk/kern/printf.c
 @@ -892,6 +892,16 @@ vprintf_internal(const char *fmt, va_list ap_in, void *caller)
@@ -5905,18 +5902,6 @@ index 2fc6931..56ccb1e 100644
  		va_end(ap);
  	}
  	return 0;
-
-@@ -925,6 +925,10 @@ vprintf(const char *fmt, va_list ap)
- void
- consdebug_putc(char c)
- {
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+	extern void yukino_trace_putc(char);
-+	yukino_trace_putc(c);
-+#endif
- 	console_write_char(c);
- 
- 	debug_putc(c);
 diff --git a/osfmk/kern/processor.c b/osfmk/kern/processor.c
 index 3e35085..65dd3b4 100644
 --- a/osfmk/kern/processor.c
@@ -6089,7 +6074,6 @@ index c977c98..a120647 100644
  	/* Initialize the runtime for the trust cache interface */
  	trust_cache_runtime_init();
  
-
 diff --git a/osfmk/kern/static_if_common.c b/osfmk/kern/static_if_common.c
 index 1e553d6..b668e23 100644
 --- a/osfmk/kern/static_if_common.c
