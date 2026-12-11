@@ -236,7 +236,7 @@ const char *lk_platform_previous_stages_all(void)
  * 菜单把它画在黑色提示遮罩**上方**，卡死那一轮就能直接从屏上读到最后几行。 */
 #define PSTORE_TRACE_OFF   0x200U
 #define PSTORE_TRACE_TEXT  0x210U
-#define PSTORE_TRACE_CAP   0xE00U
+#define PSTORE_TRACE_CAP   0x600U
 #define PSTORE_TRACE_MAGIC 0x31524354U
 
 const char *lk_platform_previous_trace(void)
@@ -255,9 +255,9 @@ const char *lk_platform_previous_trace(void)
 }
 
 /* panic 专用格子（和轨迹日志分开放，只记第一次 panic）。 */
-#define PSTORE_PANIC_OFF   0x300U
-#define PSTORE_PANIC_TEXT  0x310U
-#define PSTORE_PANIC_CAP   0x300U
+#define PSTORE_PANIC_OFF   0xA00U
+#define PSTORE_PANIC_TEXT  0xA10U
+#define PSTORE_PANIC_CAP   0x5F0U
 #define PSTORE_PANIC_MAGIC 0x434e4150U
 
 const char *lk_platform_previous_panic(void)

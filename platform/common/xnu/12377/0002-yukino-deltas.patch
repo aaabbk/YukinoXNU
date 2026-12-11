@@ -3702,7 +3702,7 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..d4f6c58 100644
+index 01ab93b..3b674cd 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
 @@ -1820,9 +1820,341 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
@@ -3814,7 +3814,7 @@ index 01ab93b..d4f6c58 100644
 + * 满了丢最旧的半页：卡死前最后那几行才是要看的。magic 最后写，撕裂读只
 + * 会看到短的、不会看到假的。 */
 +#define YUKINO_TRACE_OFF    0x200U
-+#define YUKINO_TRACE_CAP    0xE00U
++#define YUKINO_TRACE_CAP    0x600U     /* 0x200..0x810，别撞上 0xA00 的 panic 格 */
 +#define YUKINO_TRACE_MAGIC  0x31524354U     /* "TRC1" */
 +
 +extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
@@ -3822,8 +3822,8 @@ index 01ab93b..d4f6c58 100644
 +/* panic 专用小格子，和轨迹日志分开放：panic 往往连着来（嵌套 panic），
 + * 而轨迹日志里最后几行恰恰是"死之前干了什么"，被 panic 刷掉就白干了。
 + * 只记第一次，第一行才是真凶。 */
-+#define YUKINO_PANIC_OFF    0x300U
-+#define YUKINO_PANIC_CAP    0x300U
++#define YUKINO_PANIC_OFF    0xA00U
++#define YUKINO_PANIC_CAP    0x5F0U     /* 0xA00..0xFFF，页尾 */
 +#define YUKINO_PANIC_MAGIC  0x434e4150U     /* "PANC" */
 +
 +void
@@ -6471,6 +6471,24 @@ index bac41b9..f4f7184 100644
  
  #if CONFIG_CPU_COUNTERS
  	new_task->t_cpc = (struct cpc_task){ 0 };
+diff --git a/osfmk/kern/zalloc.c b/osfmk/kern/zalloc.c
+index 9edf8c5..35d31a8 100644
+--- a/osfmk/kern/zalloc.c
++++ b/osfmk/kern/zalloc.c
+@@ -170,6 +170,13 @@ ZONE_DEFINE_TYPE(percpu_u64_zone, "percpu.64", uint64_t,
+ #if   XNU_PLATFORM_MacOSX
+ #define ZONE_MAP_MAX            (32ULL << 30)
+ #define ZONE_MAP_VA_SIZE        (128ULL << 30)
++#elif defined(YUKINO_EXPERIMENTAL_CLANG)
++/* Yukino 移植：Apple 的 24 GiB 是按 Apple kernel_map 的大空洞算的，
++ * 本机 kernel_map 被 pmap 预留区切成最大 13.55 GiB 的洞，24 GiB 的 claim
++ * 永远放不下（2026-12-11 真机 panic：hole 0x3280a0000 < size 0x600000000，
++ * claim=zones）。ZONE_MAP_MAX 本来就是 8 GiB，VA 先按 8 GiB 申请。 */
++#define ZONE_MAP_MAX            (8ULL << 30)
++#define ZONE_MAP_VA_SIZE        (8ULL << 30)
+ #else
+ #define ZONE_MAP_MAX            (8ULL << 30)
+ #define ZONE_MAP_VA_SIZE        (24ULL << 30)
 diff --git a/osfmk/kperf/kperf.h b/osfmk/kperf/kperf.h
 index 05903a4..ef57b20 100644
 --- a/osfmk/kperf/kperf.h
