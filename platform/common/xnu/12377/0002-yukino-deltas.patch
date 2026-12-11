@@ -3083,7 +3083,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..caf4000 100644
+index cd73ada..c2d4df6 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3311,7 +3311,7 @@ index cd73ada..caf4000 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,119 @@ arm_init(
+@@ -634,10 +768,127 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -3426,6 +3426,14 @@ index cd73ada..caf4000 100644
 +        extern int yukino_console_present(void);
 +        yukino_stage_dump("boot");
 +        (void)yukino_console_present();
++    }
++#if defined(YUKINO_HOLD_SECONDS) && YUKINO_HOLD_SECONDS > 0
++    {
++        /* Diagnostic build: leave the dump on the glass long enough to be
++         * photographed. The loader raises the watchdog window in the same
++         * build, so this spin needs no TOPRGU access from the kernel. */
++        extern void yukino_hold_seconds(unsigned);
++        yukino_hold_seconds((unsigned)YUKINO_HOLD_SECONDS);
 +    }
 +#endif
  
@@ -3621,10 +3629,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..368b9c6 100644
+index 01ab93b..0468c25 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,189 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,225 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3695,15 +3703,23 @@ index 01ab93b..368b9c6 100644
 +static volatile unsigned char *yukino_stage_slot;
 +
 +static void
-+yukino_stage_publish(unsigned n)
++yukino_stage_publish(void)
 +{
 +    volatile uint32_t *header = (volatile uint32_t *)yukino_stage_slot;
 +    if (!header) {
 +        return;
 +    }
++    /* The ring is rolling: once it is full the newest 64 entries are what
++     * matter, because the loader shows the tail and the tail is where a boot
++     * stops. A ring that stopped recording at 64 instead froze during the
++     * startup loop (three marks per entry), so the record always ended early
++     * and the interesting part never reached the page. */
++    const unsigned total = yukino_stage_count;
++    const unsigned n = total < YUKINO_STAGE_RING ? total : YUKINO_STAGE_RING;
++    const unsigned first = total - n;
 +    volatile unsigned char *data = (volatile unsigned char *)header + 12;
 +    for (unsigned i = 0; i < n; ++i) {
-+        data[i] = (unsigned char)yukino_stage_ring[i];
++        data[i] = (unsigned char)yukino_stage_ring[(first + i) % YUKINO_STAGE_RING];
 +    }
 +    header[1] = 0;
 +    header[2] = n;
@@ -3715,7 +3731,6 @@ index 01ab93b..368b9c6 100644
 +void
 +yukino_stage(unsigned stage)
 +{
-+    unsigned at;
 +    /* Before arm_vm_init maps the slot page nothing can read a record, and the
 +     * startup tables alone register hundreds of tunables. Recording those would
 +     * fill the ring before the first visible stage and suppress everything
@@ -3723,13 +3738,12 @@ index 01ab93b..368b9c6 100644
 +    if (!yukino_stage_slot) {
 +        return;
 +    }
-+    at = yukino_stage_count;
-+    if (at >= YUKINO_STAGE_RING) {
-+        return;
-+    }
-+    yukino_stage_ring[at] = stage;
++    const unsigned at = yukino_stage_count;
++    yukino_stage_ring[at % YUKINO_STAGE_RING] = stage;
 +    yukino_stage_count = at + 1;
-+    yukino_stage_publish(at + 1);
++    /* A wrapping counter must not run backwards after 2^32 marks; a boot that
++     * long has already lost, and the wrap only costs one stale window. */
++    yukino_stage_publish();
 +}
 +
 +/* CONFIG_NO_PRINTF_STRINGS rewrites printf() into a no-op that also discards
@@ -3746,13 +3760,43 @@ index 01ab93b..368b9c6 100644
 +    return r;
 +}
 +
++/*
++ * Keep the stage dump on the panel so it can be photographed. The panel is a
++ * command-mode one, so the frame stays as long as nothing submits another; the
++ * only real hazard is the AP watchdog the loader arms before the jump. The same
++ * build therefore raises that window (LK_WDT_ARM_SECONDS), and this spin does
++ * not touch the TOPRGU from the kernel (which would need a fresh mapping).
++ */
++void
++yukino_hold_seconds(unsigned seconds)
++{
++    extern int yukino_console_present(void);
++    if (!seconds) return;
++    yukino_stage_print("YukinoXNU: hold %us\n", seconds);
++    (void)yukino_console_present();
++    uint64_t frequency = 0, now = 0;
++    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
++    if (!frequency) frequency = 24000000ULL;   /* 0x7a probe: 24 MHz on this SoC */
++    __asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
++    const uint64_t end = now + frequency * (uint64_t)seconds;
++    do {
++        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
++        __asm__ volatile("yield");
++    } while (now < end);
++}
++
 +void
 +yukino_stage_dump(const char *tag)
 +{
-+    const unsigned n = yukino_stage_count;
-+    yukino_stage_print("YukinoXNU: stages %s n=%u", tag, n);
++    /* Same window the slot publishes: the newest YUKINO_STAGE_RING marks. The
++     * raw counter is printed too, so a dump that has already wrapped says so
++     * instead of looking like a short boot. */
++    const unsigned total = yukino_stage_count;
++    const unsigned n = total < YUKINO_STAGE_RING ? total : YUKINO_STAGE_RING;
++    const unsigned first = total - n;
++    yukino_stage_print("YukinoXNU: stages %s n=%u total=%u", tag, n, total);
 +    for (unsigned i = 0; i < n; ++i) {
-+        yukino_stage_print(" %02x", yukino_stage_ring[i]);
++        yukino_stage_print(" %02x", yukino_stage_ring[(first + i) % YUKINO_STAGE_RING]);
 +    }
 +    yukino_stage_print("\n");
 +}
@@ -3814,7 +3858,7 @@ index 01ab93b..368b9c6 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +2018,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2054,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -3826,7 +3870,7 @@ index 01ab93b..368b9c6 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2039,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2075,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -3838,7 +3882,7 @@ index 01ab93b..368b9c6 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2064,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2100,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -3864,7 +3908,7 @@ index 01ab93b..368b9c6 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2378,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2414,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -3887,7 +3931,7 @@ index 01ab93b..368b9c6 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2401,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2437,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -3932,7 +3976,7 @@ index 01ab93b..368b9c6 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2529,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2565,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -3947,7 +3991,7 @@ index 01ab93b..368b9c6 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2651,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2687,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

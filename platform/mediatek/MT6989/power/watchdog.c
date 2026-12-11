@@ -18,7 +18,13 @@
  * a core that dies the instant it enables translation cannot pet anything, so
  * the reset - not a silent freeze - is what returns the log to the next boot.
  * A warm reset keeps DRAM, which is the only way the sticky notes survive. */
-#define WDT_ARM_SECONDS 20U
+/* The window the loader arms before a boot entry. It has to outlast any
+ * diagnostic hold the kernel takes after the console exists (YUKINO_HOLD_SECONDS),
+ * because nothing in the loader pets the dog after the jump. */
+#ifndef LK_WDT_ARM_SECONDS
+#define LK_WDT_ARM_SECONDS 20U
+#endif
+#define WDT_ARM_SECONDS ((lk_u32)LK_WDT_ARM_SECONDS)
 #include <lk/fdt.h>
 #include <lk/probe.h>
 
