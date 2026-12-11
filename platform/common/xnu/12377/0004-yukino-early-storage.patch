@@ -1,0 +1,23 @@
+# 早期存储探测：bsd_init 之前把 UFS 拉起来，让启动日志落进 xnu 的 Log 窗口。
+# 走到这里说明 KMEM/ZALLOC/THREAD_CALL/SYSCTL 相都已完成，不硬推启动相。
+diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
+--- a/osfmk/kern/startup.c
++++ b/osfmk/kern/startup.c
+@@ -1003,6 +1003,17 @@
+ 	 *	Start the user bootstrap.
+ 	 */
+ #ifdef  MACH_BSD
++#if defined(YUKINO_EARLY_STORAGE)
++	{
++		extern void yukino_storage_early_probe(void);
++		extern void yukino_stage(unsigned stage);
++		/* 走到这里 KMEM/ZALLOC/THREAD_CALL/SYSCTL 相都已就绪、BSD 还没开始：
++		 * 把 UFS 拉起来并落一次启动日志。硬推 STARTUP_SUB_KMEM 会整机卡死。 */
++		yukino_stage(0xb0);
++		yukino_storage_early_probe();
++		yukino_stage(0xb1);
++	}
++#endif
+ 	bsd_init();
+ #endif
+ 

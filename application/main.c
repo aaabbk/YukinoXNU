@@ -1150,12 +1150,7 @@ static _Noreturn void main_continue(void)
         .unavailable = android_unavailable,
         .kernel_present = android_present,
         .boot = boot_android, .context = &boot_tree};
-    boot_entries[1] = (struct lk_memu_entry){.name =
-#ifdef LK_XNU_BOOTSTRAP
-        "iOS (native SMP)",
-#else
-        "iOS",
-#endif
+    boot_entries[1] = (struct lk_memu_entry){.name = "iOS",
         .unavailable = xnu_boot.unavailable,
         .kernel_present = xnu_boot.status != LK_XNU_NO_KERNEL,
         .boot = lk_xnu_enter, .context = &xnu_boot};

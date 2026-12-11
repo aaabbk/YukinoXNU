@@ -688,6 +688,7 @@ static int initialize_hardware(void)
     if (error) return error;
     storage.virtio_used=virtio;
     storage.hw_ready=1;
+    storage.error=0;
     return 0;
 }
 
