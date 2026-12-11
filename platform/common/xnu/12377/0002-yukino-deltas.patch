@@ -74,23 +74,25 @@ index 16c4182..64e33eb 100644
  #
  # Directories for mig generated files
  #
-@@ -646,3 +664,7 @@ do_build_all:: do_all
+@@ -646,3 +664,8 @@ do_build_all:: do_all
  
  include $(MakeInc_rule)
  include $(MakeInc_dir)
 +
 +ifeq ($(CURRENT_MACHINE_CONFIG),VMAPPLE)
 +yukino_storage.o_CFLAGS_ADD += -mgeneral-regs-only
++yukino_bootlog.o_CFLAGS_ADD += -mgeneral-regs-only
 +endif
 diff --git a/bsd/conf/files b/bsd/conf/files
 index 60d8aa6..7c44155 100644
 --- a/bsd/conf/files
 +++ b/bsd/conf/files
-@@ -103,6 +103,8 @@ bsd/dev/dtrace/fasttrap.c		optional config_dtrace
+@@ -103,6 +103,9 @@ bsd/dev/dtrace/fasttrap.c		optional config_dtrace
  bsd/dev/random/randomdev.c		standard
  
  bsd/dev/memdev.c			standard
 +bsd/dev/yukino_storage.c			standard
++bsd/dev/yukino_bootlog.c			standard
 +bsd/dev/yukino_sample.c			standard
  bsd/dev/mem.c				standard
  bsd/dev/munge.c 			optional config_requires_u32_munging
