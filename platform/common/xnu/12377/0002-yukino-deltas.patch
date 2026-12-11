@@ -3702,10 +3702,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..3170161 100644
+index 01ab93b..d4f6c58 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,294 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,341 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3818,6 +3818,53 @@ index 01ab93b..3170161 100644
 +#define YUKINO_TRACE_MAGIC  0x31524354U     /* "TRC1" */
 +
 +extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
++
++/* panic 专用小格子，和轨迹日志分开放：panic 往往连着来（嵌套 panic），
++ * 而轨迹日志里最后几行恰恰是"死之前干了什么"，被 panic 刷掉就白干了。
++ * 只记第一次，第一行才是真凶。 */
++#define YUKINO_PANIC_OFF    0x300U
++#define YUKINO_PANIC_CAP    0x300U
++#define YUKINO_PANIC_MAGIC  0x434e4150U     /* "PANC" */
++
++void
++yukino_panic_note_text(const char *text)
++{
++    if (!yukino_stage_slot || !text) {
++        return;
++    }
++    volatile uint32_t *header =
++        (volatile uint32_t *)(yukino_stage_slot + YUKINO_PANIC_OFF);
++    if (header[0] == YUKINO_PANIC_MAGIC) {
++        return;                             /* 嵌套 panic：只留第一次 */
++    }
++    volatile unsigned char *body = (volatile unsigned char *)(header + 4);
++    unsigned n = 0;
++    while (text[n] && n < YUKINO_PANIC_CAP - 1) {
++        body[n] = (unsigned char)text[n];
++        ++n;
++    }
++    body[n] = 0;
++    header[1] = n;
++    header[2] = YUKINO_PANIC_CAP;
++    header[0] = YUKINO_PANIC_MAGIC;
++}
++
++void
++yukino_panic_note(const char *fmt, ...)
++{
++    char text[200];
++    va_list ap;
++    int n;
++    if (!yukino_stage_slot || !fmt) {
++        return;
++    }
++    va_start(ap, fmt);
++    n = vsnprintf(text, sizeof(text), fmt, ap);
++    va_end(ap);
++    if (n > 0) {
++        yukino_panic_note_text(text);
++    }
++}
 +
 +void
 +yukino_trace_log(const char *fmt, ...)
@@ -4000,7 +4047,7 @@ index 01ab93b..3170161 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +2123,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2170,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -4012,7 +4059,7 @@ index 01ab93b..3170161 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2144,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2191,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -4024,7 +4071,7 @@ index 01ab93b..3170161 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2169,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2216,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -4050,7 +4097,7 @@ index 01ab93b..3170161 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2483,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2530,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -4073,7 +4120,7 @@ index 01ab93b..3170161 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2506,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2553,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -4118,7 +4165,7 @@ index 01ab93b..3170161 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2634,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2681,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -4133,7 +4180,7 @@ index 01ab93b..3170161 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2756,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2803,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  
@@ -5946,10 +5993,10 @@ index 4bfc59a..df8ad8f 100644
  #if CONFIG_CPU_COUNTERS
  		kpc_thread_ast_handler(thread);
 diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
-index c3b6ac2..d20a8ca 100644
+index c3b6ac2..b1c610d 100644
 --- a/osfmk/kern/debug.c
 +++ b/osfmk/kern/debug.c
-@@ -1257,6 +1257,26 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
+@@ -1257,6 +1257,27 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
  	read_lbr();
  #endif
  
@@ -5959,15 +6006,16 @@ index c3b6ac2..d20a8ca 100644
 +		 * 空操作，但显式 panic 仍然生效，而 panic 文字只进控制台/日志环，
 +		 * 这两条路在 UFS 起来之前都留不到复位之后。文字日志能留，所以菜单
 +		 * 就能直接显示"到底是 panic 还是真卡死"。 */
-+		extern void yukino_trace_log(const char *, ...);
++		extern void yukino_panic_note(const char *, ...);
 +		extern int vsnprintf(char *, size_t, const char *, va_list);
-+		char yukino_panic_text[160];
++		char yukino_panic_text[180];
 +		va_list yukino_panic_args;
 +		va_copy(yukino_panic_args, *panic_args);
 +		if (vsnprintf(yukino_panic_text, sizeof(yukino_panic_text),
 +		    panic_format_str, yukino_panic_args) > 0) {
-+			yukino_trace_log("PANIC %s\n", yukino_panic_text);
-+			yukino_trace_log("  caller %lx\n", panic_caller);
++			/* 只写第一次：嵌套 panic 不该覆盖凶手，也不该把轨迹日志挤掉 */
++			yukino_panic_note("%s (caller %lx)", yukino_panic_text,
++			    panic_caller);
 +		}
 +		va_end(yukino_panic_args);
 +	}
@@ -5976,7 +6024,7 @@ index c3b6ac2..d20a8ca 100644
  	/* For very early panics before XNU serial initialization. */
  	if (PE_kputc == NULL) {
  		char buf[EARLY_PANIC_BUFLEN];
-@@ -2586,6 +2606,12 @@ __attribute__((noinline, noreturn, used))
+@@ -2586,6 +2607,12 @@ __attribute__((noinline, noreturn, used))
  void
  unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
  {

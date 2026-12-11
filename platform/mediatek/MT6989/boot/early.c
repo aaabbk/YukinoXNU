@@ -254,6 +254,23 @@ const char *lk_platform_previous_trace(void)
     return (const char *)(page + PSTORE_TRACE_TEXT);
 }
 
+/* panic 专用格子（和轨迹日志分开放，只记第一次 panic）。 */
+#define PSTORE_PANIC_OFF   0x300U
+#define PSTORE_PANIC_TEXT  0x310U
+#define PSTORE_PANIC_CAP   0x300U
+#define PSTORE_PANIC_MAGIC 0x434e4150U
+
+const char *lk_platform_previous_panic(void)
+{
+    const volatile unsigned char *page =
+        (const volatile unsigned char *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
+    const volatile lk_u32 *header = (const volatile lk_u32 *)(page + PSTORE_PANIC_OFF);
+    if (header[0] != PSTORE_PANIC_MAGIC) return 0;
+    lk_u32 len = header[1];
+    if (!len || len >= PSTORE_PANIC_CAP) return 0;
+    return (const char *)(page + PSTORE_PANIC_TEXT);
+}
+
 /* Boot counter, slot 31. The number lives in header[1], which the text slots
  * never use, so appending a handoff verdict does not disturb it.
  *

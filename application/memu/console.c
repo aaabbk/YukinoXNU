@@ -56,6 +56,28 @@ static void draw_trace(struct lk_fb_console *fb, const char *text, lk_u32 first,
     }
 }
 
+/* panic 那一行（第一次 panic）单独画在轨迹日志上面：panic 文字往往很长，
+ * 这里按控制台列宽折成最多两行，行数固定，不会被黑色遮罩吃掉。 */
+static void draw_panic(struct lk_fb_console *fb, const char *text, lk_u32 first, lk_u32 rows)
+{
+    if (!fb || !text || !text[0] || !rows) return;
+    const lk_u32 columns = fb->columns;
+    if (!columns) return;
+    lk_u32 at = 0;
+    char line[LK_FB_SCROLL_COLUMNS + 1];
+    for (lk_u32 r = 0; r < rows; ++r) {
+        lk_u32 n = 0;
+        while (text[at] && n < columns && n < LK_FB_SCROLL_COLUMNS) {
+            line[n++] = text[at++];
+        }
+        line[n] = 0;
+        fb->column = 0;
+        fb->row = first + r;
+        lk_simplefb_puts(line, fb);
+        if (!text[at]) break;
+    }
+}
+
 static void draw_menu(struct lk_memu *menu)
 {
     if (menu->render) menu->render(menu, menu->render_context);
@@ -92,7 +114,8 @@ static void draw_menu(struct lk_memu *menu)
     /* 日志块 8 行 + 空 1 行 + 原来的记录块 5 行。整块必须落在
      * H-114..H-30 那块黑色提示遮罩之上，否则超时擦除会把它吃掉。 */
     const lk_u32 trace_rows = 8;
-    const lk_u32 need = 5 + trace_rows + 1;
+    const lk_u32 panic_rows = 2;
+    const lk_u32 need = 5 + trace_rows + panic_rows + 1;
     const lk_u32 first = fb->rows > band_rows + need ? fb->rows - band_rows - need : 0;
     const char *boot = lk_platform_boot_note_text();
     /* Paint the block's own background first. The page underneath carries the
@@ -104,9 +127,11 @@ static void draw_menu(struct lk_memu *menu)
     }
     lk_u32 record_first = first;
     if (row_h) {
+        const char *panic = lk_platform_previous_panic();
         const char *trace = lk_platform_previous_trace();
-        draw_trace(fb, trace, first, trace_rows);
-        record_first = first + trace_rows + 1;
+        draw_panic(fb, panic, first, panic_rows);
+        draw_trace(fb, trace, first + panic_rows, trace_rows);
+        record_first = first + panic_rows + trace_rows + 1;
     }
     fb->column = 0;
     fb->row = record_first;

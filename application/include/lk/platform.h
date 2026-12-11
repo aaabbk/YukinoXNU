@@ -67,6 +67,8 @@ const char *lk_platform_previous_stages(void);
 const char *lk_platform_previous_stages_all(void);
 /* 上一轮内核写下的可读文字日志（粘性槽第 30 页 +0x200），没有就返回 0。 */
 const char *lk_platform_previous_trace(void);
+/* 上一轮内核的第一次 panic（粘性槽第 30 页 +0x300），没有就返回 0。 */
+const char *lk_platform_previous_panic(void);
 /* Boot counter kept in its own sticky slot. The loader increments it before
  * the menu and appends whatever the handoff decided, so the next menu answers
  * two questions that no single byte can: does this window survive the reset at
