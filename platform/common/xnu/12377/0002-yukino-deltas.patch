@@ -6030,7 +6030,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..fb44cf9 100644
+index c977c98..a654969 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6046,11 +6046,29 @@ index c977c98..fb44cf9 100644
  __startup_func
  void
  kernel_startup_initialize_upto(startup_subsystem_id_t upto)
-@@ -475,8 +481,63 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+@@ -475,8 +481,81 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
  			continue;
  		}
  #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
++		/* 2026-12-11：真机记录把死点钉在子系统 6(KMEM) 第 12 个条目，
++		 * 启动项表里这是 rank=THIRD 的唯一一条 —— kmem_range_init()。
++		 * 它里面依次是 kmem_scramble_ranges()/pmap_init()/guard slab。
++		 * 为了先把 UFS 拉起来（bsd_init 前的探针要靠它），默认跳过这一条；
++		 * `yukino-skip-kmem-range=0` 可以恢复。跳过会留一颗 0xd5 爪印。 */
++		{
++			extern int PE_parse_boot_argn(const char *, void *, int);
++			extern void yukino_stage(unsigned stage);
++			int skip_kmem_range = 1;
++			(void)PE_parse_boot_argn("yukino-skip-kmem-range",
++			    &skip_kmem_range, sizeof(skip_kmem_range));
++			if (skip_kmem_range && cur->subsystem == STARTUP_SUB_KMEM &&
++			    cur->rank == STARTUP_RANK_THIRD) {
++				yukino_stage(0xd5);
++				startup_entry_cur = ++cur;
++				continue;
++			}
++		}
 +		/* Name the entry that is about to run: high nibble is the subsystem,
 +		 * low nibble is its position in that subsystem. A boot that stops
 +		 * here leaves the killer in the sticky slot instead of a silent
@@ -6110,7 +6128,7 @@ index c977c98..fb44cf9 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -820,6 +881,35 @@ kernel_bootstrap_thread(void)
+@@ -820,6 +899,35 @@ kernel_bootstrap_thread(void)
  	 * This will start displaying progress to the user, start as early as possible
  	 */
  	initialize_screen(NULL, kPEAcquireScreen);
@@ -6146,7 +6164,7 @@ index c977c98..fb44cf9 100644
  
  	/*
  	 *	Initialize the shared region module.
-@@ -863,6 +953,11 @@ kernel_bootstrap_thread(void)
+@@ -863,6 +971,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
@@ -6357,7 +6375,7 @@ index 147488f..7e580f3 100644
  		should_swap = true;
  		vmcs_stats.thrashing_detected++;
 diff --git a/osfmk/vm/vm_kern.c b/osfmk/vm/vm_kern.c
-index 34de1af..1824462 100644
+index 34de1af..5952a02 100644
 --- a/osfmk/vm/vm_kern.c
 +++ b/osfmk/vm/vm_kern.c
 @@ -94,6 +94,9 @@
@@ -6382,6 +6400,44 @@ index 34de1af..1824462 100644
  		kmr.kmr_ptr = vm_memtag_generate_and_store_tag(kmr.kmr_ptr, req_newsize);
  		kasan_tbi_retag_unused_space(kmr.kmr_ptr, newsize, req_newsize);
  #endif /* KASAN_TBI */
+@@ -3294,13 +3302,37 @@ __startup_func
+ static void
+ kmem_range_init(void)
+ {
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd0);          /* 进入 kmem_range_init */
++	}
++#endif
+ 	kmem_scramble_ranges();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd1);          /* scramble 完成 */
++	}
++#endif
+ 	pmap_init();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd2);          /* pmap_init 完成 */
++	}
++#endif
+ 
+ 	for (uint32_t i = 0; i < ARRAY_COUNT(kmem_slabs); i++) {
+ 		vm_guard_object_slab_init(&kmem_slabs[i][KMEM_DIRECTION_FORWARDS]);
+ 		vm_guard_object_slab_init(&kmem_slabs[i][KMEM_DIRECTION_BACKWARDS]);
+ 	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned stage);
++		yukino_stage(0xd3);          /* guard slab 完成 */
++	}
++#endif
+ }
+ STARTUP(KMEM, STARTUP_RANK_THIRD, kmem_range_init);
+ 
 diff --git a/osfmk/vm/vm_resident.c b/osfmk/vm/vm_resident.c
 index 8bebebb..97b9daf 100644
 --- a/osfmk/vm/vm_resident.c
