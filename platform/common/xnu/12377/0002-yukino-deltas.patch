@@ -3702,10 +3702,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..f123aaf 100644
+index 01ab93b..3170161 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,292 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,294 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3842,29 +3842,31 @@ index 01ab93b..f123aaf 100644
 +        n = (int)sizeof(line) - 1;
 +    }
 +
++    /* 正文容量留一个字节给 NUL：LK 直接把这页当 C 字符串读，末尾没有 NUL
++     * 就会读到后面的垃圾。 */
++    const uint32_t usable = YUKINO_TRACE_CAP - 1;
 +    uint32_t len = header[1];
-+    if (len > YUKINO_TRACE_CAP) {
++    if (len > usable) {
 +        len = 0;                            /* 被写坏过就从头来 */
 +    }
-+    const uint32_t keep = YUKINO_TRACE_CAP / 2;
-+    if (len + (uint32_t)n > YUKINO_TRACE_CAP) {
++    const uint32_t keep = usable / 2;
++    if (len + (uint32_t)n > usable) {
 +        uint32_t drop = len > keep ? len - keep : 0;
 +        for (uint32_t i = 0; i < len - drop; ++i) {
 +            text[i] = text[drop + i];
 +        }
 +        len -= drop;
 +    }
-+    if ((uint32_t)n > YUKINO_TRACE_CAP - len) {
-+        n = (int)(YUKINO_TRACE_CAP - len);
++    if ((uint32_t)n > usable - len) {
++        n = (int)(usable - len);
 +    }
 +    for (int i = 0; i < n; ++i) {
 +        text[len + (uint32_t)i] = (unsigned char)line[i];
 +    }
-+    if (YUKINO_TRACE_CAP > len + (uint32_t)n) {
-+        text[len + (uint32_t)n] = 0;
-+    }
++    len += (uint32_t)n;
++    text[len] = 0;                           /* 永远留一个 NUL */
 +    header[2] = YUKINO_TRACE_CAP;
-+    header[1] = len + (uint32_t)n;
++    header[1] = len;
 +    header[0] = YUKINO_TRACE_MAGIC;          /* magic 最后写 */
 +}
 +
@@ -3998,7 +4000,7 @@ index 01ab93b..f123aaf 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +2121,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2123,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -4010,7 +4012,7 @@ index 01ab93b..f123aaf 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2142,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2144,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -4022,7 +4024,7 @@ index 01ab93b..f123aaf 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2167,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2169,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -4048,7 +4050,7 @@ index 01ab93b..f123aaf 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2481,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2483,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -4071,7 +4073,7 @@ index 01ab93b..f123aaf 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2504,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2506,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -4116,7 +4118,7 @@ index 01ab93b..f123aaf 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2632,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2634,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -4131,7 +4133,7 @@ index 01ab93b..f123aaf 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2754,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2756,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

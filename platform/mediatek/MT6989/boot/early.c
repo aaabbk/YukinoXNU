@@ -241,16 +241,17 @@ const char *lk_platform_previous_stages_all(void)
 
 const char *lk_platform_previous_trace(void)
 {
-    static char text[PSTORE_TRACE_CAP + 1];
+    /* 直接返回槽页里的指针，不在 LK 侧拷贝：拷贝循环会让 GCC 把
+     * "常量地址 + 偏移"折叠成 .data.rel.ro.local 里的一个绝对指针，
+     * 而 check-image.py 拒绝已分配段里的 R_AARCH64_ABS64（镜像不能重定位）。
+     * 内核负责在正文末尾写 NUL，菜单按 C 字符串读即可。 */
     const volatile unsigned char *page =
         (const volatile unsigned char *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
     const volatile lk_u32 *header = (const volatile lk_u32 *)(page + PSTORE_TRACE_OFF);
     if (header[0] != PSTORE_TRACE_MAGIC) return 0;
     lk_u32 len = header[1];
-    if (!len || len > PSTORE_TRACE_CAP) return 0;
-    for (lk_u32 i = 0; i < len; ++i) text[i] = (char)page[PSTORE_TRACE_TEXT + i];
-    text[len] = 0;
-    return text;
+    if (!len || len >= PSTORE_TRACE_CAP) return 0;
+    return (const char *)(page + PSTORE_TRACE_TEXT);
 }
 
 /* Boot counter, slot 31. The number lives in header[1], which the text slots
