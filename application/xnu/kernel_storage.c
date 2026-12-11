@@ -64,6 +64,65 @@ static struct {
     _Alignas(64) unsigned char scratch[8192];
 } storage;
 /* SHNGROOT 页缓冲：放静态区，别占内核栈 */
+/* MTK TOPRGU 投喂。寄存器模型照抄 LK：WDT_RESTART 在 +0x08，写 0x1971
+ * 只重装计数、不碰 MODE/LENGTH；TOPRGU 基址 MT6989 是 0x1c00b000。
+ *
+ * 为什么要在内核里喂：跳转之后 LK 的推帧喂狗就不存在了，而内核又不该改
+ * TOPRGU 的使能/时长。于是"谁活着谁喂"——一个内核线程每 2 秒 reload 一次；
+ * 内核真卡死时线程也停，50 秒窗口照旧把证据热复位回来。 */
+#define YUKINO_WDT_BASE 0x1c00b000UL
+#define YUKINO_WDT_SIZE 0x100U
+#define YUKINO_WDT_RESTART 0x08U
+#define YUKINO_WDT_KEY 0x1971U
+
+static void *watchdog_mapping;
+static int watchdog_started;
+static int watchdog_event;
+
+void
+yukino_watchdog_pet(void)
+{
+    if (!watchdog_mapping) {
+        watchdog_mapping = (void *)ml_io_map(YUKINO_WDT_BASE, YUKINO_WDT_SIZE);
+        if (!watchdog_mapping) {
+            return;
+        }
+    }
+    *(volatile uint32_t *)((char *)watchdog_mapping + YUKINO_WDT_RESTART) =
+        (uint32_t)YUKINO_WDT_KEY;
+}
+
+static void
+yukino_watchdog_worker(void *parameter, wait_result_t result)
+{
+    (void)parameter;
+    (void)result;
+    for (;;) {
+        yukino_watchdog_pet();
+        assert_wait_timeout((event_t)&watchdog_event, THREAD_UNINT, 2000,
+            1000 * NSEC_PER_USEC);
+        thread_block(THREAD_CONTINUE_NULL);
+    }
+}
+
+void
+yukino_watchdog_kick(void)
+{
+    thread_t thread = NULL;
+    yukino_watchdog_pet();                  /* 至少先续一次命 */
+    if (watchdog_started) {
+        return;
+    }
+    watchdog_started = 1;
+    if (kernel_thread_start(yukino_watchdog_worker, NULL, &thread) == KERN_SUCCESS) {
+        thread_deallocate(thread);
+        yukino_trace_log("W kick ok\n");
+    } else {
+        watchdog_started = 0;
+        yukino_trace_log("W kick FAILED\n");
+    }
+}
+
 static unsigned char manifest_page[LK_XNU_MANIFEST_PAGE];
 static LCK_GRP_DECLARE(storage_group,"yukino-storage");
 static LCK_MTX_DECLARE(storage_lock,&storage_group);
@@ -793,6 +852,9 @@ int yukino_storage_rootdev(dev_t *device)
 void yukino_storage_early_probe(void)
 {
     int enabled=0;
+    /* 不管 UFS 探针成不成，先把看门狗接管过来：从这里开始内核活着就不会被
+     * 50 秒窗口掐断，卡死时线程停喂、窗口照旧生效。 */
+    yukino_watchdog_kick();
     int parsed=PE_parse_boot_argn("yukino-storage-early",&enabled,sizeof(enabled));
     yukino_trace_log("U0 arg p=%d v=%d\n",parsed,enabled);
     if(!parsed || enabled!=1)return;
