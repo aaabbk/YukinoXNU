@@ -19,6 +19,43 @@ void lk_memu_render(const struct lk_memu *menu)
     lk_puts("Volume +/-: select | Power: boot\n");
 }
 
+/* 把内核写下的可读日志画成 rows 行，只画最后几行：卡死那一刻的行在尾巴上。
+ * 每行截断到 fb->columns，因为 lk_simplefb_puts 会自己折行，折出来的行会
+ * 把后面的行挤出屏幕（也会压到底部那块黑色提示遮罩下面）。 */
+static void draw_trace(struct lk_fb_console *fb, const char *text, lk_u32 first, lk_u32 rows)
+{
+    if (!fb || !text || !text[0] || !rows) return;
+    const lk_u32 columns = fb->columns;
+    if (!columns) return;
+    lk_u32 starts[16];
+    lk_u32 count = 1;
+    starts[0] = 0;
+    for (lk_u32 i = 0; text[i]; ++i) {
+        if (text[i] != '\n' || !text[i + 1]) continue;
+        if (count < 16) {
+            starts[count++] = i + 1;
+        } else {
+            for (lk_u32 k = 1; k < 16; ++k) starts[k - 1] = starts[k];
+            starts[15] = i + 1;
+        }
+    }
+    const lk_u32 show = count < rows ? count : rows;
+    char line[LK_FB_SCROLL_COLUMNS + 1];
+    for (lk_u32 r = 0; r < show; ++r) {
+        const lk_u32 start = starts[count - show + r];
+        lk_u32 at = 0;
+        while (text[start + at] && text[start + at] != '\n' && at < columns &&
+               at < LK_FB_SCROLL_COLUMNS) {
+            line[at] = text[start + at];
+            ++at;
+        }
+        line[at] = 0;
+        fb->column = 0;
+        fb->row = first + r;
+        lk_simplefb_puts(line, fb);
+    }
+}
+
 static void draw_menu(struct lk_memu *menu)
 {
     if (menu->render) menu->render(menu, menu->render_context);
@@ -52,7 +89,10 @@ static void draw_menu(struct lk_memu *menu)
      * five rows used here (boot, tail, three record rows) sit above it. */
     const lk_u32 row_h = fb->rows ? fb->framebuffer.height / fb->rows : 0;
     const lk_u32 band_rows = row_h ? (114 + row_h - 1) / row_h : 4;
-    const lk_u32 need = 5;
+    /* 日志块 8 行 + 空 1 行 + 原来的记录块 5 行。整块必须落在
+     * H-114..H-30 那块黑色提示遮罩之上，否则超时擦除会把它吃掉。 */
+    const lk_u32 trace_rows = 8;
+    const lk_u32 need = 5 + trace_rows + 1;
     const lk_u32 first = fb->rows > band_rows + need ? fb->rows - band_rows - need : 0;
     const char *boot = lk_platform_boot_note_text();
     /* Paint the block's own background first. The page underneath carries the
@@ -62,11 +102,17 @@ static void draw_menu(struct lk_memu *menu)
         lk_fb_fill_rect(fb, 0, (int)(first * row_h), (int)fb->framebuffer.width,
                         (int)(need * row_h), 0x000000);
     }
+    lk_u32 record_first = first;
+    if (row_h) {
+        const char *trace = lk_platform_previous_trace();
+        draw_trace(fb, trace, first, trace_rows);
+        record_first = first + trace_rows + 1;
+    }
     fb->column = 0;
-    fb->row = first;
+    fb->row = record_first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
     fb->column = 0;
-    fb->row = first + 1;
+    fb->row = record_first + 1;
     lk_simplefb_puts(previous, fb);
     /* The whole record, 21 bytes per row, each row starting at column zero:
      * with the tail alone a chain that starts mid-boot is indistinguishable
@@ -76,7 +122,7 @@ static void draw_menu(struct lk_memu *menu)
     if (all && all[0]) {
         static char row_text[4 + 2 * 21 + 1];
         const char *label[3] = {"k0 ", "k1 ", "k2 "};
-        lk_u32 row = first + 2;
+        lk_u32 row = record_first + 2;
         for (unsigned r = 0; r < 3 && *all; ++r) {
             lk_u32 at = 0;
             row_text[at++] = label[r][0];

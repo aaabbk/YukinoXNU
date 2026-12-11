@@ -231,6 +231,28 @@ const char *lk_platform_previous_stages_all(void)
     return text;
 }
 
+/* 内核写进同一页空闲区的「可读文字日志」：+0x200 是头
+ * （magic "TRC1" / 已写字节 / 容量），+0x210 起是正文。
+ * 菜单把它画在黑色提示遮罩**上方**，卡死那一轮就能直接从屏上读到最后几行。 */
+#define PSTORE_TRACE_OFF   0x200U
+#define PSTORE_TRACE_TEXT  0x210U
+#define PSTORE_TRACE_CAP   0xE00U
+#define PSTORE_TRACE_MAGIC 0x31524354U
+
+const char *lk_platform_previous_trace(void)
+{
+    static char text[PSTORE_TRACE_CAP + 1];
+    const volatile unsigned char *page =
+        (const volatile unsigned char *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
+    const volatile lk_u32 *header = (const volatile lk_u32 *)(page + PSTORE_TRACE_OFF);
+    if (header[0] != PSTORE_TRACE_MAGIC) return 0;
+    lk_u32 len = header[1];
+    if (!len || len > PSTORE_TRACE_CAP) return 0;
+    for (lk_u32 i = 0; i < len; ++i) text[i] = (char)page[PSTORE_TRACE_TEXT + i];
+    text[len] = 0;
+    return text;
+}
+
 /* Boot counter, slot 31. The number lives in header[1], which the text slots
  * never use, so appending a handoff verdict does not disturb it.
  *

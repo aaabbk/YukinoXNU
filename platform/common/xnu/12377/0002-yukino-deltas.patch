@@ -3702,10 +3702,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..4bdfd3e 100644
+index 01ab93b..f123aaf 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,228 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,292 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -3802,6 +3802,70 @@ index 01ab93b..4bdfd3e 100644
 +    /* Magic last: a torn write never looks like a complete record. */
 +    header[0] = YUKINO_STAGE_SLOT_MAGIC;
 +    __asm__ volatile("dsb sy" ::: "memory");
++}
++
++/* 可读文字日志，和 1 字节路标共用粘性槽第 30 页的空白区（+0x200 起）。
++ *
++ * 为什么需要它：路标只有 1 字节，`(子系统<<4)|序号` 和手写标记会撞号，
++ * 一条 `0x6b` 到底是 KMEM 第 12 条还是别的什么，光看数字分不出来；而这一
++ * 阶段 UFS 还没起来，日志落不了盘、屏幕每行推一次帧又太慢。所以把"人能读
++ * 的行"写进这块复位后仍然存在的内存，由菜单直接画出来。
++ *
++ * 满了丢最旧的半页：卡死前最后那几行才是要看的。magic 最后写，撕裂读只
++ * 会看到短的、不会看到假的。 */
++#define YUKINO_TRACE_OFF    0x200U
++#define YUKINO_TRACE_CAP    0xE00U
++#define YUKINO_TRACE_MAGIC  0x31524354U     /* "TRC1" */
++
++extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
++
++void
++yukino_trace_log(const char *fmt, ...)
++{
++    if (!yukino_stage_slot || !fmt) {
++        return;
++    }
++    volatile uint32_t *header =
++        (volatile uint32_t *)(yukino_stage_slot + YUKINO_TRACE_OFF);
++    volatile unsigned char *text = (volatile unsigned char *)(header + 4);
++    char line[160];
++    va_list ap;
++    int n;
++
++    va_start(ap, fmt);
++    n = vsnprintf(line, sizeof(line), fmt, ap);
++    va_end(ap);
++    if (n <= 0) {
++        return;
++    }
++    if (n > (int)sizeof(line) - 1) {
++        n = (int)sizeof(line) - 1;
++    }
++
++    uint32_t len = header[1];
++    if (len > YUKINO_TRACE_CAP) {
++        len = 0;                            /* 被写坏过就从头来 */
++    }
++    const uint32_t keep = YUKINO_TRACE_CAP / 2;
++    if (len + (uint32_t)n > YUKINO_TRACE_CAP) {
++        uint32_t drop = len > keep ? len - keep : 0;
++        for (uint32_t i = 0; i < len - drop; ++i) {
++            text[i] = text[drop + i];
++        }
++        len -= drop;
++    }
++    if ((uint32_t)n > YUKINO_TRACE_CAP - len) {
++        n = (int)(YUKINO_TRACE_CAP - len);
++    }
++    for (int i = 0; i < n; ++i) {
++        text[len + (uint32_t)i] = (unsigned char)line[i];
++    }
++    if (YUKINO_TRACE_CAP > len + (uint32_t)n) {
++        text[len + (uint32_t)n] = 0;
++    }
++    header[2] = YUKINO_TRACE_CAP;
++    header[1] = len + (uint32_t)n;
++    header[0] = YUKINO_TRACE_MAGIC;          /* magic 最后写 */
 +}
 +
 +void
@@ -3934,7 +3998,7 @@ index 01ab93b..4bdfd3e 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +2057,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2121,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -3946,7 +4010,7 @@ index 01ab93b..4bdfd3e 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2078,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2142,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -3958,7 +4022,7 @@ index 01ab93b..4bdfd3e 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2103,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2167,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -3984,7 +4048,7 @@ index 01ab93b..4bdfd3e 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2417,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2481,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -4007,7 +4071,7 @@ index 01ab93b..4bdfd3e 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2440,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2504,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -4052,7 +4116,7 @@ index 01ab93b..4bdfd3e 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2568,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2632,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -4067,7 +4131,7 @@ index 01ab93b..4bdfd3e 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2690,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2754,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  
@@ -4593,63 +4657,73 @@ index 0554aa8..51fb2e1 100644
  
  void
 diff --git a/osfmk/arm64/sptm/pmap/pmap.c b/osfmk/arm64/sptm/pmap/pmap.c
-index 54faef4..3eee6da 100644
+index 54faef4..fcabfe4 100644
 --- a/osfmk/arm64/sptm/pmap/pmap.c
 +++ b/osfmk/arm64/sptm/pmap/pmap.c
-@@ -2576,7 +2576,19 @@ pmap_init(
+@@ -2576,7 +2576,23 @@ pmap_init(
  	 *	(can be overruled by permanent transltion
  	 *	table entries at page zero - see arm_vm_init).
  	 */
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_stage(unsigned stage);
-+		yukino_stage(0xd6);          /* 进入 pmap_init（vm_protect 之前） */
++		yukino_stage(0xd6);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("P0 enter\n");          /* 进入 pmap_init（vm_protect 之前） */
 +	}
 +#endif
  	vm_protect(kernel_map, 0, PAGE_SIZE, TRUE, VM_PROT_NONE);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_stage(unsigned stage);
-+		yukino_stage(0xd7);          /* page zero 保护完成 */
++		yukino_stage(0xd7);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("P1 prot\n");          /* page zero 保护完成 */
 +	}
 +#endif
  
  	pmap_initialized = TRUE;
  
-@@ -2586,6 +2598,12 @@ pmap_init(
+@@ -2586,6 +2602,14 @@ pmap_init(
  	 */
  	pmap_zone = zone_create_ext("pmap", sizeof(struct pmap),
  	    ZC_ZFREE_CLEARMEM, ZONE_ID_PMAP, NULL);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_stage(unsigned stage);
-+		yukino_stage(0xd8);          /* pmap zone 建出来 */
++		yukino_stage(0xd8);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("P2 zone\n");          /* pmap zone 建出来 */
 +	}
 +#endif
  
  
  	/*
-@@ -2595,6 +2613,12 @@ pmap_init(
+@@ -2595,6 +2619,14 @@ pmap_init(
  	 */
  	_vm_object_allocate(mem_size, pmap_object, VM_MAP_SERIAL_SPECIAL);
  	pmap_object->copy_strategy = MEMORY_OBJECT_COPY_NONE;
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_stage(unsigned stage);
-+		yukino_stage(0xd9);          /* pmap_object 分配完成 */
++		yukino_stage(0xd9);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("P3 obj\n");          /* pmap_object 分配完成 */
 +	}
 +#endif
  
  	/*
  	 *	Initialize the TXM VM object in the same way as the
-@@ -2613,6 +2637,12 @@ pmap_init(
+@@ -2613,6 +2645,14 @@ pmap_init(
  	if ((uint32_t)hard_maxproc > pmap_max_asids) {
  		hard_maxproc = pmap_max_asids;
  	}
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
 +		extern void yukino_stage(unsigned stage);
-+		yukino_stage(0xda);          /* pmap_init 全部完成 */
++		yukino_stage(0xda);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("P4 done\n");          /* pmap_init 全部完成 */
 +	}
 +#endif
  }
@@ -6093,7 +6167,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..4f27b7c 100644
+index c977c98..84839c5 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6109,7 +6183,7 @@ index c977c98..4f27b7c 100644
  __startup_func
  void
  kernel_startup_initialize_upto(startup_subsystem_id_t upto)
-@@ -475,8 +481,81 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
+@@ -475,8 +481,90 @@ kernel_startup_initialize_upto(startup_subsystem_id_t upto)
  			continue;
  		}
  #endif /* __BUILDING_XNU_LIB_UNITTEST__ */
@@ -6142,8 +6216,17 @@ index c977c98..4f27b7c 100644
 +				yukino_startup_subsystem = (unsigned)cur->subsystem;
 +				yukino_startup_at = 0;
 +			}
++			const unsigned at = yukino_startup_at++;
 +			yukino_stage(((yukino_startup_subsystem & 0x0fu) << 4) |
-+			    ((yukino_startup_at++) & 0x0fu));
++			    (at & 0x0fu));
++			/* 同时写一行人能读的：子系统、序号、函数低 24 位。
++			 * 只从 PMAP_STEAL 起写，省掉前面几百条噪声。 */
++			if (yukino_startup_subsystem >= STARTUP_SUB_PMAP_STEAL) {
++				extern void yukino_trace_log(const char *, ...);
++				yukino_trace_log("s%x a%x f%x\n",
++				    yukino_startup_subsystem, at,
++				    (unsigned)((uintptr_t)cur->func & 0xffffffu));
++			}
 +		}
 +#endif
  		startup_phase = cur->subsystem - 1;
@@ -6191,7 +6274,7 @@ index c977c98..4f27b7c 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -820,6 +899,35 @@ kernel_bootstrap_thread(void)
+@@ -820,6 +908,35 @@ kernel_bootstrap_thread(void)
  	 * This will start displaying progress to the user, start as early as possible
  	 */
  	initialize_screen(NULL, kPEAcquireScreen);
@@ -6227,7 +6310,7 @@ index c977c98..4f27b7c 100644
  
  	/*
  	 *	Initialize the shared region module.
-@@ -863,6 +971,11 @@ kernel_bootstrap_thread(void)
+@@ -863,6 +980,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
@@ -6438,7 +6521,7 @@ index 147488f..7e580f3 100644
  		should_swap = true;
  		vmcs_stats.thrashing_detected++;
 diff --git a/osfmk/vm/vm_kern.c b/osfmk/vm/vm_kern.c
-index 34de1af..5952a02 100644
+index 34de1af..34daf45 100644
 --- a/osfmk/vm/vm_kern.c
 +++ b/osfmk/vm/vm_kern.c
 @@ -94,6 +94,9 @@
@@ -6463,7 +6546,7 @@ index 34de1af..5952a02 100644
  		kmr.kmr_ptr = vm_memtag_generate_and_store_tag(kmr.kmr_ptr, req_newsize);
  		kasan_tbi_retag_unused_space(kmr.kmr_ptr, newsize, req_newsize);
  #endif /* KASAN_TBI */
-@@ -3294,13 +3302,37 @@ __startup_func
+@@ -3294,13 +3302,45 @@ __startup_func
  static void
  kmem_range_init(void)
  {
@@ -6471,6 +6554,8 @@ index 34de1af..5952a02 100644
 +	{
 +		extern void yukino_stage(unsigned stage);
 +		yukino_stage(0xd0);          /* 进入 kmem_range_init */
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("K0 enter\n");
 +	}
 +#endif
  	kmem_scramble_ranges();
@@ -6478,6 +6563,8 @@ index 34de1af..5952a02 100644
 +	{
 +		extern void yukino_stage(unsigned stage);
 +		yukino_stage(0xd1);          /* scramble 完成 */
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("K1 scramble ok\n");
 +	}
 +#endif
  	pmap_init();
@@ -6485,6 +6572,8 @@ index 34de1af..5952a02 100644
 +	{
 +		extern void yukino_stage(unsigned stage);
 +		yukino_stage(0xd2);          /* pmap_init 完成 */
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("K2 pmap ok\n");
 +	}
 +#endif
  
@@ -6496,6 +6585,8 @@ index 34de1af..5952a02 100644
 +	{
 +		extern void yukino_stage(unsigned stage);
 +		yukino_stage(0xd3);          /* guard slab 完成 */
++		extern void yukino_trace_log(const char *, ...);
++		yukino_trace_log("K3 slab ok\n");
 +	}
 +#endif
  }
