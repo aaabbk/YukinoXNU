@@ -8,22 +8,20 @@
 #define WDT_LENGTH 0x04
 #define WDT_LENGTH_KEY 0x8U
 #define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
-/* Ten seconds is a deliberate diagnostic budget, not the hardware default
- * (the vendor loader used ~10 s). The reload is owned by frame submission:
- * lk_device_framebuffer_present() pets the counter, so a path that keeps
- * putting frames on the panel stays alive and a path that stops drawing is
- * reset by the SoC. Nothing pets the dog after the jump, so a hung kernel
- * always costs the full window before the warm reset that returns the
- * evidence - 20 s was too long to wait on every failed flash, hence 10 s on
- * 2026-12-11 at the owner's request. The log flushes every 500 ms, so ten
- * seconds is still far more than the boot log needs to reach disk. The reset,
- * not a silent freeze, is what returns the record; a warm reset keeps DRAM,
- * which is the only way the sticky notes survive. */
+/* Two minutes: the boot now runs all the way into IOKit, and a ten second
+ * window cut it off mid-flight (2026-12-11, v23: the kernel was reset by the
+ * watchdog while still booting, not hung). Nothing pets the dog after the
+ * jump, so the window is the only thing that decides how far a boot can get;
+ * for bring-up it has to outlast the whole kernel boot, not just the console.
+ * The cost is that a genuinely hung kernel takes the full window to reset,
+ * so shrink this again once the boot reaches userland or a petted path exists.
+ * The reset, not a silent freeze, is what hands the record to the next boot;
+ * a warm reset keeps DRAM, which is how the sticky notes survive. */
 /* The window the loader arms before a boot entry. It has to outlast any
  * diagnostic hold the kernel takes after the console exists (YUKINO_HOLD_SECONDS),
  * which is what device.mk adds on top of this default. */
 #ifndef LK_WDT_ARM_SECONDS
-#define LK_WDT_ARM_SECONDS 10U
+#define LK_WDT_ARM_SECONDS 120U
 #endif
 #define WDT_ARM_SECONDS ((lk_u32)LK_WDT_ARM_SECONDS)
 #include <lk/fdt.h>
