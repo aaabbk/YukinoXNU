@@ -802,6 +802,25 @@ void yukino_storage_early_probe(void)
     /* 之后 bsd_init 里的存储探测会再调 initialize()，那里可以安全地建刷盘
      * 线程；把开关还回去，否则 start_flusher() 会一直被它挡住。 */
     yukino_bootlog_allow_thread=1;
+    /* 画屏没有删，只是挪到这里：日志已经落盘，画死也不耽误取证。
+     * 0xaa 画之前 / 0xab 画完 / 0xac 提交返回；画完再刷一次盘，把这几步
+     * 之后的 printf 也钉在 Log 窗口里。 */
+    {
+        extern void yukino_stage(unsigned stage);
+        extern void yukino_stage_dump(const char *tag);
+        extern int yukino_console_present(void);
+        int draw=1;
+        PE_parse_boot_argn("yukino-vc-dump",&draw,sizeof(draw));
+        if(draw){
+            yukino_stage(0xaa);
+            yukino_stage_dump("boot");
+            yukino_stage(0xab);
+            (void)yukino_console_present();
+            yukino_stage(0xac);
+            printf("YukinoXNU: console dump after probe done\n");
+            if(yukino_bootlog_ready()) yukino_bootlog_flush();
+        }
+    }
 }
 
 void yukino_storage_probe(void)

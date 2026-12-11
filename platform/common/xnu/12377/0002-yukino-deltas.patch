@@ -6030,7 +6030,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..a120647 100644
+index c977c98..fb44cf9 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6110,7 +6110,7 @@ index c977c98..a120647 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -820,6 +881,24 @@ kernel_bootstrap_thread(void)
+@@ -820,6 +881,35 @@ kernel_bootstrap_thread(void)
  	 * This will start displaying progress to the user, start as early as possible
  	 */
  	initialize_screen(NULL, kPEAcquireScreen);
@@ -6125,17 +6125,28 @@ index c977c98..a120647 100644
 +		extern void yukino_stage(unsigned);
 +		extern void yukino_stage_dump(const char *);
 +		extern int yukino_console_present(void);
-+		yukino_stage(0x96);
-+		yukino_stage_dump("vc");
-+		yukino_stage(0x97);
-+		(void)yukino_console_present();
-+		yukino_stage(0x98);
++		extern int PE_parse_boot_argn(const char *, void *, int);
++		/* 默认不画，原因和 arm_init 里那次一样：这一段在 bsd_init 之前，
++		 * 一旦画屏把我们弄死，UFS 就永远拉不起来、日志也就永远没有。
++		 * 画屏没有删掉，只是挪到早期存储探针刷盘之后（kernel_storage.c
++		 * 的 yukino_storage_early_probe），并且由同一个 boot-arg
++		 * `yukino-vc-dump` 控制。 */
++		int vc_dump = 0;
++		(void)PE_parse_boot_argn("yukino-vc-dump", &vc_dump,
++		    sizeof(vc_dump));
++		if (vc_dump) {
++			yukino_stage(0x96);
++			yukino_stage_dump("vc");
++			yukino_stage(0x97);
++			(void)yukino_console_present();
++			yukino_stage(0x98);
++		}
 +	}
 +#endif
  
  	/*
  	 *	Initialize the shared region module.
-@@ -863,6 +942,11 @@ kernel_bootstrap_thread(void)
+@@ -863,6 +953,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
