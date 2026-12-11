@@ -30,11 +30,17 @@ XNU_CPU_COUNT := 1
 # 不开它内核永远不碰 UFS，也就不会有持久化启动日志。root 仍只读。
 XNU_BOOT_ARGS := -v serial=3 debug=0x8 keepsyms=1 -noprogress \
     yukino-irq-test=1 yukino-no-rtc=1 yukino-panic-halt=1 \
-    yukino-storage-probe=1
+    yukino-storage-probe=1 yukino-storage-early=1
 # Bring-up console: the stage dump is redrawn on the real video console once it
 # acquires the screen, and every completed line is pushed to the command-mode
 # panel, so the log is readable on the glass instead of a black screen. Set
 # YUKINO_VC_PUSH_EACH_LINE := 0 to go back to batching 16 lines per push.
+# 早期存储探测：arm_init 里先推进到 KMEM 相就探 UFS，让启动日志在
+# bsd_init（当前到不了）之前就能落进 xnu 的 Log 窗口。
+YUKINO_EARLY_STORAGE ?= 1
+ifeq ($(YUKINO_EARLY_STORAGE),1)
+XNU_PLATFORM_FLAGS += -DYUKINO_EARLY_STORAGE=1
+endif
 YUKINO_VC_PUSH_EACH_LINE ?= 1
 ifeq ($(YUKINO_VC_PUSH_EACH_LINE),1)
 XNU_PLATFORM_FLAGS += -DYUKINO_VC_PUSH_EACH_LINE=1

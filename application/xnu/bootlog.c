@@ -40,6 +40,8 @@ static unsigned log_bytes;                          /* Log 窗口总字节 */
 static unsigned log_text_capacity;                  /* 文本区容量 */
 static unsigned long long log_cursor;               /* 文本区已写字节 */
 static thread_t log_thread;
+/* 早期探测阶段（还没有内核线程可建）先关掉自动建线程 */
+int yukino_bootlog_allow_thread = 1;
 
 static void ring_append(const char *text, unsigned length)
 {
@@ -156,10 +158,18 @@ int yukino_bootlog_start(void)
     log_started = 1;
     if (write_header()) { log_started = 0; return EIO; }
     flush_pending(1);
-    result = kernel_thread_start(log_worker, NULL, &log_thread);
-    if (result != KERN_SUCCESS) log_thread = NULL;   /* 没有线程也能靠主动 flush 落盘 */
+    if (yukino_bootlog_allow_thread) yukino_bootlog_start_flusher();
     printf("YukinoXNU: bootlog armed log_bytes=%u text=%u thread=%s\n",
            log_bytes, log_text_capacity, log_thread ? "yes" : "no");
+    return 0;
+}
+
+int yukino_bootlog_start_flusher(void)
+{
+    kern_return_t result;
+    if (!log_started || log_thread || !yukino_bootlog_allow_thread) return 0;
+    result = kernel_thread_start(log_worker, NULL, &log_thread);
+    if (result != KERN_SUCCESS) log_thread = NULL;   /* 没有线程也能靠主动 flush 落盘 */
     return 0;
 }
 

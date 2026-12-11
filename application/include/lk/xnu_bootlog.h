@@ -28,4 +28,8 @@ int yukino_bootlog_flush(void);
 /* 是否已经落过盘（诊断用） */
 int yukino_bootlog_ready(void);
 
+/* 线程可延迟启动：早期探测时先关，等 BSD 起来再开 */
+int yukino_bootlog_start_flusher(void);
+extern int yukino_bootlog_allow_thread;
+
 #endif /* LK_XNU_BOOTLOG_H */

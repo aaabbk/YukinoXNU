@@ -33,6 +33,7 @@
 
 extern vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 extern ppnum_t pmap_find_phys(pmap_t, addr64_t);
+void yukino_storage_early_probe(void);
 void yukino_storage_probe(void);
 int yukino_storage_rootdev(dev_t *);
 
@@ -57,6 +58,7 @@ static struct {
     lk_u64 log_first, log_blocks;
     unsigned log_bytes;
     int log_armed;
+    int virtio, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
 } storage;
 /* SHNGROOT 页缓冲：放静态区，别占内核栈 */
@@ -635,7 +637,7 @@ static const struct cdevsw cops={.d_open=open_disk,.d_close=close_disk,.d_read=r
     .d_write=write_disk,.d_ioctl=cioctl,.d_stop=eno_stop,.d_reset=eno_reset,.d_select=eno_select,
     .d_mmap=eno_mmap,.d_strategy=eno_strat,.d_reserved_1=eno_getc,.d_reserved_2=eno_putc,.d_type=D_DISK};
 
-static int initialize(void)
+static int initialize_hardware(void)
 {
     if(!storage.initialized){
         int stats=0;
@@ -684,6 +686,17 @@ static int initialize(void)
     if (virtio) error=native_error(lk_virtio_block_open(&storage.virtio,&io,&storage.disk));
     else error=initialize_ufs(node,compatible,reg,&io);
     if (error) return error;
+    storage.virtio=virtio;
+    storage.hw_ready=1;
+    return 0;
+}
+
+/* 发布层：BSD/IOKit 起来以后才做（devfs / bdevsw / 队列线程）。 */
+static int initialize(void)
+{
+    int error=initialize_hardware();
+    if(error){ storage.error=error; return error; }
+    int virtio=storage.virtio;
     int direct=1;PE_parse_boot_argn("yukino-ufs-direct",&direct,sizeof(direct));
     if(!virtio && direct==1){
         storage.ufs.direct.physical=direct_physical;
@@ -726,6 +739,7 @@ static int initialize(void)
     if (!devfs_make_node(storage.device,DEVFS_BLOCK,UID_ROOT,GID_OPERATOR,0640,"yukino0") ||
         !devfs_make_node(makedev(storage.cmajor,0),DEVFS_CHAR,UID_ROOT,GID_OPERATOR,0640,"ryukino0")) return ENXIO;
     storage.error=0;
+    yukino_bootlog_start_flusher();
     printf("YukinoXNU: block root %s %llu MiB %s%s%s first=%llu blocks=%llu\n",
            virtio ? "virtio":"UFS",storage.disk.count*storage.disk.size>>20,
            storage.disk.write ? "read-write":"read-only",
@@ -761,6 +775,22 @@ int yukino_storage_rootdev(dev_t *device)
     if (!error) *device=storage.device;
     return error;
 }
+/* 早期探测：在 bsd_init 之前（arm_init 的 KMEM 相之后）就把 UFS 拉起来，
+ * 这样内核即使随后黑屏，启动日志也已经落进 `xnu` 的 Log 窗口。
+ * 只做硬件层：GPT + manifest + Log 窗口 armed + bootlog 首刷；
+ * devfs/bdevsw 留给后来的 initialize()。 */
+void yukino_storage_early_probe(void)
+{
+    int enabled=0;
+    if(!PE_parse_boot_argn("yukino-storage-early",&enabled,sizeof(enabled)) || enabled!=1) return;
+    if(storage.hw_tried) return;
+    storage.hw_tried=1;
+    extern int yukino_bootlog_allow_thread;
+    yukino_bootlog_allow_thread=0;          /* 这时还没有可用的内核线程 */
+    int error=initialize_hardware();
+    printf("YukinoXNU: early storage probe status=%d (hw_ready=%d)\n",error,storage.hw_ready);
+}
+
 void yukino_storage_probe(void)
 {
     int probe=0;

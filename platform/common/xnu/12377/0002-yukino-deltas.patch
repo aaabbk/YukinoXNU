@@ -3288,7 +3288,7 @@ index cd73ada..7f71343 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -590,10 +710,24 @@ arm_init(
+@@ -590,10 +710,34 @@ arm_init(
  #endif
  
  	PE_consistent_debug_inherit();
@@ -3305,6 +3305,16 @@ index cd73ada..7f71343 100644
 +    yukino_stage(0x21);
 +#endif
  	kernel_startup_initialize_upto(STARTUP_SUB_KPRINTF);
++#if defined(YUKINO_EARLY_STORAGE)
++	{
++		extern void yukino_storage_early_probe(void);
++		/* 存储栈要 kmem_alloc，所以先把启动推进到 KMEM 相，再探 UFS。
++		 * 这样即使随后黑屏（当前就停在 arm_init 之后），启动日志也已经
++		 * 落进 xnu 分区的 Log 窗口，回安卓能捞出来。 */
++		kernel_startup_initialize_upto(STARTUP_SUB_KMEM);
++		yukino_storage_early_probe();
++	}
++#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +    /* Bisects the window between the previous kernel mark and the console:
 +     * a boot that stops at 0x21 died inside kernel_startup_initialize_upto. */
@@ -3313,7 +3323,7 @@ index cd73ada..7f71343 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,128 @@ arm_init(
+@@ -634,10 +778,128 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
