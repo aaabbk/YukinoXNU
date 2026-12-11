@@ -5949,7 +5949,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..b78abc4 100644
+index c977c98..a120647 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6029,7 +6029,7 @@ index c977c98..b78abc4 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -820,6 +881,18 @@ kernel_bootstrap_thread(void)
+@@ -820,6 +881,24 @@ kernel_bootstrap_thread(void)
  	 * This will start displaying progress to the user, start as early as possible
  	 */
  	initialize_screen(NULL, kPEAcquireScreen);
@@ -6038,17 +6038,23 @@ index c977c98..b78abc4 100644
 +		/* Acquiring the screen resets the grid and clears it, which wipes the
 +		 * dump the early console had already put on the glass. Draw it again
 +		 * on the real video console and submit once, so the bring-up log is
-+		 * readable on the panel instead of a black screen. */
++		 * readable on the panel instead of a black screen. The three marks
++		 * separate "the redraw never ran" from "the redraw died inside the
++		 * console" and from "it drew but the submit refused". */
++		extern void yukino_stage(unsigned);
 +		extern void yukino_stage_dump(const char *);
 +		extern int yukino_console_present(void);
++		yukino_stage(0x96);
 +		yukino_stage_dump("vc");
++		yukino_stage(0x97);
 +		(void)yukino_console_present();
++		yukino_stage(0x98);
 +	}
 +#endif
  
  	/*
  	 *	Initialize the shared region module.
-@@ -863,6 +936,11 @@ kernel_bootstrap_thread(void)
+@@ -863,6 +942,11 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  

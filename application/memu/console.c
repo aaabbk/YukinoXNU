@@ -45,12 +45,28 @@ static void draw_menu(struct lk_memu *menu)
      * question than the kernel stages do: whether this window survives the
      * reset at all. A row that only ever says "none" cannot tell "the kernel
      * wrote nothing" from "the SoC reloaded this region from scratch". */
-    const lk_u32 first = fb->rows > 7 ? fb->rows - 6 : 0;
+    const lk_u32 first = fb->rows > 10 ? fb->rows - 9 : 0;
     const char *boot = lk_platform_boot_note_text();
     fb->row = first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
     fb->row = first + 1;
     lk_simplefb_puts(previous, fb);
+    /* The whole record, 21 bytes per row: with the tail alone a chain that
+     * starts mid-boot is indistinguishable from one that was recorded out of
+     * order, and that ambiguity is what the last round hit. */
+    const char *all = lk_platform_previous_stages_all();
+    if (all && all[0]) {
+        static char row_text[4 + 2 * 21 + 1];
+        lk_u32 at = 0, row = first + 2;
+        for (const char *p = all; *p && row < first + 5; ) {
+            at = 0;
+            row_text[at++] = 'k'; row_text[at++] = ' '; row_text[at++] = ' ';
+            for (unsigned n = 0; n < 2 * 21 && *p; ++n) row_text[at++] = *p++;
+            row_text[at] = 0;
+            fb->row = row++;
+            lk_simplefb_puts(row_text, fb);
+        }
+    }
     fb->column = column;
     fb->row = row;
 }

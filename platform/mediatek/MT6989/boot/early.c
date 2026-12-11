@@ -199,6 +199,26 @@ const char *lk_platform_previous_stages(void)
     return text;
 }
 
+/* The whole record, not the ten-byte tail. The menu needs it to tell one
+ * boot's chain from two boots mixed into the same slot, which a tail cannot
+ * show: a tail that starts mid-chain looks exactly like a reordering. */
+const char *lk_platform_previous_stages_all(void)
+{
+    static char text[2 * 64 + 1];
+    const volatile lk_u32 *header =
+        (const volatile lk_u32 *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
+    if (header[0] != 0x47545359U) return 0;
+    unsigned n = header[2];
+    if (n > PSTORE_STAGE_MAX || n == 0) return 0;
+    const volatile unsigned char *data = (const volatile unsigned char *)header + 12;
+    for (unsigned i = 0; i < n; ++i) {
+        text[2 * i] = "0123456789abcdef"[(data[i] >> 4) & 15];
+        text[2 * i + 1] = "0123456789abcdef"[data[i] & 15];
+    }
+    text[2 * n] = 0;
+    return text;
+}
+
 /* Boot counter, slot 31. The number lives in header[1], which the text slots
  * never use, so appending a handoff verdict does not disturb it.
  *
