@@ -11,9 +11,9 @@
  * "the picture moved" is the liveness proof, so a core that dies mid-handoff
  * cannot accidentally keep the watchdog fed.
  *
- * The window is WDT_ARM_SECONDS = 50 s (watchdog.c, 2026-12-11): 10 s cut the
- * kernel off mid-IOKit, and nothing pets the dog after the jump (the loader's
- * frame submission is gone, the kernel never touches TOPRGU). A warm reset
+ * The window is WDT_ARM_SECONDS = 20 s (watchdog.c, 2026-12-11): 10 s cut the
+ * kernel off mid-IOKit; the kernel now pets WDT_RESTART itself once the early
+ * storage probe runs, so this window is only the hung-kernel budget. A warm reset
  * keeps DRAM, which is the only way the persistent notes survive: a forced
  * power-key reset can drop them.
  *

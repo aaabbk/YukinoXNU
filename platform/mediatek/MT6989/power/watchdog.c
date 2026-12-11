@@ -8,19 +8,19 @@
 #define WDT_LENGTH 0x04
 #define WDT_LENGTH_KEY 0x8U
 #define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
-/* Fifty seconds. The reload is owned by the loader's frame submission, which
- * only exists while the loader runs: once the kernel is jumped to, nothing
- * pets the dog at all (the kernel deliberately never touches TOPRGU), so the
- * window is a plain countdown and kernel frame pushes do not extend it. A ten
- * second window cut v23 off mid-IOKit; fifty leaves room for the storage
- * probe and a bit of bsd_init while still resetting a hung kernel promptly.
+/* Twenty seconds is the hung-kernel budget, not the boot length any more: the
+ * kernel now feeds WDT_RESTART from its own thread (bsd/dev/yukino_storage.c)
+ * once the early storage probe runs, so a live kernel never expires and this
+ * value only decides how long a *stopped* kernel takes to hand the record
+ * back. 10 s cut v23 off mid-IOKit and the probe runs before that point, so
+ * 20 s is enough runway to reach the first pet while keeping resets quick.
  * The reset, not a silent freeze, is what hands the record to the next boot;
  * a warm reset keeps DRAM, which is how the sticky notes survive. */
 /* The window the loader arms before a boot entry. It has to outlast any
  * diagnostic hold the kernel takes after the console exists (YUKINO_HOLD_SECONDS),
  * which is what device.mk adds on top of this default. */
 #ifndef LK_WDT_ARM_SECONDS
-#define LK_WDT_ARM_SECONDS 50U
+#define LK_WDT_ARM_SECONDS 20U
 #endif
 #define WDT_ARM_SECONDS ((lk_u32)LK_WDT_ARM_SECONDS)
 #include <lk/fdt.h>
