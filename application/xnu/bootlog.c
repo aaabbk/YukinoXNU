@@ -145,7 +145,6 @@ static void log_worker(void *parameter, wait_result_t result)
 
 int yukino_bootlog_start(void)
 {
-    kern_return_t result;
     unsigned capacity = yukino_storage_log_bytes();
     if (log_started) return 0;
     if (!yukino_storage_log_ready() || capacity <= BOOTLOG_HEADER_BYTES + BOOTLOG_MIN_BYTES)
