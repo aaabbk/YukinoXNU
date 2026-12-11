@@ -45,7 +45,15 @@ static void draw_menu(struct lk_memu *menu)
      * question than the kernel stages do: whether this window survives the
      * reset at all. A row that only ever says "none" cannot tell "the kernel
      * wrote nothing" from "the SoC reloaded this region from scratch". */
-    const lk_u32 first = fb->rows > 10 ? fb->rows - 9 : 0;
+    /* Place the block by pixel geometry, not by a guessed row count: the
+     * key-hint pill is erased with a black rectangle from H-114 down, and that
+     * erase runs after this draw when the hint times out. row_h is the text
+     * row height, so the rows covered by the band are a division away, and the
+     * five rows used here (boot, tail, three record rows) sit above it. */
+    const lk_u32 row_h = fb->rows ? fb->framebuffer.height / fb->rows : 0;
+    const lk_u32 band_rows = row_h ? (114 + row_h - 1) / row_h : 4;
+    const lk_u32 need = 5;
+    const lk_u32 first = fb->rows > band_rows + need ? fb->rows - band_rows - need : 0;
     const char *boot = lk_platform_boot_note_text();
     fb->row = first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
