@@ -6333,7 +6333,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..4c6178d 100644
+index c977c98..58b6e8f 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6571,7 +6571,7 @@ index c977c98..4c6178d 100644
  
  #ifdef CONFIG_XNUPOST
  	kern_return_t result = kernel_list_tests();
-@@ -903,17 +1066,50 @@ kernel_bootstrap_thread(void)
+@@ -903,17 +1066,52 @@ kernel_bootstrap_thread(void)
  #ifdef  IOKIT
  	kernel_bootstrap_log("PE_lockdown_iokit");
  	PE_lockdown_iokit();
@@ -6594,9 +6594,11 @@ index c977c98..4c6178d 100644
 +		extern int yukino_storage_log_sync_error(void);
 +		extern unsigned yukino_bootlog_cursor(void);
 +		extern int yukino_bootlog_ready(void);
-+		yukino_trace_log("BLOG v=%d s=%d c=%u\n",
++		extern unsigned yukino_storage_log_retries(void);
++		yukino_trace_log("BLOG v=%d s=%d c=%u r=%u\n",
 +		    yukino_storage_log_verify(), yukino_storage_log_sync_error(),
-+		    yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0);
++		    yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0,
++		    yukino_storage_log_retries());
 +	}
 +#endif
  

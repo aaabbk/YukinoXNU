@@ -61,6 +61,7 @@ static struct {
     unsigned log_bytes;
     int log_armed;
     int log_sync_error;
+    unsigned log_write_retries;
     int virtio_used, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
 } storage;
@@ -790,23 +791,38 @@ int yukino_storage_log_write(unsigned long long offset,const void *data,unsigned
     if(!storage.log_armed || !storage.source.write || !data) return ENXIO;
     if(!bytes || (offset&4095ULL) || (bytes&4095U)) return EINVAL;
     if(offset>storage.log_bytes || bytes>storage.log_bytes-offset) return EINVAL;
-    lck_mtx_lock(&storage_lock);
-    int error=storage.source.write(storage.source.context,
-        storage.log_first+(offset>>12),bytes>>12,data);
-    /* UFS 设备有自己的写缓存：WRITE 被确认只代表数据进了设备缓存，不代表
-     * 进了闪存。日志是拿来跨热复位取证的，不刷缓存等于没写——v32 上
-     * "B armed" 之后整块窗口读回全零，就是栽在这里。SYNCHRONIZE CACHE
-     * (0x35) 把缓存落到介质，代价是一次几毫秒。
+    /* 写 → 刷缓存 → **读回逐字节比对**，不一致就重试，最多三轮。
      *
-     * 刷缓存失败不当作写失败：某些颗粒不支持 0x35，那时至少 WRITE 还在，
-     * 读回可能会对（走缓存），真正的判据留给跨复位那次读。错误单独记在
-     * storage.log_sync_error 里给菜单看。 */
-    if(!error && storage.source.flush){
-        int flushed=storage.source.flush(storage.source.context);
-        if(flushed) storage.log_sync_error=native_error(flushed);
+     * 为什么要读回：UFS 的 WRITE 只保证"命令完成"，数据可能还在设备缓存里；
+     * 这块窗口是要跨热复位取证的，v32/v35 上 "B armed" 之后读回全零正是这个
+     * 差别。每笔都验证，日志才不是自欺欺人。
+     *
+     * 为什么要重试：写路径上有几个独立可变项（WRITE(10)/WRITE(16)、direct
+     * PRDT 与 bounce buffer、刷缓存），任一项被颗粒挑食时重来一遍能自愈。 */
+    static _Alignas(64) unsigned char back[4096];
+    int error=EIO;
+    for(unsigned attempt=0;attempt<3;++attempt){
+        lck_mtx_lock(&storage_lock);
+        error=native_error(storage.source.write(storage.source.context,
+            storage.log_first+(offset>>12),bytes>>12,data));
+        if(!error && storage.source.flush){
+            int flushed=storage.source.flush(storage.source.context);
+            if(flushed) storage.log_sync_error=native_error(flushed);
+        }
+        if(!error && bytes==sizeof(back) && storage.source.read){
+            int read=storage.source.read(storage.source.context,
+                storage.log_first+(offset>>12),1,back);
+            if(read) error=native_error(read);
+            else if(memcmp(back,data,bytes)) error=EIO;
+        }
+        lck_mtx_unlock(&storage_lock);
+        if(!error){
+            storage.log_write_retries+=attempt;
+            return 0;
+        }
+        storage.log_write_retries+=1;
     }
-    lck_mtx_unlock(&storage_lock);
-    return native_error(error);
+    return error;
 }
 /* 写完立刻读回来比对 magic：写路径（SCSI WRITE + DMA）在这台机器上从来没
  * 验证过，"命令返回成功"和"数据真的落地"是两件事。读回同一个块是唯一能
@@ -832,6 +848,11 @@ unsigned yukino_storage_log_bytes(void)
 int yukino_storage_log_sync_error(void)
 {
     return storage.log_sync_error;
+}
+
+unsigned yukino_storage_log_retries(void)
+{
+    return storage.log_write_retries;
 }
 int yukino_storage_log_ready(void)
 {
@@ -871,8 +892,9 @@ void yukino_storage_early_probe(void)
     if(yukino_bootlog_ready()){
         extern unsigned yukino_bootlog_cursor(void);
         int ferr=yukino_bootlog_flush();
-        yukino_trace_log("B flush st=%d sync=%d cur=%u\n",ferr,
-            yukino_storage_log_sync_error(),yukino_bootlog_cursor());
+        yukino_trace_log("B flush st=%d s=%d c=%u r=%u\n",ferr,
+            yukino_storage_log_sync_error(),yukino_bootlog_cursor(),
+            yukino_storage_log_retries());
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
             yukino_storage_log_bytes());
     }

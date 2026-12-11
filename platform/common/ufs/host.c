@@ -191,6 +191,9 @@ static int transfer(struct lk_ufs_host *h,unsigned char lun,const unsigned char 
     {int busy=doorbell_clear(h);
      if(busy){h->ready=0;return busy;}}
     memset(mem,0,32);memset(req,0,1024);
+    /* 和 vendor 一致：先把 OCS 置成"非法/未完成"（0xF），否则一条根本没被
+     * 控制器执行的命令读回来是 0 = OCS_SUCCESS，会被当成成功。 */
+    le32(mem+8,0xf);
     req[0]=management==1 ? 0:query_command ? 0x16:1;req[1]=count ? (data_out ? 0x20:0x40):0;req[2]=lun;req[3]=0; /* task tag equals the owned transfer slot (slot 0). */
     for(unsigned i=0;i<4;++i)req[12+i]=(unsigned char)(count>>(24-i*8));
     if(cdb_len)memcpy(req+16,cdb,cdb_len);

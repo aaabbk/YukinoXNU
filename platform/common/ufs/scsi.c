@@ -110,19 +110,23 @@ static int write_blocks(void *context,lk_u64 lba,lk_u32 count,const void *input)
     const unsigned char *data=input;
     while(count){
         lk_u32 n=count>0x100000U/d->block_size ? 0x100000U/d->block_size:count;
-        unsigned char cdb[16]={0x8a};
-        for(unsigned i=0;i<8;++i)cdb[2+i]=(unsigned char)(lba>>(56-i*8));
-        for(unsigned i=0;i<4;++i)cdb[10+i]=(unsigned char)(n>>(24-i*8));
+        /* 和 vendor（Linux sd）一致：LBA 装得进 32 位就用 WRITE(10)，装不下才用
+         * WRITE(16)。原来默认发 WRITE(16) 只有"设备报非法命令"时才回落到 10，
+         * 这对某些颗粒是反的：16 字节 CDB 被接受但行为异常时我们永远看不到。 */
         int fits10=lba<=0xffffffffU && n<=0xffff && n-1<=0xffffffffU-lba;
+        unsigned char c10[10]={0x2a};
+        for(unsigned i=0;i<4;++i)c10[2+i]=(unsigned char)(lba>>(24-i*8));
+        c10[7]=(unsigned char)(n>>8);c10[8]=(unsigned char)n;
+        unsigned char c16[16]={0x8a};
+        for(unsigned i=0;i<8;++i)c16[2+i]=(unsigned char)(lba>>(56-i*8));
+        for(unsigned i=0;i<4;++i)c16[10+i]=(unsigned char)(n>>(24-i*8));
         int error;
-        if(d->write10 && fits10)error=LK_BLOCK_UNSUPPORTED;
-        else error=execute(d->host,d->lun,cdb,16,(void *)data,n*d->block_size,1);
-        if((d->write10 || (error && illegal_command(d->host))) && fits10){
-            unsigned char c10[10]={0x2a};
-            for(unsigned i=0;i<4;++i)c10[2+i]=(unsigned char)(lba>>(24-i*8));
-            c10[7]=(unsigned char)(n>>8);c10[8]=(unsigned char)n;
+        if(fits10){
             error=execute(d->host,d->lun,c10,10,(void *)data,n*d->block_size,1);
-            if(!error)d->write10=1;
+            if(error && illegal_command(d->host))
+                error=execute(d->host,d->lun,c16,16,(void *)data,n*d->block_size,1);
+        }else{
+            error=execute(d->host,d->lun,c16,16,(void *)data,n*d->block_size,1);
         }
         if(error)return error; /* never retry an ambiguous transport completion */
         lba+=n;count-=n;data+=n*d->block_size;
