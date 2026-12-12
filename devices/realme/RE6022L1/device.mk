@@ -30,7 +30,8 @@ XNU_CPU_COUNT := 1
 # 不开它内核永远不碰 UFS，也就不会有持久化启动日志。root 仍只读。
 XNU_BOOT_ARGS := -v serial=3 debug=0x8 keepsyms=1 -noprogress \
     yukino-irq-test=1 yukino-no-rtc=1 yukino-panic-halt=1 \
-    yukino-storage-probe=1 yukino-storage-early=1
+    yukino-storage-probe=1 yukino-storage-early=1 \
+    yukino-unsealed-root=1
 # Bring-up console: the stage dump is redrawn on the real video console once it
 # acquires the screen, and every completed line is pushed to the command-mode
 # panel, so the log is readable on the glass instead of a black screen. Set

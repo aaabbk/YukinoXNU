@@ -226,7 +226,7 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..aa5a3ac 100644
+index 6799ecf..4546d2c 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -566,9 +566,59 @@ native_mobile_graphics_load_probe(void)
@@ -542,7 +542,34 @@ index 6799ecf..aa5a3ac 100644
  #if defined(XNU_VERIFIED_ROOT_PROBE) && XNU_VERIFIED_ROOT_PROBE
  	{
  		extern void native_verified_root_probe(void);
-@@ -1066,7 +1241,7 @@ bsd_init(void)
+@@ -1038,7 +1213,15 @@ bsd_init(void)
+ 
+ 	bsd_init_kprintf("calling VFS_ROOT\n");
+ 	/* Get the vnode for '/'.  Set fdp->fd_fd.fd_cdir to reference it. */
+-	if (VFS_ROOT(mountlist.tqh_first, &init_rootvnode, vfs_context_kernel())) {
++	int root_err = VFS_ROOT(mountlist.tqh_first, &init_rootvnode, vfs_context_kernel());
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* The mount can succeed and the very next call can still kill the boot: the
++	 * panic that follows only reaches the console, never the persistent log, so
++	 * a stop on this line used to be indistinguishable from a hang. Name the
++	 * result before acting on it. */
++	bsd_init_kprintf("VFS_ROOT st=%d\n", root_err);
++#endif
++	if (root_err) {
+ 		panic("bsd_init: cannot find root vnode: %s", PE_boot_args());
+ 	}
+ 	(void)vnode_ref(init_rootvnode);
+@@ -1048,6 +1231,9 @@ bsd_init(void)
+ 	set_rootvnode(init_rootvnode);
+ 	lck_rw_unlock_exclusive(&rootvnode_rw_lock);
+ 	init_rootvnode = NULLVP;  /* use rootvnode after this point */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	bsd_init_kprintf("rootvnode set\n");
++#endif
+ 
+ 
+ 	if (!bsd_rooted_ramdisk()) {
+@@ -1066,7 +1252,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -551,7 +578,7 @@ index 6799ecf..aa5a3ac 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1264,15 @@ bsd_init(void)
+@@ -1089,6 +1275,20 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -564,10 +591,28 @@ index 6799ecf..aa5a3ac 100644
 +					owner_authorized = 1;
 +				}
 +			}
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++			/* Same blindness here: this is the other panic that a mounted mockfs
++			 * root can trip, and it lands on the console only. */
++			bsd_init_kprintf("ROOTAUTH st=%d owner=%d\n", autherr, owner_authorized);
  #endif
  			if (autherr && !owner_authorized) {
  				panic("rootvp not authenticated after mounting");
-@@ -1321,6 +1505,32 @@ static void
+@@ -1282,6 +1482,12 @@ bsdinit_task(void)
+ 
+ 	bsd_init_kprintf("bsd_do_post - done");
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Past this line the boot is no longer "kernel init" but "find PID 1". If
++	 * the log ends here, the root is mounted and the init program lookup or exec
++	 * is what fails, which is a different repair. */
++	bsd_init_kprintf("calling load_init_program\n");
++#endif
+ 	load_init_program(p);
+ 	lock_trace = 1;
+ }
+@@ -1321,6 +1527,32 @@ static void
  setconf(void)
  {
  	u_int32_t       flags;
@@ -600,7 +645,7 @@ index 6799ecf..aa5a3ac 100644
  	kern_return_t   err;
  
  	err = IOFindBSDRoot(rootdevice, sizeof(rootdevice), &rootdev, &flags);
-@@ -1331,6 +1541,7 @@ setconf(void)
+@@ -1331,6 +1563,7 @@ setconf(void)
  		strlcpy(rootdevice, "sd0a", sizeof(rootdevice));
  		flags = 0;
  	}
