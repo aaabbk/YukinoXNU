@@ -2135,10 +2135,10 @@ index 5e28090..5fdb090 100644
  		while (root) {
  			if (root->metaCast(ioblockstoragedriverClass)) {
 diff --git a/iokit/Kernel/IOStartIOKit.cpp b/iokit/Kernel/IOStartIOKit.cpp
-index 95553a0..e5c9add 100644
+index 95553a0..f26c768 100644
 --- a/iokit/Kernel/IOStartIOKit.cpp
 +++ b/iokit/Kernel/IOStartIOKit.cpp
-@@ -79,6 +79,18 @@ IOKitInitializeTime( void )
+@@ -79,12 +79,43 @@ IOKitInitializeTime( void )
  
  	IOService::waitForService(
  		IOService::resourceMatching("IORTC"), &t );
@@ -2147,16 +2147,41 @@ index 95553a0..e5c9add 100644
 +	PE_parse_boot_argn("yukino-no-rtc", &no_rtc, sizeof(no_rtc));
 +	if (no_rtc) {
 +		/* Preserve real platform/resource synchronization without waiting for
-+		 * an RTC driver that this bring-up profile does not supply. */
++		 * an RTC driver that this bring-up profile does not supply.
++		 *
++		 * 等待上限从 30 秒缩到 2 秒：30 秒比 20 秒的看门狗还长，等不到时
++		 * 结果是"被复位"而不是"panic"，等于把真正的原因藏起来。等不到就
++		 * 只打印并继续——bring-up 阶段没有 RTC，日历从 epoch 开始。 */
++		extern "C" void yukino_stage(unsigned);
++		extern "C" void yukino_trace_log(const char *, ...);
++		mach_timespec_t brief = { 2, 0 };
++		yukino_stage(0xd1);
++		yukino_trace_log("I1 wait platform\n");
 +		IOService *platform = IOService::waitForService(
-+		    IOService::serviceMatching("IOPlatformExpert"), &t);
-+		if (!platform) panic("YukinoXNU: platform startup timed out");
++		    IOService::serviceMatching("IOPlatformExpert"), &brief);
++		yukino_stage(0xd2);
++		yukino_trace_log("I2 platform=%d\n", platform ? 1 : 0);
++		if (!platform) printf("YukinoXNU: no IOPlatformExpert after 2 s\n");
 +		printf("YukinoXNU: RTC unavailable; calendar starts at epoch\n");
 +	} else
 +#endif
  #if defined(__i386__) || defined(__x86_64__)
  	IOService::waitForService(
  		IOService::resourceMatching("IONVRAM"), &t );
+ #endif
+ 
+ 	clock_initialize_calendar();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern "C" void yukino_stage(unsigned);
++		extern "C" void yukino_trace_log(const char *, ...);
++		yukino_stage(0xd3);
++		yukino_trace_log("I3 calendar\n");
++	}
++#endif
+ }
+ 
+ void
 diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 index 0d9c70a..e8fd74f 100644
 --- a/iokit/Kernel/IOUserClient.cpp
