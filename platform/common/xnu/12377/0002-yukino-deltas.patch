@@ -213,10 +213,10 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..629366d 100644
+index 6799ecf..a1a85de 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -566,9 +566,40 @@ native_mobile_graphics_load_probe(void)
+@@ -566,9 +566,45 @@ native_mobile_graphics_load_probe(void)
  }
  #endif
  
@@ -229,8 +229,12 @@ index 6799ecf..629366d 100644
 +static inline void
 +yukino_bsd_step(unsigned stage, const char *text)
 +{
++	extern int yukino_bootlog_flush(void);
 +	yukino_stage(stage);
 +	yukino_trace_log("%s\n", text);
++	/* 每步都落一次盘：盘上日志的末尾就是卡死点，不用猜、也不用等刷盘线程。
++	 * 一步几十字节，代价可以忽略。 */
++	(void)yukino_bootlog_flush();
 +}
 +#endif
 +
@@ -246,7 +250,8 @@ index 6799ecf..629366d 100644
 +		/* 到这儿内核线程可用了：把刷盘线程拉起来，让 BSD 阶段的日志也落盘
 +		 * （探针里 allow_thread=0，那时建不了线程，所以只刷出了一个块）。 */
 +		extern int yukino_bootlog_start_flusher(void);
-+		(void)yukino_bootlog_start_flusher();
++		int fl = yukino_bootlog_start_flusher();
++		yukino_trace_log("Bf flusher=%d\n", fl);
 +	}
 +#endif
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
@@ -257,7 +262,7 @@ index 6799ecf..629366d 100644
  	struct uthread *ut;
  	vnode_t init_rootvnode = NULLVP;
  	struct proc_ro_data kernproc_ro_data = {
-@@ -592,8 +623,14 @@ bsd_init(void)
+@@ -592,8 +628,14 @@ bsd_init(void)
  #endif
  
  	throttle_init();
@@ -272,7 +277,7 @@ index 6799ecf..629366d 100644
  
  #if CONFIG_DEV_KMEM
  	bsd_init_kprintf("calling dev_kmem_init\n");
-@@ -603,6 +640,9 @@ bsd_init(void)
+@@ -603,6 +645,9 @@ bsd_init(void)
  	/* Initialize kauth subsystem before instancing the first credential */
  	bsd_init_kprintf("calling kauth_init\n");
  	kauth_init();
@@ -282,7 +287,7 @@ index 6799ecf..629366d 100644
  
  	/* kernel_task->proc = kernproc; */
  	set_bsdtask_info(kernel_task, (void *)kernproc);
-@@ -664,6 +704,9 @@ bsd_init(void)
+@@ -664,6 +709,9 @@ bsd_init(void)
  	 * Initialize the MAC Framework
  	 */
  	mac_policy_initbsd();
@@ -292,7 +297,7 @@ index 6799ecf..629366d 100644
  
  #if defined (__i386__) || defined (__x86_64__)
  	/*
-@@ -683,9 +726,46 @@ bsd_init(void)
+@@ -683,9 +731,46 @@ bsd_init(void)
  	 * there are no other BSD threads yet.
  	 */
  	struct session *session0 = session_alloc(kernproc);
@@ -339,7 +344,7 @@ index 6799ecf..629366d 100644
  
  	/*
  	 * Create process 0.
-@@ -694,6 +774,9 @@ bsd_init(void)
+@@ -694,6 +779,9 @@ bsd_init(void)
  	os_ref_init_mask(&kernproc->p_refcount, P_REF_BITS, &p_refgrp, P_REF_NONE);
  	os_ref_init_raw(&kernproc->p_waitref, &p_refgrp);
  	proc_ref_hold_proc_task_struct(kernproc);
@@ -349,7 +354,7 @@ index 6799ecf..629366d 100644
  
  	/*
  	 * Make a group and session, then simulate pinsertchild(),
-@@ -707,8 +790,14 @@ bsd_init(void)
+@@ -707,8 +795,14 @@ bsd_init(void)
  
  	LIST_INSERT_HEAD(SESSHASH(0), session0, s_hash);
  	proc_list_unlock();
@@ -364,7 +369,7 @@ index 6799ecf..629366d 100644
  
  #if DEVELOPMENT || DEBUG
  	if (bootarg_disable_aslr) {
-@@ -725,6 +814,9 @@ bsd_init(void)
+@@ -725,6 +819,9 @@ bsd_init(void)
  	mac_cred_label_associate_kernel(vfs_context0.vc_ucred);
  #endif
  	proc_update_creds_onproc(kernproc, vfs_context0.vc_ucred);
@@ -374,7 +379,7 @@ index 6799ecf..629366d 100644
  
  	TAILQ_INIT(&kernproc->p_aio_activeq);
  	TAILQ_INIT(&kernproc->p_aio_doneq);
-@@ -742,6 +834,9 @@ bsd_init(void)
+@@ -742,6 +839,9 @@ bsd_init(void)
  	limit0.pl_rlimit[RLIMIT_DATA] = vm_initial_limit_data;
  	limit0.pl_rlimit[RLIMIT_CORE] = vm_initial_limit_core;
  	os_ref_init_count(&limit0.pl_refcnt, &rlimit_refgrp, 1);
@@ -384,7 +389,7 @@ index 6799ecf..629366d 100644
  
  	smr_init_store(&kernproc->p_limit, &limit0);
  	kernproc->p_stats = &pstats0;
-@@ -752,12 +847,18 @@ bsd_init(void)
+@@ -752,12 +852,18 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling chgproccnt\n");
  	(void)chgproccnt(0, 1);
@@ -403,7 +408,7 @@ index 6799ecf..629366d 100644
  	bsd_pageable_map = kmem_suballoc(kernel_map,
  	    &bsd_pageable_range.min_address,
  	    (vm_size_t)bsd_pageable_map_size,
-@@ -774,6 +875,9 @@ bsd_init(void)
+@@ -774,6 +880,9 @@ bsd_init(void)
  	 *		the kernel task.
  	 */
  	bsd_init_kprintf("calling bsd_bufferinit\n");
@@ -413,7 +418,7 @@ index 6799ecf..629366d 100644
  	bsd_bufferinit();
  
  	/*
-@@ -781,10 +885,34 @@ bsd_init(void)
+@@ -781,10 +890,34 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling IOKitInitializeTime\n");
  	IOKitInitializeTime();
@@ -448,7 +453,7 @@ index 6799ecf..629366d 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -1066,7 +1194,7 @@ bsd_init(void)
+@@ -1066,7 +1199,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -457,7 +462,7 @@ index 6799ecf..629366d 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1217,15 @@ bsd_init(void)
+@@ -1089,6 +1222,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -6636,7 +6641,7 @@ index 3748839..b08861c 100644
  
  #pragma mark SMR queues
 diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
-index c977c98..60ccdf0 100644
+index c977c98..9278762 100644
 --- a/osfmk/kern/startup.c
 +++ b/osfmk/kern/startup.c
 @@ -455,6 +455,12 @@ event_register_handler(struct event_hdr *hdr)
@@ -6743,7 +6748,7 @@ index c977c98..60ccdf0 100644
  		cur->func(cur->arg);
  		startup_entry_cur = ++cur;
  	}
-@@ -696,6 +784,25 @@ SECURITY_READ_ONLY_LATE(vm_offset_t) vm_kernel_addrperm_ext;
+@@ -696,6 +784,27 @@ SECURITY_READ_ONLY_LATE(vm_offset_t) vm_kernel_addrperm_ext;
  SECURITY_READ_ONLY_LATE(uint64_t) vm_kernel_addrhash_salt;
  SECURITY_READ_ONLY_LATE(uint64_t) vm_kernel_addrhash_salt_ext;
  
@@ -6761,15 +6766,17 @@ index c977c98..60ccdf0 100644
 +static inline void
 +yukino_boot_step(unsigned stage, const char *text)
 +{
++	extern int yukino_bootlog_flush(void);
 +	yukino_stage(stage);
 +	yukino_trace_log("%s\n", text);
++	(void)yukino_bootlog_flush();   /* 这一步的日志立刻落盘 */
 +}
 +#endif
 +
  /*
   * Now running in a thread.  Kick off other services,
   * invoke user bootstrap, enter pageout loop.
-@@ -810,22 +917,64 @@ kernel_bootstrap_thread(void)
+@@ -810,22 +919,64 @@ kernel_bootstrap_thread(void)
  	 */
  	kernel_startup_initialize_upto(STARTUP_SUB_EARLY_BOOT);
  
@@ -6834,7 +6841,7 @@ index c977c98..60ccdf0 100644
  
  #if CONFIG_MACF
  	kernel_bootstrap_log("mac_policy_initmach");
-@@ -863,11 +1012,19 @@ kernel_bootstrap_thread(void)
+@@ -863,11 +1014,19 @@ kernel_bootstrap_thread(void)
  
  	kernel_bootstrap_log("trust_cache_init");
  
@@ -6854,7 +6861,7 @@ index c977c98..60ccdf0 100644
  
  	kernel_startup_initialize_upto(STARTUP_SUB_LOCKDOWN);
  
-@@ -879,6 +1036,9 @@ kernel_bootstrap_thread(void)
+@@ -879,6 +1038,9 @@ kernel_bootstrap_thread(void)
  	 */
  	kernel_bootstrap_log("OSKextRemoveKextBootstrap");
  	OSKextRemoveKextBootstrap();
@@ -6864,7 +6871,7 @@ index c977c98..60ccdf0 100644
  
  #if SOCKETS
  	/*
-@@ -890,6 +1050,9 @@ kernel_bootstrap_thread(void)
+@@ -890,6 +1052,9 @@ kernel_bootstrap_thread(void)
  	/* No changes to kernel text and rodata beyond this point. */
  	kernel_bootstrap_log("machine_lockdown");
  	machine_lockdown();
@@ -6874,7 +6881,7 @@ index c977c98..60ccdf0 100644
  
  #ifdef CONFIG_XNUPOST
  	kern_return_t result = kernel_list_tests();
-@@ -903,17 +1066,48 @@ kernel_bootstrap_thread(void)
+@@ -903,17 +1068,48 @@ kernel_bootstrap_thread(void)
  #ifdef  IOKIT
  	kernel_bootstrap_log("PE_lockdown_iokit");
  	PE_lockdown_iokit();
