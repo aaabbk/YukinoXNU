@@ -826,7 +826,11 @@ def make_options(source, jobs):
         # _memcmp. YUKINO_LTO_LIBSA (patch 0002) lifts that only when asked.
         options["BUILD_LTO"] = "1"
         options["LDFLAGS_KERNEL_LTO"] = "-Wl,-mllvm,-inline-threshold=100"
-        options["YUKINO_LTO_LIBSA"] = "1"
+        # LLVM's LTO turns some memcmp calls into bcmp; when only the memcmp
+        # form exists as bitcode, ld64 reports "reference to bitcode symbol
+        # '_memcmp' which LTO has not compiled in". Keep both calls as library
+        # calls so their definitions stay where the kernel puts them.
+        options["OTHER_CFLAGS"] += " -fno-builtin-memcmp -fno-builtin-bcmp"
         options["BUILD_DSYM"] = "0"
     return options
 
