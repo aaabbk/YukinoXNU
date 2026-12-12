@@ -3658,6 +3658,25 @@ index 0000000..fe4c92d
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +#include "yukino_bearssl/src/hash/sha2big.c"
 +#endif
+diff --git a/libsa/conf/Makefile.arm64 b/libsa/conf/Makefile.arm64
+index 7ed305f..f68e1e1 100644
+--- a/libsa/conf/Makefile.arm64
++++ b/libsa/conf/Makefile.arm64
+@@ -4,7 +4,14 @@
+ 
+ 
+ # Bootstrap __KLD files must be Mach-O for "setsegname"
++# YukinoXNU: the XnuPrelink comparison kernel is linked with LTO, and the
++# non-LTO arm_init here is the only reference to _memcmp, which ld64 then
++# refuses ("reference to bitcode symbol ... which LTO has not compiled in").
++# YUKINO_LTO_LIBSA=1 builds this component with LTO as an experiment.
++ifeq ($(YUKINO_LTO_LIBSA),1)
++else
+ $(foreach file,$(OBJS),$(eval $(file)_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)))
++endif
+ 
+ ######################################################################
+ #END	Machine dependent Makefile fragment for arm
 diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
 index 2496023..76b775b 100644
 --- a/makedefs/MakeInc.def

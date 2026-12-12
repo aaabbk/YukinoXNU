@@ -803,8 +803,12 @@ def make_options(source, jobs):
         # compiled in". -u and -exported_symbol do not change it. Build the
         # comparison kernel with Apple's clang/SDK and no LTO first; the symbol
         # naming still comes from our source, and LTO parity is a follow-up.
-        options["BUILD_LTO"] = "0"
-        options["LDFLAGS_KERNEL_LTO"] = ""
+        # libsa (which owns arm_init.o and the string helpers) is built without LTO
+        # by default so setsegname sees Mach-O, and that is exactly why ld64 refused
+        # _memcmp. YUKINO_LTO_LIBSA (patch 0002) lifts that only when asked.
+        options["BUILD_LTO"] = "1"
+        options["LDFLAGS_KERNEL_LTO"] = "-Wl,-mllvm,-inline-threshold=100"
+        options["YUKINO_LTO_LIBSA"] = "1"
         options["BUILD_DSYM"] = "0"
     return options
 
