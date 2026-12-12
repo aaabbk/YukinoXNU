@@ -155,6 +155,63 @@ index 60d8aa6..0e714b4 100644
  bsd/kern/kern_csr.c			optional config_csr
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
+diff --git a/bsd/dev/unix_startup.c b/bsd/dev/unix_startup.c
+index ec19ee7..09f4f5a 100644
+--- a/bsd/dev/unix_startup.c
++++ b/bsd/dev/unix_startup.c
+@@ -205,8 +205,24 @@ bsd_bufferinit(void)
+ 	 * Note: Console device initialized in kminit() from bsd_autoconf()
+ 	 * prior to call to us in bsd_init().
+ 	 */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xc9);
++		yukino_trace_log("Bw startupearly\n");
++	}
++#endif
+ 
+ 	bsd_startupearly();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xca);
++		yukino_trace_log("Bx mbuf map in\n");
++	}
++#endif
+ 
+ #if CONFIG_MBUF_MCACHE
+ 	mb_map = kmem_suballoc(kernel_map,
+@@ -217,11 +233,27 @@ bsd_bufferinit(void)
+ 	    KMS_NOFAIL, VM_KERN_MEMORY_MBUF).kmr_submap;
+ 	mbutl = (unsigned char *)mb_range.min_address;
+ #endif /* CONFIG_MBUF_MCACHE */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xcb);
++		yukino_trace_log("By mbuf ok\n");
++	}
++#endif
+ 
+ 	/*
+ 	 * Set up buffers, so they can be used to read disk labels.
+ 	 */
+ 	bufinit();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_stage(unsigned);
++		extern void yukino_trace_log(const char *, ...);
++		yukino_stage(0xcc);
++		yukino_trace_log("Bz bufinit\n");
++	}
++#endif
+ }
+ 
+ /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 index 6799ecf..e7fe709 100644
 --- a/bsd/kern/bsd_init.c
