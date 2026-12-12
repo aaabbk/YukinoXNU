@@ -30,6 +30,7 @@ void lk_memu_render(const struct lk_memu *menu)
 /* 把内核写下的可读日志画成 rows 行，只画最后几行：卡死那一刻的行在尾巴上。
  * 每行截断到 fb->columns，因为 lk_simplefb_puts 会自己折行，折出来的行会
  * 把后面的行挤出屏幕（也会压到底部那块黑色提示遮罩下面）。 */
+#if LK_MENU_DIAG
 static void draw_trace(struct lk_fb_console *fb, const char *text, lk_u32 first, lk_u32 rows)
 {
     if (!fb || !text || !text[0] || !rows) return;
@@ -63,6 +64,8 @@ static void draw_trace(struct lk_fb_console *fb, const char *text, lk_u32 first,
         lk_simplefb_puts(line, fb);
     }
 }
+
+#endif  /* LK_MENU_DIAG */
 
 /* panic 那一行（第一次 panic）单独画在轨迹日志上面：panic 文字往往很长，
  * 这里按控制台列宽折成最多两行，行数固定，不会被黑色遮罩吃掉。 */
@@ -127,8 +130,6 @@ static void draw_menu(struct lk_memu *menu)
      * 更有用的轨迹行和一行固定状态。 */
 #if LK_MENU_DIAG
     const lk_u32 trace_rows = 11;
-#else
-    const lk_u32 trace_rows = 0;
 #endif
     const lk_u32 panic_rows = 2;
 #if LK_MENU_DIAG
