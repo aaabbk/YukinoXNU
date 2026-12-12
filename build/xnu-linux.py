@@ -403,6 +403,16 @@ def prepare_source():
             print(f"Preserved previous generated source: {history}", flush=True)
     if not source.exists():
         shutil.copytree(ROOT / "xnu/upstream", source, ignore=shutil.ignore_patterns(".git"))
+        if IS_DARWIN:
+            # doconf looks up config/MASTER.<arch>.<machine> with a lowercase
+            # machine name. The Linux host never finds it (the tree ships
+            # MASTER.arm64.VMAPPLE), a case-insensitive macOS filesystem does,
+            # and the resulting option set differs: the macOS reference build
+            # lost CONFIG_JETSAM and vm_compressor.c then failed on
+            # memorystatus_swap_all_apps. Drop the file so both hosts configure
+            # from MASTER alone; the reference must match the boot kernel.
+            for name in ("MASTER.arm64.VMAPPLE", "MASTER.arm64.vmapple", "MASTER.arm64.Vmapple"):
+                (source / "config" / name).unlink(missing_ok=True)
 
         rejects = OUT / "rejects"
         if rejects.exists():
