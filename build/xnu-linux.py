@@ -773,8 +773,15 @@ def make_options(source, jobs):
         # absent, vm_compressor.c then fails on memorystatus_swap_all_apps).
         # The reference must look like Apple's kernel, so state it explicitly.
         options["OTHER_CFLAGS"] += " -DCONFIG_JETSAM=1"
-        options["BUILD_LTO"] = "1"
-        options["LDFLAGS_KERNEL_LTO"] = "-Wl,-mllvm,-inline-threshold=100"
+        # LTO is what UniXNU's reference normally uses, but ld64 16.4 refuses
+        # the link: arm_init.o is compiled without LTO (XNU marks the pre-C
+        # files that way) and memcmp only exists in the LTO module, so the link
+        # stops with "reference to bitcode symbol '_memcmp' which LTO has not
+        # compiled in". -u and -exported_symbol do not change it. Build the
+        # comparison kernel with Apple's clang/SDK and no LTO first; the symbol
+        # naming still comes from our source, and LTO parity is a follow-up.
+        options["BUILD_LTO"] = "0"
+        options["LDFLAGS_KERNEL_LTO"] = ""
         options["BUILD_DSYM"] = "0"
     return options
 
