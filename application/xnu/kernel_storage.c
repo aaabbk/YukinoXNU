@@ -388,8 +388,6 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
                 /* 先把设备写缓存关掉再 arm：宁可每笔写慢一点，也要让
                  * "写成功"等于"已经在介质上"。失败也继续，只记录状态。 */
                 storage.log_nocache=lk_ufs_device_disable_cache(storage.source.context);
-                /* 缓存关不掉就退一步：让每笔写都带 FUA 标志。 */
-                if(storage.log_nocache) lk_ufs_device_set_fua(storage.source.context,1);
                 yukino_trace_log("S9 nocache=%d\n",storage.log_nocache);
                 storage.log_armed=1; yukino_bootlog_start();
             }
@@ -812,6 +810,10 @@ int yukino_storage_log_write(unsigned long long offset,const void *data,unsigned
     int error=EIO;
     for(unsigned attempt=0;attempt<3;++attempt){
         lck_mtx_lock(&storage_lock);
+        /* vendor 的做法：FUA 不可信（ufs-mediatek.c 里 sdev->broken_fua=1），
+         * 所以写屏障靠"写前 preflush + 写后 postflush"，而不是让写命令自带
+         * 直达标志。0x35 不支持时 flush_device 内部会回落 0x91。 */
+        if(storage.source.flush) (void)storage.source.flush(storage.source.context);
         error=native_error(storage.source.write(storage.source.context,
             storage.log_first+(offset>>12),bytes>>12,data));
         if(!error && storage.source.flush){
@@ -830,10 +832,6 @@ int yukino_storage_log_write(unsigned long long offset,const void *data,unsigned
             return 0;
         }
         storage.log_write_retries+=1;
-        /* 第一次失败就改用 FUA 再试（写缓存关不掉时，这是"这笔写必须直达
-         * 介质"的另一条路），第三次再退回普通写。 */
-        if(attempt==0) lk_ufs_device_set_fua(storage.source.context,1);
-        else if(attempt==1) lk_ufs_device_set_fua(storage.source.context,0);
     }
     return error;
 }
