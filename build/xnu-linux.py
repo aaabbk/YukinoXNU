@@ -15,6 +15,10 @@ import sys
 import time
 import urllib.request
 
+IS_DARWIN = platform.system() == "Darwin"
+# The LTO comparison kernel for XnuPrelink is built by Apple's toolchain: only
+# xcrun's ld64 carries libLTO, and cctools-port is configured without LTO here.
+REFERENCE_BUILD = os.environ.get("YUKINO_XNU_REFERENCE") == "1"
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "build/tools/xnu-linux"
 OUT = ROOT / "out/xnu/linux"
@@ -287,13 +291,25 @@ def fetch_source(pin):
 
 
 def bootstrap(manifest, jobs):
-    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
-        raise ValueError("this package recipe currently supports Linux x86_64 (Ubuntu 24.04 reference host)")
+    if not IS_DARWIN and (platform.system(), platform.machine()) != ("Linux", "x86_64"):
+        raise ValueError("this package recipe supports Linux x86_64 and macOS (arm64) hosts")
     for tool in ("git", "make", "gcc", "g++", "bison", "flex", "m4", "perl", "patch", "dpkg-deb"):
         if not shutil.which(tool):
             raise ValueError(f"missing Linux native build dependency: {tool}")
     for directory in (TOOLS / "bin", TOOLS / "tmp", TOOLS / "obj"):
         directory.mkdir(parents=True, exist_ok=True)
+    if IS_DARWIN:
+        # Apple's toolchain supplies clang, ld64 (with libLTO), mig, iig,
+        # unifdef, flex, bison and gm4; there is nothing to unpack or build.
+        for tool in ("clang", "ld", "ld-classic", "mig", "migcom", "iig", "unifdef",
+                     "plutil", "flex", "bison", "gm4", "nm", "strip", "lipo", "otool", "libtool"):
+            if subprocess.run(["xcrun", "--find", tool], capture_output=True).returncode:
+                raise ValueError(f"macOS toolchain has no {tool}")
+        # Only the vendored inputs that stage_* actually copy. cctools, mig,
+        # iig and unifdef come from xcrun on this host.
+        host_tools = {"cctools", "mig", "iig", "unifdef"}
+        return {name: fetch_source(pin) for name, pin in manifest["sources"].items()
+                if name not in host_tools}
     packages = [{**package, "url": "https://archive.ubuntu.com/ubuntu/" + package["path"]}
                 for package in manifest["packages"]]
     with ThreadPoolExecutor(max_workers=4) as workers:
@@ -564,7 +580,8 @@ def stage_sdk(manifest):
     shutil.copy2(ROOT / "build/linux/sdk/TargetConditionals.h", destination.parent / "TargetConditionals.h")
     (sdk / "usr/local/lib/kernel/platform").mkdir(parents=True, exist_ok=True)
     for header in (sources["libdispatch"] / "os").glob("*.h"):
-        result = subprocess.run([str(TOOLS / "bin/unifdef"), "-DKERNEL=1", "-DOS_FIREHOSE_SPI=1",
+        unifdef = "unifdef" if IS_DARWIN else str(TOOLS / "bin/unifdef")
+        result = subprocess.run([unifdef, "-DKERNEL=1", "-DOS_FIREHOSE_SPI=1",
                                  "-DOS_VOUCHER_ACTIVITY_SPI_TYPES=1", "-UOS_VOUCHER_ACTIVITY_SPI", str(header)],
                                 stdout=subprocess.PIPE, check=False)
         if result.returncode not in (0, 1):
@@ -618,8 +635,30 @@ def make_options(source, jobs):
                               " -I" + str(source / "iokit/Kernel/arm/yukino_hid"))
     warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare deprecated-enum-enum-conversion void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict anon-enum-enum-conversion deprecated-anon-enum-enum-conversion deprecated-volatile"
     options["WARNFLAGS_STD"] = "-Wall -Wextra -Werror " + " ".join("-Wno-" + name for name in warnings.split())
-    for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
-        options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
+    if IS_DARWIN:
+        # Apple's toolchain: xcrun resolves each name, ld64 carries libLTO, and
+        # there is no Linux wrapper between make and the compiler.
+        options.update({
+            "CC": "xcrun clang", "CXX": "xcrun clang++", "HOST_CC": "xcrun clang",
+            "HOST_CXX": "xcrun clang++", "MIGCC": "xcrun clang",
+            "PLUTIL": "xcrun plutil", "MIG": "xcrun mig", "MIGCOM": "xcrun migcom",
+            "IIG": "xcrun iig", "UNIFDEF": "xcrun unifdef",
+            "HOST_FLEX": "xcrun flex", "HOST_BISON": "xcrun bison", "HOST_GM4": "xcrun gm4",
+            "HOST_CODESIGN": "/usr/bin/codesign", "HOST_CODESIGN_ALLOCATE": "xcrun codesign_allocate",
+            "DSYMUTIL": "xcrun dsymutil", "GIT": "git",
+        })
+        for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
+            options[name.upper()] = "xcrun " + name
+        # The reference kernel is never booted; it only has to carry symbols and
+        # split-segment records for XnuPrelink, and an LTO link.
+        options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = "-Wl,-add_split_seg_info,-kernel"
+    else:
+        for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
+            options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
+    if REFERENCE_BUILD:
+        options["BUILD_LTO"] = "1"
+        options["LDFLAGS_KERNEL_LTO"] = "-Wl,-mllvm,-inline-threshold=100"
+        options["BUILD_DSYM"] = "0"
     return options
 
 
@@ -719,7 +758,8 @@ def build_kernel(source, jobs):
         raise ValueError(f"the kernel build finished but wrote no Mach-O to {target}: {listing or 'nothing'}")
     kernel = candidates[0]
     print(f"kernel image: {kernel.name}", flush=True)
-    undefined = subprocess.check_output([str(TOOLS / "bin/arm64-apple-darwin22-nm"), "-u", str(kernel)], text=True)
+    nm = "nm" if IS_DARWIN else str(TOOLS / "bin/arm64-apple-darwin22-nm")
+    undefined = subprocess.check_output([nm, "-u", str(kernel)], text=True)
     if undefined.strip():
         raise ValueError("linked XNU still has undefined symbols")
     return kernel
@@ -770,7 +810,7 @@ def finish(kernel, manifest, fingerprint):
 def main():
     global DEVICE_CONFIG, OUT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("tools", "headers", "kernel"))
+    parser.add_argument("stage", choices=("tools", "headers", "kernel", "reference"))
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 12))
     parser.add_argument("--device-config", type=Path, default=DEVICE_CONFIG,
                         help="device.mk selecting native sources and overlays; auto-selects only if exactly one native product exists")
@@ -809,10 +849,17 @@ def main():
         install.unlink(missing_ok=True)
         install.symlink_to(OUT / "obj/SETUP/installfile/installfile")
         make(source, args.jobs, "exporthdrs")
-        if args.stage == "kernel":
+        if args.stage in ("kernel", "reference"):
             build_firehose(source, args.jobs, manifest)
             kernel = build_kernel(source, args.jobs)
-            finish(kernel, manifest, fingerprint)
+            if args.stage == "reference":
+                # Symbol-bearing comparison kernel for XnuPrelink: not booted, not
+                # packed, so it keeps symbols and skips the loader inspection.
+                output = OUT / "reference-kernel"
+                shutil.copy2(kernel, output)
+                print(f"reference kernel: {output}")
+            else:
+                finish(kernel, manifest, fingerprint)
 
 
 def dump_generated_headers():

@@ -1,0 +1,51 @@
+name: build-reference
+
+# The symbol-bearing, LTO comparison kernel that XnuPrelink matches Apple's
+# kernelcache against. It has to be linked by Apple's ld64 because libLTO only
+# ships with Xcode, so this job runs on a macOS runner while the boot image
+# stays on the Linux pipeline.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-reference.yml'
+      - 'build/xnu-linux.py'
+
+jobs:
+  reference:
+    name: Build RE6022L1 LTO comparison kernel
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
+
+      - name: Show the toolchain
+        run: |
+          xcodebuild -version
+          xcrun clang --version | head -2
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build the comparison kernel
+        env:
+          YUKINO_XNU_SOURCE: '12377'
+          YUKINO_XNU_REFERENCE: '1'
+        run: |
+          python3 build/xnu-linux.py reference \
+            --device-config devices/realme/RE6022L1/device.mk --jobs 6
+
+      - name: Show the receipt
+        run: |
+          k=out/RE6022L1/xnu/linux/reference-kernel
+          ls -l "$k"
+          sha256sum "$k"
+          xcrun nm -gU "$k" 2>/dev/null | wc -l
+          xcrun otool -l "$k" | grep -c LC_SEGMENT_SPLIT_INFO || true
+
+      - name: Upload the comparison kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference-kernel
+          path: out/RE6022L1/xnu/linux/reference-kernel
+          if-no-files-found: error
+          retention-days: 30
