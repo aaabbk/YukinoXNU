@@ -213,10 +213,10 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..4546d2c 100644
+index 6799ecf..97dc4c3 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -566,9 +566,59 @@ native_mobile_graphics_load_probe(void)
+@@ -566,9 +566,91 @@ native_mobile_graphics_load_probe(void)
  }
  #endif
  
@@ -273,10 +273,42 @@ index 6799ecf..4546d2c 100644
 +	extern void yukino_trace_stage(unsigned);
 +	yukino_trace_stage(0x23);
 +#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Which image is actually running? The collection boots its kernel entry at
++	 * VM_KERNEL_LINK_ADDRESS + 0x8000 with MH_DYLIB_IN_CACHE set and carries the
++	 * 2.4 MiB __PRELINK_INFO segment; the embedded payload is a plain
++	 * MH_EXECUTE at the link address with an empty one. Without these three
++	 * values a boot that never reaches apfs cannot be attributed to the loader
++	 * or to kext startup. */
++	{
++		extern void *getsegdatafromheader(kernel_mach_header_t *, const char *, unsigned long *);
++		extern kernel_section_t *getsectbynamefromheader(kernel_mach_header_t *, const char *, const char *);
++		extern char *PE_boot_args(void);
++		extern int yukino_bootlog_printf(const char *, ...);
++		unsigned long pl_size = 0, nd_size = 0;
++		void *pl = getsegdatafromheader(&_mh_execute_header, "__PRELINK_INFO", &pl_size);
++		void *nd = getsegdatafromheader(&_mh_execute_header, "__PRELINK_TEXT", &nd_size);
++		kernel_section_t *info_sect = getsectbynamefromheader(&_mh_execute_header,
++		    "__PRELINK_INFO", "__info");
++		kernel_section_t *kmod_sect = getsectbynamefromheader(&_mh_execute_header,
++		    "__PRELINK_INFO", "__kmod_start");
++		(void)yukino_bootlog_printf(
++		    "image header=0x%lx fileset=%d prelink_info=%#lx/%lu prelink_text=%lu"
++		    " info_sect=%#lx/%lu kmod_start=%#lx/%lu\n",
++		    (unsigned long)(uintptr_t)&_mh_execute_header,
++		    kernel_mach_header_is_in_fileset(&_mh_execute_header) ? 1 : 0,
++		    (unsigned long)(uintptr_t)pl, pl_size, nd_size,
++		    info_sect ? (unsigned long)(uintptr_t)info_sect : 0UL,
++		    info_sect ? (unsigned long)info_sect->size : 0UL,
++		    kmod_sect ? (unsigned long)(uintptr_t)kmod_sect : 0UL,
++		    kmod_sect ? (unsigned long)kmod_sect->size : 0UL);
++		(void)yukino_bootlog_printf("image boot-args=%s\n", PE_boot_args());
++	}
++#endif
  	struct uthread *ut;
  	vnode_t init_rootvnode = NULLVP;
  	struct proc_ro_data kernproc_ro_data = {
-@@ -583,17 +633,30 @@ bsd_init(void)
+@@ -583,17 +665,30 @@ bsd_init(void)
  	check_for_failure_injection(XNU_STAGE_BSD_INIT_START);
  #endif
  
@@ -309,7 +341,7 @@ index 6799ecf..4546d2c 100644
  
  #if CONFIG_DEV_KMEM
  	bsd_init_kprintf("calling dev_kmem_init\n");
-@@ -603,6 +666,9 @@ bsd_init(void)
+@@ -603,6 +698,9 @@ bsd_init(void)
  	/* Initialize kauth subsystem before instancing the first credential */
  	bsd_init_kprintf("calling kauth_init\n");
  	kauth_init();
@@ -319,7 +351,7 @@ index 6799ecf..4546d2c 100644
  
  	/* kernel_task->proc = kernproc; */
  	set_bsdtask_info(kernel_task, (void *)kernproc);
-@@ -664,6 +730,9 @@ bsd_init(void)
+@@ -664,6 +762,9 @@ bsd_init(void)
  	 * Initialize the MAC Framework
  	 */
  	mac_policy_initbsd();
@@ -329,7 +361,7 @@ index 6799ecf..4546d2c 100644
  
  #if defined (__i386__) || defined (__x86_64__)
  	/*
-@@ -683,9 +752,46 @@ bsd_init(void)
+@@ -683,9 +784,46 @@ bsd_init(void)
  	 * there are no other BSD threads yet.
  	 */
  	struct session *session0 = session_alloc(kernproc);
@@ -376,7 +408,7 @@ index 6799ecf..4546d2c 100644
  
  	/*
  	 * Create process 0.
-@@ -694,6 +800,9 @@ bsd_init(void)
+@@ -694,6 +832,9 @@ bsd_init(void)
  	os_ref_init_mask(&kernproc->p_refcount, P_REF_BITS, &p_refgrp, P_REF_NONE);
  	os_ref_init_raw(&kernproc->p_waitref, &p_refgrp);
  	proc_ref_hold_proc_task_struct(kernproc);
@@ -386,7 +418,7 @@ index 6799ecf..4546d2c 100644
  
  	/*
  	 * Make a group and session, then simulate pinsertchild(),
-@@ -707,8 +816,14 @@ bsd_init(void)
+@@ -707,8 +848,14 @@ bsd_init(void)
  
  	LIST_INSERT_HEAD(SESSHASH(0), session0, s_hash);
  	proc_list_unlock();
@@ -401,7 +433,7 @@ index 6799ecf..4546d2c 100644
  
  #if DEVELOPMENT || DEBUG
  	if (bootarg_disable_aslr) {
-@@ -725,6 +840,9 @@ bsd_init(void)
+@@ -725,6 +872,9 @@ bsd_init(void)
  	mac_cred_label_associate_kernel(vfs_context0.vc_ucred);
  #endif
  	proc_update_creds_onproc(kernproc, vfs_context0.vc_ucred);
@@ -411,7 +443,7 @@ index 6799ecf..4546d2c 100644
  
  	TAILQ_INIT(&kernproc->p_aio_activeq);
  	TAILQ_INIT(&kernproc->p_aio_doneq);
-@@ -742,6 +860,9 @@ bsd_init(void)
+@@ -742,6 +892,9 @@ bsd_init(void)
  	limit0.pl_rlimit[RLIMIT_DATA] = vm_initial_limit_data;
  	limit0.pl_rlimit[RLIMIT_CORE] = vm_initial_limit_core;
  	os_ref_init_count(&limit0.pl_refcnt, &rlimit_refgrp, 1);
@@ -421,7 +453,7 @@ index 6799ecf..4546d2c 100644
  
  	smr_init_store(&kernproc->p_limit, &limit0);
  	kernproc->p_stats = &pstats0;
-@@ -752,12 +873,18 @@ bsd_init(void)
+@@ -752,12 +905,18 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling chgproccnt\n");
  	(void)chgproccnt(0, 1);
@@ -440,7 +472,7 @@ index 6799ecf..4546d2c 100644
  	bsd_pageable_map = kmem_suballoc(kernel_map,
  	    &bsd_pageable_range.min_address,
  	    (vm_size_t)bsd_pageable_map_size,
-@@ -774,6 +901,9 @@ bsd_init(void)
+@@ -774,6 +933,9 @@ bsd_init(void)
  	 *		the kernel task.
  	 */
  	bsd_init_kprintf("calling bsd_bufferinit\n");
@@ -450,7 +482,7 @@ index 6799ecf..4546d2c 100644
  	bsd_bufferinit();
  
  	/*
-@@ -781,10 +911,34 @@ bsd_init(void)
+@@ -781,10 +943,34 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling IOKitInitializeTime\n");
  	IOKitInitializeTime();
@@ -485,7 +517,7 @@ index 6799ecf..4546d2c 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -876,15 +1030,35 @@ bsd_init(void)
+@@ -876,15 +1062,35 @@ bsd_init(void)
  #endif /* SOCKETS */
  #if SKYWALK
  	bsd_init_kprintf("calling skywalk_init\n");
@@ -521,7 +553,7 @@ index 6799ecf..4546d2c 100644
  #endif /* NETWORKING */
  
  #if CONFIG_FREEZE
-@@ -909,6 +1083,7 @@ bsd_init(void)
+@@ -909,6 +1115,7 @@ bsd_init(void)
  
  	bsd_init_kprintf("calling sysctl_mib_init\n");
  	sysctl_mib_init();
@@ -529,7 +561,7 @@ index 6799ecf..4546d2c 100644
  #if defined(XNU_VERIFIED_ROOT_PROBE) && XNU_VERIFIED_ROOT_PROBE
  	{
  		extern void native_verified_root_probe(void);
-@@ -1038,7 +1213,15 @@ bsd_init(void)
+@@ -1038,7 +1245,15 @@ bsd_init(void)
  
  	bsd_init_kprintf("calling VFS_ROOT\n");
  	/* Get the vnode for '/'.  Set fdp->fd_fd.fd_cdir to reference it. */
@@ -546,7 +578,7 @@ index 6799ecf..4546d2c 100644
  		panic("bsd_init: cannot find root vnode: %s", PE_boot_args());
  	}
  	(void)vnode_ref(init_rootvnode);
-@@ -1048,6 +1231,9 @@ bsd_init(void)
+@@ -1048,6 +1263,9 @@ bsd_init(void)
  	set_rootvnode(init_rootvnode);
  	lck_rw_unlock_exclusive(&rootvnode_rw_lock);
  	init_rootvnode = NULLVP;  /* use rootvnode after this point */
@@ -556,7 +588,7 @@ index 6799ecf..4546d2c 100644
  
  
  	if (!bsd_rooted_ramdisk()) {
-@@ -1066,7 +1252,7 @@ bsd_init(void)
+@@ -1066,7 +1284,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -565,7 +597,7 @@ index 6799ecf..4546d2c 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1275,20 @@ bsd_init(void)
+@@ -1089,6 +1307,20 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -586,7 +618,7 @@ index 6799ecf..4546d2c 100644
  #endif
  			if (autherr && !owner_authorized) {
  				panic("rootvp not authenticated after mounting");
-@@ -1282,6 +1482,12 @@ bsdinit_task(void)
+@@ -1282,6 +1514,12 @@ bsdinit_task(void)
  
  	bsd_init_kprintf("bsd_do_post - done");
  
@@ -599,7 +631,7 @@ index 6799ecf..4546d2c 100644
  	load_init_program(p);
  	lock_trace = 1;
  }
-@@ -1321,6 +1527,32 @@ static void
+@@ -1321,6 +1559,32 @@ static void
  setconf(void)
  {
  	u_int32_t       flags;
@@ -632,7 +664,7 @@ index 6799ecf..4546d2c 100644
  	kern_return_t   err;
  
  	err = IOFindBSDRoot(rootdevice, sizeof(rootdevice), &rootdev, &flags);
-@@ -1331,6 +1563,7 @@ setconf(void)
+@@ -1331,6 +1595,7 @@ setconf(void)
  		strlcpy(rootdevice, "sd0a", sizeof(rootdevice));
  		flags = 0;
  	}
