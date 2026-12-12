@@ -176,7 +176,7 @@ int lk_ufs_device_wb_disable(struct lk_ufs_device *d,int *was_on)
     if(error)return error;
     if(was_on)*was_on=on;
     if(!on)return 0;
-    return lk_ufs_query_flag(d->host,d->lun,0x07,0x0e,0,NULL);
+    return lk_ufs_query_flag(d->host,d->lun,0x07,0x0e,0,0);
 }
 int lk_ufs_device_enable_writes(struct lk_ufs_device *d,struct lk_block *disk,lk_u64 first,lk_u64 count)
 {
