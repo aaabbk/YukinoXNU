@@ -143,21 +143,6 @@ static lk_u64 trace_phase(const char *name, lk_u64 start)
 #endif
 }
 
-/* One visible timing line per boot phase. "LK feels slow" needs a number, not
- * a guess: each line is the microseconds since the previous mark, printed to
- * the console and (through the console mirror) into the persistent log. */
-static void phase_report(const char *name, lk_u64 *mark)
-{
-    if (!*mark || !counter_frequency) return;
-    lk_u64 now = lk_cpu_ticks();
-    lk_puts("YukinoXNU: phase=");
-    lk_puts(name);
-    lk_puts(" us=");
-    lk_putdec(lk_cpu_ticks_to_us(now - *mark, counter_frequency));
-    lk_puts("\n");
-    *mark = now;
-}
-
 static int in_ram(struct lk_memory_range range)
 {
     for (lk_u32 i = 0; i < memory_map.bank_count; ++i)
@@ -1105,7 +1090,6 @@ static _Noreturn void xnu_boot_selected(void *context)
 
 static _Noreturn void main_continue(void)
 {
-    lk_u64 phase_mark = lk_cpu_ticks();
     lk_u64 exception_level = lk_boot_status.exception_level;
     lk_u64 runtime_sctlr = lk_cpu_enable_icache(exception_level);
     lk_cpu_log_info("main");
@@ -1117,9 +1101,7 @@ static _Noreturn void main_continue(void)
     lk_puts((runtime_sctlr & 4) ? " D=on" : " D=off");
     lk_puts((runtime_sctlr & 1) ? " MMU=on\n" : " MMU=off\n");
     lk_debug_event("cpu.runtime_sctlr", runtime_sctlr);
-    phase_report("fdt", &phase_mark);
     report_hardware();
-    phase_report("hardware", &phase_mark);
 #ifdef LK_DIAGNOSTIC_USB
     /* Before anything claims memory or touches a clock: what the bootloader
      * left in the USB controller is the evidence the next step depends on.
@@ -1128,7 +1110,6 @@ static _Noreturn void main_continue(void)
      * experiment, and one flash. */
     lk_platform_usb_probe();
     lk_platform_usb_bringup();
-    phase_report("usb", &phase_mark);
 #endif
     if (smp_result.requested) lk_smp_report(&smp_result);
 #ifdef LK_PLATFORM_SECURE_RNG
@@ -1185,7 +1166,6 @@ static _Noreturn void main_continue(void)
         lk_entropy_clear(irq_seed);
     }
 #endif
-    phase_report("diag", &phase_mark);
     /* Menu availability only. The collection lives on the root partition, and
      * reading it here started the storage controller for every boot — the
      * Android path included, which then could not take the controller over
@@ -1256,12 +1236,6 @@ static _Noreturn void main_continue(void)
         .action = open_logs, .context = &framebuffer_console};
     advanced_entries[5] = (struct lk_memu_entry){.name = "Back",
         .action = close_advanced, .context = &boot_menu};
-    phase_report("premenu", &phase_mark);
-    if (boot_ticks) {
-        lk_puts("YukinoXNU: phase=total us=");
-        lk_putdec(lk_cpu_ticks_to_us(lk_cpu_ticks() - boot_ticks, counter_frequency));
-        lk_puts("\n");
-    }
     if (lk_memu_open(&boot_menu, boot_entries, 3)) lk_halt();
     boot_menu.selected = 1;
 #ifdef LK_MEMU_MIUIX
