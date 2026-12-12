@@ -310,6 +310,16 @@ def bootstrap(manifest, jobs):
                      "plutil", "flex", "bison", "gm4", "nm", "strip", "lipo", "otool", "libtool"):
             if subprocess.run(["xcrun", "--find", tool], capture_output=True).returncode:
                 raise ValueError(f"macOS toolchain has no {tool}")
+        # Other steps still spell the Mach-O tools with the Linux prefix
+        # (build_firehose archives with arm64-apple-darwin22-ar). Provide those
+        # names as thin xcrun wrappers instead of teaching every caller.
+        bin_dir = TOOLS / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("ar", "ranlib", "nm", "strip", "lipo", "libtool", "otool",
+                     "nmedit", "dsymutil", "install_name_tool"):
+            wrapper = bin_dir / ("arm64-apple-darwin22-" + name)
+            wrapper.write_text(f'#!/bin/sh\nexec xcrun {name} "$@"\n')
+            wrapper.chmod(0o755)
         # Only the vendored inputs that stage_* actually copy. cctools, mig,
         # iig and unifdef come from xcrun on this host.
         host_tools = {"cctools", "mig", "iig", "unifdef"}
