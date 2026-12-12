@@ -299,7 +299,7 @@ static void ufs_report(int status)
  * link over in a low gear; the kernel raises it during probe, and without the
  * same step here the loader reads 80 MB at a fraction of the device's speed.
  * Failure is recorded, never fatal: a slow read still boots. */
-static void raise_link_gear(void)
+__attribute__((unused)) static void raise_link_gear(void)
 {
     struct lk_ufs_power_state power;
     int error = mt6985_ufs_power(&io, &power, 5);
