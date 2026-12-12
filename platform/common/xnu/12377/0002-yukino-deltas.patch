@@ -2143,10 +2143,23 @@ index 5e28090..5fdb090 100644
  		while (root) {
  			if (root->metaCast(ioblockstoragedriverClass)) {
 diff --git a/iokit/Kernel/IOStartIOKit.cpp b/iokit/Kernel/IOStartIOKit.cpp
-index 95553a0..f26c768 100644
+index 95553a0..339d82e 100644
 --- a/iokit/Kernel/IOStartIOKit.cpp
 +++ b/iokit/Kernel/IOStartIOKit.cpp
-@@ -79,12 +79,43 @@ IOKitInitializeTime( void )
+@@ -69,6 +69,12 @@ SECURITY_READ_ONLY_LATE(static IOPlatformExpertDevice*) gRootNub;
+ #include <kern/clock.h>
+ #include <sys/time.h>
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* C++ 不允许在函数体内写 extern "C" 链接规范，所以声明放文件作用域。 */
++extern "C" void yukino_stage(unsigned);
++extern "C" void yukino_trace_log(const char *, ...);
++#endif
++
+ void
+ IOKitInitializeTime( void )
+ {
+@@ -79,12 +85,39 @@ IOKitInitializeTime( void )
  
  	IOService::waitForService(
  		IOService::resourceMatching("IORTC"), &t );
@@ -2160,8 +2173,6 @@ index 95553a0..f26c768 100644
 +		 * 等待上限从 30 秒缩到 2 秒：30 秒比 20 秒的看门狗还长，等不到时
 +		 * 结果是"被复位"而不是"panic"，等于把真正的原因藏起来。等不到就
 +		 * 只打印并继续——bring-up 阶段没有 RTC，日历从 epoch 开始。 */
-+		extern "C" void yukino_stage(unsigned);
-+		extern "C" void yukino_trace_log(const char *, ...);
 +		mach_timespec_t brief = { 2, 0 };
 +		yukino_stage(0xd1);
 +		yukino_trace_log("I1 wait platform\n");
@@ -2181,8 +2192,6 @@ index 95553a0..f26c768 100644
  	clock_initialize_calendar();
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	{
-+		extern "C" void yukino_stage(unsigned);
-+		extern "C" void yukino_trace_log(const char *, ...);
 +		yukino_stage(0xd3);
 +		yukino_trace_log("I3 calendar\n");
 +	}
