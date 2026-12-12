@@ -770,9 +770,25 @@ def make_options(source, jobs):
         # kernel -lfirehose_kernel", which is where build_firehose() put the
         # firehose archives. Keep that prefix and append compiler-rt.
         sdk_kernel = OUT / "sdk/usr/local/lib/kernel"
-        options["LD_KERNEL_ARCHIVES"] = " ".join([
-            f"-L{sdk_kernel}", f"-L{sdk_kernel / 'platform'}", "-lfirehose_kernel",
-            *[str(path) for path in found]])
+        archives = [f"-L{sdk_kernel}", f"-L{sdk_kernel / 'platform'}", "-lfirehose_kernel",
+                    *[str(path) for path in found]]
+        if REFERENCE_BUILD:
+            # libclang_rt.profile_ios.a is a userland runtime: it references
+            # __stderrp and fprintf, and a kernel has no libc to satisfy them.
+            # The comparison kernel is never loaded, so two empty definitions
+            # are enough to finish the link and keep the profile entry points
+            # that OSKextGrabPgoData refers to.
+            stubs = OUT / "reference-stubs.c"
+            stubs.parent.mkdir(parents=True, exist_ok=True)
+            stubs.write_text(
+                "void *__stderrp = 0;\n"
+                "int fprintf(void *stream, const char *format, ...)\n"
+                "{ (void)stream; (void)format; return 0; }\n")
+            stub_object = OUT / "reference-stubs.o"
+            subprocess.run([options["CC"], "-target", "arm64-apple-ios17.0", "-mkernel",
+                            "-c", str(stubs), "-o", str(stub_object)], check=True)
+            archives.append(str(stub_object))
+        options["LD_KERNEL_ARCHIVES"] = " ".join(archives)
     if REFERENCE_BUILD:
         # Apple's iOS kernel enables jetsam and the macOS-side doconf run does not
         # pick it up from config/MASTER the way the Linux run does (observed in
