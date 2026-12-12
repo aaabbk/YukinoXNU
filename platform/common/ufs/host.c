@@ -261,11 +261,13 @@ static int transfer(struct lk_ufs_host *h,unsigned char lun,const unsigned char 
         h->ready=0;return LK_BLOCK_IO;
     }
     if(query_command){
+        /* 响应码取 dword1 的 bit15:8（vendor: ufshcd_get_rsp_upiu_result
+         * & MASK_RSP_UPIU_RESULT 再 >> UPIU_RSP_CODE_OFFSET），即 UPIU 字节 6。
+         * vendor 只判断这个码，不比对 idn/index 的回显——原来那套回显校验是
+         * 自己编的，一旦对不上就把 h->ready 打成 0，整条 UFS 就此失效
+         * （v45 上 BLOG v=-2 r=3 n=-1 w=-1 就是这么来的）。 */
         h->query_status=rsp[6];
         if(h->query_status)return LK_BLOCK_UNSUPPORTED;
-        if(rsp[12]!=req[12] || rsp[13]!=req[13] || rsp[14]!=req[14] || rsp[15]!=req[15]){
-            h->ready=0;return LK_BLOCK_IO;
-        }
         h->response=lk_read_be32(rsp+20);
         h->stage=7;return 0;
     }

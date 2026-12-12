@@ -172,11 +172,13 @@ int lk_ufs_device_wb_disable(struct lk_ufs_device *d,int *was_on)
     int on=0, error;
     if(!d || !d->host)return LK_BLOCK_INVALID;
     if(was_on)*was_on=-1;
-    error=lk_ufs_query_flag(d->host,d->lun,0x05,0x0e,0,&on);
+    /* 设备管理命令不属于任何 LUN：vendor 的 ufshcd_compose_dev_cmd()
+     * 明确写 lrbp->lun = 0。 */
+    error=lk_ufs_query_flag(d->host,0,0x05,0x0e,0,&on);
     if(error)return error;
     if(was_on)*was_on=on;
     if(!on)return 0;
-    return lk_ufs_query_flag(d->host,d->lun,0x07,0x0e,0,0);
+    return lk_ufs_query_flag(d->host,0,0x07,0x0e,0,0);
 }
 int lk_ufs_device_enable_writes(struct lk_ufs_device *d,struct lk_block *disk,lk_u64 first,lk_u64 count)
 {
