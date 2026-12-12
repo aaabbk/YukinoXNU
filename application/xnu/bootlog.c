@@ -39,7 +39,8 @@ static unsigned char staging[BOOTLOG_BLOCK];
 static int log_started, log_full;
 static unsigned log_bytes;                          /* Log 窗口总字节 */
 static unsigned log_text_capacity;                  /* 文本区容量 */
-static unsigned long long log_cursor;               /* 文本区已写字节 */
+static unsigned long long log_cursor;               /* 文本区物理位置（块对齐） */
+static unsigned long long log_text_written;         /* 真实文本字节（写进 header 的 cursor） */
 static thread_t log_thread;
 /* 早期探测阶段（还没有内核线程可建）先关掉自动建线程 */
 int yukino_bootlog_allow_thread = 1;
@@ -84,8 +85,8 @@ static int write_header(void)
     memset(header, 0, sizeof(header));
     for (i = 0; i < 8; ++i) header[i] = (unsigned char)BOOTLOG_MAGIC[i];
     header[8] = 1;                                   /* version */
-    for (i = 0; i < 8; ++i) {                        /* cursor */
-        header[16 + i] = (unsigned char)(log_cursor >> (i * 8));
+    for (i = 0; i < 8; ++i) {                        /* cursor = 真实文本字节 */
+        header[16 + i] = (unsigned char)(log_text_written >> (i * 8));
     }
     for (i = 0; i < 4; ++i) {                        /* capacity */
         header[24 + i] = (unsigned char)(log_text_capacity >> (i * 8));
@@ -123,6 +124,9 @@ static int flush_pending(int force)
         if (yukino_storage_log_write(BOOTLOG_HEADER_BYTES + log_cursor,
                                      staging, BOOTLOG_BLOCK))
             return EIO;
+        /* 物理位置按整块前进，但 header 里的 cursor 只记真实文本：
+         * 读端按 cursor 截断，填充的换行永远不会被读到，日志文件就是紧凑的。 */
+        log_text_written += (pending < BOOTLOG_BLOCK) ? pending : BOOTLOG_BLOCK;
         log_cursor += BOOTLOG_BLOCK;
         tail = (pending < BOOTLOG_BLOCK) ? head : tail + BOOTLOG_BLOCK;
         __atomic_store_n(&ring_tail, tail, __ATOMIC_RELEASE);
@@ -161,6 +165,7 @@ int yukino_bootlog_start(void)
     log_text_capacity = capacity - BOOTLOG_HEADER_BYTES;
     log_text_capacity &= ~(unsigned)(BOOTLOG_BLOCK - 1);
     log_cursor = 0;
+    log_text_written = 0;
     log_full = 0;
     log_started = 1;
     if (write_header()) { log_started = 0; yukino_trace_log("B hdr write fail\n"); return EIO; }
