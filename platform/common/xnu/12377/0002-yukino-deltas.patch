@@ -213,7 +213,7 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..3ac56fe 100644
+index 6799ecf..bb3eedd 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -566,9 +566,59 @@ native_mobile_graphics_load_probe(void)
@@ -521,7 +521,15 @@ index 6799ecf..3ac56fe 100644
  #endif /* NETWORKING */
  
  #if CONFIG_FREEZE
-@@ -1066,7 +1240,7 @@ bsd_init(void)
+@@ -909,6 +1083,7 @@ bsd_init(void)
+ 
+ 	bsd_init_kprintf("calling sysctl_mib_init\n");
+ 	sysctl_mib_init();
++	bsd_init_kprintf("sysctl_mib_init returned\n");
+ #if defined(XNU_VERIFIED_ROOT_PROBE) && XNU_VERIFIED_ROOT_PROBE
+ 	{
+ 		extern void native_verified_root_probe(void);
+@@ -1066,7 +1241,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -530,7 +538,7 @@ index 6799ecf..3ac56fe 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1263,15 @@ bsd_init(void)
+@@ -1089,6 +1264,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -4053,10 +4061,43 @@ index 551bb1e..e9d86f7 100644
  /* arm32 uses fixed counter shadows */
  #define FIXED_COUNTER_SHADOW  (1)
 diff --git a/osfmk/arm/machine_routines_common.c b/osfmk/arm/machine_routines_common.c
-index 2254a39..3f289d1 100644
+index 2254a39..ed0aadc 100644
 --- a/osfmk/arm/machine_routines_common.c
 +++ b/osfmk/arm/machine_routines_common.c
-@@ -1543,11 +1543,16 @@ machine_init(void)
+@@ -1384,6 +1384,32 @@ ml_wait_max_cpus(void)
+ {
+ 	assert(lockdown_done);
+ 	lck_mtx_lock(&max_cpus_lock);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* 本移植只起引导核：ml_set_max_cpus() 的调用者只有 IOCPU（IOKit 的
++	 * CPU 对象）和 AppleARMSMP（平台 SMP 驱动），两个都还没接进来，所以
++	 * 下面那个循环永远等不到 MAX_CPUS_SET，而 lck_mtx_sleep 用的是
++	 * THREAD_UNINT、没有超时 —— 等于永久睡眠。
++	 *
++	 * v60 就是死在这里：bsd_init -> sysctl_mib_init() -> 本函数
++	 * （bsd/kern/kern_mib.c 的 arm64 分支 cacheconfig[0] = ml_wait_max_cpus()）。
++	 * 单核阶段直接把状态置位并唤醒可能的等待者，函数照契约返回
++	 * machine_info.max_cpus；等 SMP 接上后带 boot-arg yukino-wait-cpus=1
++	 * 就恢复 Apple 原来的语义。 */
++	{
++		extern int PE_parse_boot_argn(const char *, void *, int);
++		int wait_for_cpus = 0;
++		if (!PE_parse_boot_argn("yukino-wait-cpus", &wait_for_cpus,
++		    sizeof(wait_for_cpus)) || !wait_for_cpus) {
++			if (max_cpus_initialized != MAX_CPUS_SET) {
++				extern void yukino_trace_log(const char *fmt, ...);
++				max_cpus_initialized = MAX_CPUS_SET;
++				thread_wakeup((event_t)&max_cpus_initialized);
++				yukino_trace_log("Ww maxcpus=%u (single core)\n",
++				    machine_info.max_cpus);
++			}
++		}
++	}
++#endif
+ 	while (max_cpus_initialized != MAX_CPUS_SET) {
+ 		max_cpus_initialized = MAX_CPUS_WAIT;
+ 		lck_mtx_sleep(&max_cpus_lock, LCK_SLEEP_DEFAULT, &max_cpus_initialized, THREAD_UNINT);
+@@ -1543,11 +1569,16 @@ machine_init(void)
  	ml_lockdown_init();
  }
  
