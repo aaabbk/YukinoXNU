@@ -180,6 +180,21 @@ int lk_ufs_device_wb_disable(struct lk_ufs_device *d,int *was_on)
     if(!on)return 0;
     return lk_ufs_query_flag(d->host,0,0x07,0x0e,0,0);
 }
+/* 比 SYNCHRONIZE CACHE 更硬的一步：START STOP UNIT(0x1B) 让设备停下来。
+ *
+ * 规范里 STOP 要求设备把缓存里的一切刷到介质、然后进 standby；再 START 起来。
+ * 我们对 0x35 的返回值已经不敢全信（命令成功、热复位后数据却没了），所以
+ * 加这一步：设备如果连"停一下再起"都保不住数据，那就不是刷新策略的问题，
+ * 而是写根本没落到介质，得回头查写路径。 */
+int lk_ufs_device_flush_unit(struct lk_ufs_device *d)
+{
+    if(!d || !d->write_count)return LK_BLOCK_READ_ONLY;
+    const unsigned char stop[6]={0x1b,0,0,0,0,0};    /* START=0 */
+    int error=execute(d->host,d->lun,stop,6,0,0,1);
+    const unsigned char start[6]={0x1b,0,0,0,1,0};   /* START=1 */
+    int error2=execute(d->host,d->lun,start,6,0,0,1);
+    return error ? error : error2;
+}
 int lk_ufs_device_enable_writes(struct lk_ufs_device *d,struct lk_block *disk,lk_u64 first,lk_u64 count)
 {
     if(!d || !disk || disk->context!=d || disk->read!=read_blocks || first<2 || !count ||

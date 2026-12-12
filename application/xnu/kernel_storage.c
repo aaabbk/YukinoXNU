@@ -922,6 +922,11 @@ void yukino_storage_early_probe(void)
             yukino_storage_log_sync_error(),yukino_bootlog_cursor(),
             yukino_storage_log_retries());
         {
+            int unit=lk_ufs_device_flush_unit(storage.source.context);
+            int v2=yukino_storage_log_verify();
+            yukino_trace_log("S11 unit=%d v2=%d\n",unit,v2);
+        }
+        {
             /* 同一份结论写进固定状态行：即使后面 bsd_init 卡死，
              * 菜单顶上那行也一直能看到存储自检的结果。 */
             extern void yukino_status_note_text(const char *);
