@@ -709,8 +709,11 @@ def make_options(source, jobs):
         # arm_init belongs to, so a memcmp that only the bitcode defines is not
         # emitted and the link stops with "reference to bitcode symbol
         # '_memcmp' which LTO has not compiled in". Force it out.
+        # -u alone did not help: ld64 runs the LTO compile before it resolves the
+        # non-LTO objects, so the symbol is internalised. An exported symbol is
+        # kept in the module regardless of what the bitcode itself references.
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
-            "-Wl,-add_split_seg_info,-kernel,-u,_memcmp")
+            "-Wl,-add_split_seg_info,-kernel,-u,_memcmp,-exported_symbol,_memcmp")
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
