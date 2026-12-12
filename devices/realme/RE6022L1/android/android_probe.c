@@ -19,6 +19,7 @@
 #include <lk/platform.h>
 #include <lk/probe.h>
 #include <lk/ufs.h>
+#include <lk/xnu_logdisk.h>
 #include <platform/ufs.h>
 
 /* The host API requires a bounce window of at least LK_UFS_DMA_BYTES. LK runs
@@ -91,6 +92,8 @@ static lk_u64 ufs_part_first, ufs_part_blocks;
  * from the Android boot partition that this probe itself reads. A stock layout
  * has no such entry and leaves these zero. */
 static lk_u64 xnu_part_first, xnu_part_blocks;
+/* Link state line for the persistent record; filled by raise_link_gear(). */
+static char gear_note[80];
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -288,6 +291,38 @@ static void ufs_report(int status)
         lk_platform_note_long(8, ufs_detail);
     }
     lk_platform_note_long(4, line);
+}
+
+/* Vendor power-mode change, already compiled into this loader for the kernel
+ * side (platform/mediatek/MT6985/storage/ufs.c, adapted from uit's
+ * ufs_mtk_pre_pwr_change + ufshcd_change_power_mode). The bootloader hands the
+ * link over in a low gear; the kernel raises it during probe, and without the
+ * same step here the loader reads 80 MB at a fraction of the device's speed.
+ * Failure is recorded, never fatal: a slow read still boots. */
+static void raise_link_gear(void)
+{
+    struct lk_ufs_power_state power;
+    int error = mt6985_ufs_power(&io, &power, 5);
+    lk_u32 n = put(0, gear_note, sizeof(gear_note), "kc: gear ");
+    if (error) {
+        n = put(n, gear_note, sizeof(gear_note), "fail st=");
+        n = put_dec(n, gear_note, sizeof(gear_note), (lk_u32)(error < 0 ? -error : error));
+    } else {
+        n = put(n, gear_note, sizeof(gear_note), "mode=0x");
+        n = put_hex(n, gear_note, sizeof(gear_note), power.mode);
+        n = put(n, gear_note, sizeof(gear_note), " rx=G");
+        n = put_dec(n, gear_note, sizeof(gear_note), power.rx_gear);
+        n = put(n, gear_note, sizeof(gear_note), "x");
+        n = put_dec(n, gear_note, sizeof(gear_note), power.rx_lanes);
+        n = put(n, gear_note, sizeof(gear_note), " tx=G");
+        n = put_dec(n, gear_note, sizeof(gear_note), power.tx_gear);
+        n = put(n, gear_note, sizeof(gear_note), "x");
+        n = put_dec(n, gear_note, sizeof(gear_note), power.tx_lanes);
+    }
+    gear_note[n] = 0;
+    lk_puts("YukinoXNU: ");
+    lk_puts(gear_note);
+    lk_puts("\n");
 }
 
 static int ufs_probe(void)
@@ -586,6 +621,7 @@ static int ufs_probe(void)
         line[n] = 0;
         /* Keep the header next to the snapshot instead of replacing it. */
         lk_platform_note_long(9, line);
+        raise_link_gear();
         return 0;
     }
     return -4;
@@ -690,4 +726,13 @@ int lk_platform_log_write(lk_u64 offset, const void *data, lk_u32 bytes)
     int error = lk_block_write_bytes(&disk, at, bytes, data, scratch, sizeof(scratch));
     if (!error && disk.flush) error = disk.flush(disk.context);
     return error;
+}
+
+/* One-line link state for the persistent record. The gear is the difference
+ * between the 1 GB/s the same hardware does under Android and the crawl the
+ * loader gets from the bootloader's leftover gear, so a slow read must name
+ * it. */
+const char *lk_platform_log_note(void)
+{
+    return gear_note[0] ? gear_note : 0;
 }

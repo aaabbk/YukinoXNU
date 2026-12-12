@@ -29,3 +29,6 @@ int lk_logdisk_line(const char *text);
  * exactly that LBA range; write() takes a 4096-aligned offset inside it. */
 int lk_platform_log_arm(void);
 int lk_platform_log_write(lk_u64 offset, const void *data, lk_u32 bytes);
+/* Optional one-line platform note appended to the record right after the
+ * header (link gear, partition geometry). 0 when the platform has none. */
+const char *lk_platform_log_note(void);

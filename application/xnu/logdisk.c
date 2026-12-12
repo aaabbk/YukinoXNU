@@ -27,6 +27,11 @@ static unsigned char log_header[BOOTLOG_BLOCK];
 
 static const char log_magic[BOOTLOG_MAGIC_LEN] = {'Y', 'X', 'N', 'B', 'L', 'O', 'G', '1'};
 
+__attribute__((weak)) const char *lk_platform_log_note(void)
+{
+    return 0;
+}
+
 static void fill_header(void)
 {
     memset(log_header, 0, sizeof(log_header));

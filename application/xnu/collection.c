@@ -22,6 +22,7 @@
 #include <lk/memory.h>
 #include <lk/log.h>
 #include <lk/platform.h>
+#include <lk/cpu.h>
 
 #define COLLECTION_MAGIC_GZIP 0x434b4b59U /* "YKKC", little endian */
 #define COLLECTION_MAGIC_RAW 0x554b4b59U  /* "YKKU", little endian */
@@ -100,6 +101,12 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * loader, "begin" is the one line that proves it got this far. */
     (void)lk_logdisk_arm();
     kc_log_word("begin");
+    {
+        /* Link gear and partition geometry belong to the same record: an
+         * 80 MB read that ends in seconds has to name the gear it ran at. */
+        const char *note = lk_platform_log_note();
+        if (note) lk_logdisk_line(note);
+    }
     unsigned char head[COLLECTION_HEADER];
     lk_xnu_collection_status = 2;
     int read = lk_platform_xnu_collection_read(0, head, sizeof(head));
@@ -144,6 +151,7 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
         return (struct lk_memory_range){0};
     }
     unsigned char *stage = (unsigned char *)(lk_uptr)base;
+    const lk_u64 read_start = lk_cpu_ticks();
     lk_u64 reported = 0;
     const lk_u64 total_mb = (bytes + MB - 1) / MB;
     for (lk_u64 at = 0; at < bytes; ) {
@@ -190,6 +198,18 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
     }
     lk_xnu_collection_status = 0;
     kc_log(0, "ok", bytes);
+    {
+        /* CNTFRQ is the FDT's counter frequency, never a guessed CPU clock:
+         * bytes per microsecond is decimal MB/s. */
+        lk_u64 us = lk_cpu_ticks_to_us(lk_cpu_ticks() - read_start, lk_cpu_counter_frequency());
+        kc_log(0, "us", us);
+        kc_log(0, "mbps", us ? bytes / us : 0);
+        lk_puts("YukinoXNU: kernel collection ");
+        lk_putdec(us ? bytes / us : 0);
+        lk_puts(" MB/s in ");
+        lk_putdec(us / 1000);
+        lk_puts(" ms\n");
+    }
     lk_puts("YukinoXNU: kernel collection bytes=");
     lk_putdec(bytes);
     lk_puts("\n");
