@@ -63,6 +63,7 @@ static struct {
     int log_sync_error;
     int log_nocache;
     int log_wb_on;
+    int log_unit, log_unit_v;
     unsigned log_write_retries;
     int virtio_used, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
@@ -880,6 +881,16 @@ int yukino_storage_log_wb_on(void)
 {
     return storage.log_wb_on;
 }
+
+int yukino_storage_log_unit_v(void)
+{
+    return storage.log_unit_v;
+}
+
+int yukino_storage_log_unit_st(void)
+{
+    return storage.log_unit;
+}
 int yukino_storage_log_ready(void)
 {
     return storage.log_armed;
@@ -924,6 +935,7 @@ void yukino_storage_early_probe(void)
         {
             int unit=lk_ufs_device_flush_unit(storage.source.context);
             int v2=yukino_storage_log_verify();
+            storage.log_unit=unit; storage.log_unit_v=v2;
             yukino_trace_log("S11 unit=%d v2=%d\n",unit,v2);
         }
         {
@@ -931,10 +943,11 @@ void yukino_storage_early_probe(void)
              * 菜单顶上那行也一直能看到存储自检的结果。 */
             extern void yukino_status_note_text(const char *);
             char st[64];
-            snprintf(st, sizeof(st), "v=%d s=%d c=%u r=%u n=%d w=%d",
+            snprintf(st, sizeof(st), "v=%d s=%d c=%u n=%d w=%d u=%d q=%d",
                 yukino_storage_log_verify(), yukino_storage_log_sync_error(),
-                yukino_bootlog_cursor(), yukino_storage_log_retries(),
-                yukino_storage_log_nocache(), yukino_storage_log_wb_on());
+                yukino_bootlog_cursor(), yukino_storage_log_nocache(),
+                yukino_storage_log_wb_on(), yukino_storage_log_unit_st(),
+                yukino_storage_log_unit_v());
             yukino_status_note_text(st);
         }
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
