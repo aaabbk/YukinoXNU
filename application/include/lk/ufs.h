@@ -30,7 +30,7 @@ struct lk_ufs_host {
     lk_u64 direct_bytes, bounce_bytes;
 };
 struct lk_ufs_device { struct lk_ufs_host *host; lk_u64 blocks; lk_u32 block_size;
-    unsigned char lun, read10, write10; lk_u64 write_first, write_count; };
+    unsigned char lun, read10, write10, fua; lk_u64 write_first, write_count; };
 /* Inspect inherited state without writing registers or issuing any UPIUs. */
 int lk_ufs_snapshot(const struct lk_dma_io *, struct lk_ufs_snapshot *);
 /* Caller must first validate its SoC's queue mode / DMA addressing policy. */
@@ -43,6 +43,7 @@ int lk_ufs_scsi_read(struct lk_ufs_host *, unsigned char, const unsigned char *,
 int lk_ufs_scsi_write(struct lk_ufs_host *,unsigned char,const unsigned char *,unsigned,const void *,lk_u32);
 int lk_ufs_device_enable_writes(struct lk_ufs_device *,struct lk_block *,lk_u64,lk_u64);
 int lk_ufs_device_disable_cache(struct lk_ufs_device *);
+void lk_ufs_device_set_fua(struct lk_ufs_device *,int);
 int lk_ufs_device_open(struct lk_ufs_host *, unsigned char, struct lk_ufs_device *, struct lk_block *);
 
 struct lk_ufs_uic_result { lk_u32 command, argument, result, value, interrupts, status, errors[5]; };

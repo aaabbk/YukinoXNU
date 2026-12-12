@@ -115,6 +115,7 @@ static int write_blocks(void *context,lk_u64 lba,lk_u32 count,const void *input)
          * 这对某些颗粒是反的：16 字节 CDB 被接受但行为异常时我们永远看不到。 */
         int fits10=lba<=0xffffffffU && n<=0xffff && n-1<=0xffffffffU-lba;
         unsigned char c10[10]={0x2a};
+        if(d->fua)c10[1]|=0x08;   /* FUA：这笔写必须直达介质 */
         for(unsigned i=0;i<4;++i)c10[2+i]=(unsigned char)(lba>>(24-i*8));
         c10[7]=(unsigned char)(n>>8);c10[8]=(unsigned char)n;
         unsigned char c16[16]={0x8a};
@@ -148,6 +149,10 @@ static int flush_device(void *context)
  * 每一笔 WRITE 都必须落到介质才算完成。MODE SELECT(10)（PF=1）：8 字节 mode
  * header（block descriptor length = 0）+ 20 字节 page 8，page[2]=0 即
  * WCE=0、RCD=0。 */
+void lk_ufs_device_set_fua(struct lk_ufs_device *d,int on)
+{
+    if(d)d->fua=on?1:0;
+}
 int lk_ufs_device_disable_cache(struct lk_ufs_device *d)
 {
     if(!d || !d->host || !d->host->ready)return LK_BLOCK_INVALID;
