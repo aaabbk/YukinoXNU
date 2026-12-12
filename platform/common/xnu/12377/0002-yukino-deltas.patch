@@ -6099,20 +6099,20 @@ index a75f02a..2b249e3 100644
  
  Ltrampoline:
 diff --git a/osfmk/conf/Makefile.arm64 b/osfmk/conf/Makefile.arm64
-index 034eaaa..9ba9c20 100644
+index 034eaaa..c4b8b66 100644
 --- a/osfmk/conf/Makefile.arm64
 +++ b/osfmk/conf/Makefile.arm64
 @@ -4,6 +4,14 @@
  
  CWARNFLAGS = $(CWARNFLAGS_STD) -Wshorten-64-to-32
  
-+# YukinoXNU LTO experiment: osfmk/device/subrs.c provides the plain mem* string
-+# helpers. With LTO the definition turns into bitcode and ld64 refuses the
-+# non-LTO arm_init's reference ("bitcode symbol which LTO has not compiled
-+# in"); keep this one unit as real machine code when the experiment is on.
-+ifeq ($(YUKINO_LTO_LIBSA),1)
++# YukinoXNU: osfmk/device/subrs.c provides the plain mem* string helpers.
++# Under LTO the definition becomes bitcode, and ld64 then refuses the
++# reference from the non-LTO arm_init with "reference to bitcode symbol
++# '_memcmp' which LTO has not compiled in". Keeping this one unit as real
++# machine code is what makes the LTO kernel link; -fno-builtin-memcmp and
++# -u/-exported_symbol do not change it.
 +subrs.o_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)
-+endif
 +
  # Files that must go in the __HIB segment:
  UNCONFIGURED_HIB_FILES=					\
