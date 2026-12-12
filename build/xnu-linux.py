@@ -704,6 +704,12 @@ def make_options(source, jobs):
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
     if REFERENCE_BUILD:
+        # Apple's iOS kernel enables jetsam and the macOS-side doconf run does not
+        # pick it up from config/MASTER the way the Linux run does (observed in
+        # the macOS compile line: CONFIG_MEMORYSTATUS present, CONFIG_JETSAM
+        # absent, vm_compressor.c then fails on memorystatus_swap_all_apps).
+        # The reference must look like Apple's kernel, so state it explicitly.
+        options["OTHER_CFLAGS"] += " -DCONFIG_JETSAM=1"
         options["BUILD_LTO"] = "1"
         options["LDFLAGS_KERNEL_LTO"] = "-Wl,-mllvm,-inline-threshold=100"
         options["BUILD_DSYM"] = "0"
