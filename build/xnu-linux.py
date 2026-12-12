@@ -233,7 +233,8 @@ def diagnostics(text, limit=200):
     # No compiler diagnostic to quote (a tool died before printing one, or the
     # failure is a make/脚本 error). The last lines of the log name the command,
     # so keep them line-wise instead of a 40-character tail.
-    return text.splitlines()[-60:]
+    lines = text if isinstance(text, list) else text.splitlines()
+    return lines[-60:]
 
 
 def run(args, log, cwd=ROOT):
@@ -704,7 +705,12 @@ def make_options(source, jobs):
             ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
         # The reference kernel is never booted; it only has to carry symbols and
         # split-segment records for XnuPrelink, and an LTO link.
-        options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = "-Wl,-add_split_seg_info,-kernel"
+        # ld64 compiles the LTO module before it meets the non-LTO objects that
+        # arm_init belongs to, so a memcmp that only the bitcode defines is not
+        # emitted and the link stops with "reference to bitcode symbol
+        # '_memcmp' which LTO has not compiled in". Force it out.
+        options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
+            "-Wl,-add_split_seg_info,-kernel,-u,_memcmp")
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
