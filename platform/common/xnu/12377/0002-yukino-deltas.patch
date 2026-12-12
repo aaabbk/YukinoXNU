@@ -3659,10 +3659,10 @@ index 0000000..fe4c92d
 +#include "yukino_bearssl/src/hash/sha2big.c"
 +#endif
 diff --git a/libsa/conf/Makefile.arm64 b/libsa/conf/Makefile.arm64
-index 7ed305f..e0d1222 100644
+index 7ed305f..8ff2838 100644
 --- a/libsa/conf/Makefile.arm64
 +++ b/libsa/conf/Makefile.arm64
-@@ -4,7 +4,16 @@
+@@ -4,7 +4,17 @@
  
  
  # Bootstrap __KLD files must be Mach-O for "setsegname"
@@ -3673,6 +3673,7 @@ index 7ed305f..e0d1222 100644
 +ifeq ($(YUKINO_LTO_LIBSA),1)
 +# setsegname rewrites bootstrap.cpo in place, so that one stays Mach-O.
 +bootstrap.o_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)
++bootstrap.cpo_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)
 +else
  $(foreach file,$(OBJS),$(eval $(file)_CFLAGS_ADD += $(CFLAGS_NOLTO_FLAG)))
 +endif
