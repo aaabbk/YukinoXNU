@@ -24,9 +24,27 @@ int lk_logdisk_arm(void);
 /* Append one line: one 4 KiB block plus a header commit. Returns 0 on success,
  * -1 when not armed or the window is full, negative when the write failed. */
 int lk_logdisk_line(const char *text);
-/* Same one-line append with "<tag>=<decimal>" / "<tag>=0x<16 hex digits>". */
+/* Same one-line append with "<tag>=<decimal>" / "<tag>=0x<16 hex digits>".
+ *
+ * Only the loader build links the writer. Host-side consumers of the same
+ * sources (build/check-xnu.c inspects the emitted kernel) and the kernel's
+ * own copy of macho.c must still compile, so they get no-ops instead of a
+ * symbol that does not exist there. */
+#if defined(LK_XNU_LOGDISK)
 int lk_logdisk_num(const char *tag, lk_u64 value);
 int lk_logdisk_hex(const char *tag, lk_u64 value);
+#else
+static inline int lk_logdisk_num(const char *tag, lk_u64 value)
+{
+    (void)tag; (void)value;
+    return -1;
+}
+static inline int lk_logdisk_hex(const char *tag, lk_u64 value)
+{
+    (void)tag; (void)value;
+    return -1;
+}
+#endif
 
 /* Platform hooks. arm() returns the window size once writes are enabled for
  * exactly that LBA range; write() takes a 4096-aligned offset inside it. */
