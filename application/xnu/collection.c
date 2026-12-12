@@ -31,8 +31,11 @@
  * 4 = implausible byte count, 5 = no RAM for the stream, 6 = claim refused,
  * 7 = a chunk read failed, 8 = the stream is not gzip. The value travels into
  * the boot arguments so the kernel log names the failing step. */
-int lk_xnu_collection_status = 1;
-const char *lk_xnu_payload_source = "unknown";
+/* Hidden: a default-visibility global lands in .got through the cross-unit
+ * reference, and the loader's linker script forbids GOT entries (it has no
+ * dynamic relocator). */
+__attribute__((visibility("hidden"))) int lk_xnu_collection_status = 1;
+__attribute__((visibility("hidden"))) const char *lk_xnu_payload_source = "unknown";
 
 __attribute__((weak)) int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
 {
