@@ -132,6 +132,9 @@ static int allowed_write(const unsigned char *c,unsigned n,lk_u32 size)
     if(!c || !n)return 0;
     if(c[0]==0x2a)return n==10 && size && !c[1];
     if(c[0]==0x8a)return n==16 && size && !c[1];
+    /* MODE SELECT(10)：只允许 PF=1 的 28 字节参数表，用来把设备写缓存关掉
+     * （caching page 0x08, WCE=0）。见 lk_ufs_device_disable_cache()。 */
+    if(c[0]==0x55)return n==10 && c[1]==0x10 && size==28;
     if((c[0]==0x35 && n==10) || (c[0]==0x91 && n==16)){
         if(size)return 0;
         for(unsigned i=1;i<n;++i)if(c[i])return 0;

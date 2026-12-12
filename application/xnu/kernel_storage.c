@@ -61,6 +61,7 @@ static struct {
     unsigned log_bytes;
     int log_armed;
     int log_sync_error;
+    int log_nocache;
     unsigned log_write_retries;
     int virtio_used, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
@@ -383,7 +384,13 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
                 storage.log_first,storage.log_blocks,lerr);
             yukino_trace_log("S8 arm st=%d first=%llu blk=%llu\n",lerr,
                 (unsigned long long)storage.log_first,(unsigned long long)storage.log_blocks);
-            if (!lerr) { storage.log_armed=1; yukino_bootlog_start(); }
+            if (!lerr) {
+                /* 先把设备写缓存关掉再 arm：宁可每笔写慢一点，也要让
+                 * "写成功"等于"已经在介质上"。失败也继续，只记录状态。 */
+                storage.log_nocache=lk_ufs_device_disable_cache(storage.source.context);
+                yukino_trace_log("S9 nocache=%d\n",storage.log_nocache);
+                storage.log_armed=1; yukino_bootlog_start();
+            }
         }
     }
     if (!wanted[0]) printf("YukinoXNU: UFS probe complete; no root partition selected\n");
@@ -853,6 +860,11 @@ int yukino_storage_log_sync_error(void)
 unsigned yukino_storage_log_retries(void)
 {
     return storage.log_write_retries;
+}
+
+int yukino_storage_log_nocache(void)
+{
+    return storage.log_nocache;
 }
 int yukino_storage_log_ready(void)
 {

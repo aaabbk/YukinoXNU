@@ -140,6 +140,24 @@ static int flush_device(void *context)
     const unsigned char cdb[10]={0x35};
     return execute(d->host,d->lun,cdb,10,0,0,1);
 }
+/* 关掉设备的写缓存（caching page 0x08 的 WCE 位）。
+ *
+ * 为什么需要：WRITE 完成只代表数据进了设备缓存；SYNCHRONIZE CACHE 理论上会
+ * 把它刷到介质，可是这台机器上"写→刷→读回一致(v=0)"之后热复位，Android 侧
+ * 读同一位置仍是全零。与其继续赌 0x35 被谁吞掉，不如把设备切成写直达：之后
+ * 每一笔 WRITE 都必须落到介质才算完成。MODE SELECT(10)（PF=1）：8 字节 mode
+ * header（block descriptor length = 0）+ 20 字节 page 8，page[2]=0 即
+ * WCE=0、RCD=0。 */
+int lk_ufs_device_disable_cache(struct lk_ufs_device *d)
+{
+    if(!d || !d->host || !d->host->ready)return LK_BLOCK_INVALID;
+    unsigned char page[28];
+    memset(page,0,sizeof(page));
+    page[8]=0x08;page[9]=0x12;           /* page code 8, length 0x12 */
+    unsigned char cdb[10]={0x55,0x10,0,0,0,0,0,(unsigned char)(sizeof(page)>>8),
+        (unsigned char)sizeof(page),0};
+    return execute(d->host,d->lun,cdb,10,page,sizeof(page),1);
+}
 int lk_ufs_device_enable_writes(struct lk_ufs_device *d,struct lk_block *disk,lk_u64 first,lk_u64 count)
 {
     if(!d || !disk || disk->context!=d || disk->read!=read_blocks || first<2 || !count ||
