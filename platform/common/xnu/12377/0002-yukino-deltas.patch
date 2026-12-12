@@ -84,7 +84,7 @@ index 16c4182..b9d8753 100644
 +yukino_bootlog.o_CFLAGS_ADD += -mgeneral-regs-only
 +endif
 diff --git a/bsd/conf/files b/bsd/conf/files
-index 60d8aa6..5ec2173 100644
+index 60d8aa6..0e714b4 100644
 --- a/bsd/conf/files
 +++ b/bsd/conf/files
 @@ -103,6 +103,9 @@ bsd/dev/dtrace/fasttrap.c		optional config_dtrace
@@ -97,19 +97,6 @@ index 60d8aa6..5ec2173 100644
  bsd/dev/mem.c				standard
  bsd/dev/munge.c 			optional config_requires_u32_munging
  bsd/dev/unix_startup.c			standard
-@@ -152,9 +155,9 @@ bsd/miscfs/devfs/devfs_tree.c		optional devfs
- bsd/miscfs/devfs/devfs_vnops.c		optional devfs
- bsd/miscfs/devfs/devfs_vfsops.c		optional devfs
- 
--bsd/miscfs/mockfs/mockfs_fsnode.c	optional mockfs
--bsd/miscfs/mockfs/mockfs_vfsops.c	optional mockfs
--bsd/miscfs/mockfs/mockfs_vnops.c	optional mockfs
-+bsd/miscfs/mockfs/mockfs_fsnode.c	standard
-+bsd/miscfs/mockfs/mockfs_vfsops.c	standard
-+bsd/miscfs/mockfs/mockfs_vnops.c	standard
- 
- bsd/miscfs/routefs/routefs_ops.c	optional routefs
- 
 @@ -380,6 +383,9 @@ bsd/security/audit/audit_syscalls.c		standard
  bsd/security/audit/audit_worker.c		optional config_audit
  
@@ -1776,7 +1763,7 @@ index b8cf563..8a922f9 100644
  {
  	char name[MAXCOMLEN + 1];
 diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
-index 5b038ca..e61c027 100644
+index 5b038ca..f20f1c1 100644
 --- a/bsd/vfs/vfs_subr.c
 +++ b/bsd/vfs/vfs_subr.c
 @@ -1199,6 +1199,19 @@ vfs_rootmountalloc(const char *fstypename, const char *devname, mount_t *mpp)
@@ -1799,7 +1786,27 @@ index 5b038ca..e61c027 100644
  int
  vfs_mountroot(void)
  {
-@@ -1232,6 +1245,8 @@ vfs_mountroot(void)
+@@ -1221,6 +1234,19 @@ vfs_mountroot(void)
+ 	OSMemoryBarrier();
+ 
+ 	KDBG_RELEASE(DBG_MOUNTROOT | DBG_FUNC_START);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* Which filesystems can even be asked for the root? Without this list a
++	 * boot that never prints "try apfs" is ambiguous: APFS may be absent from
++	 * the vfsconf list (its kext never started) or present without mountroot. */
++	{
++		struct vfstable *vfsp_scan;
++		for (vfsp_scan = vfsconf; vfsp_scan; vfsp_scan = vfsp_scan->vfc_next) {
++			YUKINO_ROOT_LOG("registered %s mr=%d scan=%d\n", vfsp_scan->vfc_name,
++			    vfsp_scan->vfc_mountroot != NULL,
++			    ISSET(vfsp_scan->vfc_vfsflags, VFC_VFSCANMOUNTROOT) ? 1 : 0);
++		}
++	}
++#endif
+ 	if (mountroot != NULL) {
+ 		/*
+ 		 * used for netboot which follows a different set of rules
+@@ -1232,6 +1258,8 @@ vfs_mountroot(void)
  	}
  	if ((error = bdevvp(rootdev, &rootvp))) {
  		printf("vfs_mountroot: can't setup bdevvp\n");
@@ -1808,7 +1815,7 @@ index 5b038ca..e61c027 100644
  
  		KDBG_RELEASE(DBG_MOUNTROOT | DBG_FUNC_END, error, 1);
  		return error;
-@@ -1250,12 +1265,21 @@ vfs_mountroot(void)
+@@ -1250,12 +1278,21 @@ vfs_mountroot(void)
  
  		mp = vfs_rootmountalloc_internal(vfsp, "root_device");
  		mp->mnt_devvp = rootvp;
