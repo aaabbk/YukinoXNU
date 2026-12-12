@@ -652,7 +652,7 @@ def make_options(source, jobs):
                               "".join(" " + flag for flag in
                                       config.get("XNU_PLATFORM_FLAGS", "").split()) +
                               " -I" + str(source / "iokit/Kernel/arm/yukino_hid"))
-    warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare deprecated-enum-enum-conversion void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict anon-enum-enum-conversion deprecated-anon-enum-enum-conversion deprecated-volatile"
+    warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare deprecated-enum-enum-conversion void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict cast-function-type-mismatch anon-enum-enum-conversion deprecated-anon-enum-enum-conversion deprecated-volatile"
     options["WARNFLAGS_STD"] = "-Wall -Wextra -Werror " + " ".join("-Wno-" + name for name in warnings.split())
     if IS_DARWIN:
         # Absolute paths, never "xcrun tool": SETUP/config invokes the lexer as

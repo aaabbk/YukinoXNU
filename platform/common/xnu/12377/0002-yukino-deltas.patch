@@ -2320,14 +2320,14 @@ index 4b42199..13550e7 100644
  	queue_chain_t           chain;
  	uint32_t                options;
 diff --git a/iokit/Kernel/IOPolledInterface.cpp b/iokit/Kernel/IOPolledInterface.cpp
-index e4b507a..962058b 100644
+index e4b507a..7f6ea3c 100644
 --- a/iokit/Kernel/IOPolledInterface.cpp
 +++ b/iokit/Kernel/IOPolledInterface.cpp
 @@ -46,6 +46,15 @@
  
  /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
  
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !__has_builtin(__builtin_xnu_type_signature)
 +template <> struct yukino_type_summary<IOPolledFileExtent> {
 +    static_assert(sizeof(IOPolledFileExtent) == 16, "IOPolledFileExtent layout changed");
 +    static constexpr unsigned long value =
@@ -2827,14 +2827,14 @@ index f2aa835..3ea1c12 100644
 +libkern/yukino/nvram.c optional iokitcpp
 +
 diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
-index d19ca74..0c5580d 100644
+index d19ca74..b224e81 100644
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
 @@ -282,6 +282,15 @@ typedef struct osLogDataHeader {
  		uint32_t sect_size;
  	} sections[0];
  } osLogDataHeaderRef;
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !__has_builtin(__builtin_xnu_type_signature)
 +template <> struct yukino_type_summary<osLogDataHeader> {
 +    static_assert(sizeof(osLogDataHeader) == 8, "osLogDataHeader layout changed");
 +    static constexpr unsigned long value =
