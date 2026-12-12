@@ -20,6 +20,7 @@ XNU_COMMON_SOURCES := \
     platform/qemu/virt/virtio/block.c \
     application/xnu/kernel_storage.c \
     application/xnu/bootlog.c \
+    application/xnu/yukino_fips.c \
     application/xnu/yukino_source_compat.c \
     application/include/lk/block.h \
     application/include/lk/virtio_block.h \
