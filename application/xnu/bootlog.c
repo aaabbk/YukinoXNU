@@ -196,6 +196,23 @@ int yukino_bootlog_ready(void)
     return log_started;
 }
 
+/* 给内核各阶段的检查点用：把一行格式化文本写进日志环。
+ * 调用方负责在需要时 flush（我们每步都 flush，所以盘上最后一行就是卡死点）。 */
+int yukino_bootlog_printf(const char *fmt, ...)
+{
+    char line[200];
+    va_list ap;
+    int n;
+    if (!fmt) return 0;
+    va_start(ap, fmt);
+    n = vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    if (n <= 0) return n;
+    if ((unsigned)n >= sizeof(line)) n = (int)sizeof(line) - 1;
+    ring_append(line, (unsigned)n);
+    return n;
+}
+
 unsigned yukino_bootlog_cursor(void)
 {
     return log_cursor;
