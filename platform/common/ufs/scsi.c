@@ -164,6 +164,20 @@ int lk_ufs_device_disable_cache(struct lk_ufs_device *d)
         (unsigned char)sizeof(page),0};
     return execute(d->host,d->lun,cdb,10,page,sizeof(page),1);
 }
+/* Write Booster 是设备侧的 SLC 暂存区，和写缓存（WCE）是两套机制：
+ * 关了 WCE 也可能还在往 WB 缓冲里写。日志要跨热复位取证，所以先把
+ * fWriteBoosterEn 清掉（没有使能就不用发）。 */
+int lk_ufs_device_wb_disable(struct lk_ufs_device *d,int *was_on)
+{
+    int on=0, error;
+    if(!d || !d->host)return LK_BLOCK_INVALID;
+    if(was_on)*was_on=-1;
+    error=lk_ufs_query_flag(d->host,d->lun,0x05,0x0e,0,&on);
+    if(error)return error;
+    if(was_on)*was_on=on;
+    if(!on)return 0;
+    return lk_ufs_query_flag(d->host,d->lun,0x07,0x0e,0,NULL);
+}
 int lk_ufs_device_enable_writes(struct lk_ufs_device *d,struct lk_block *disk,lk_u64 first,lk_u64 count)
 {
     if(!d || !disk || disk->context!=d || disk->read!=read_blocks || first<2 || !count ||

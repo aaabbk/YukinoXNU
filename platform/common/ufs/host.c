@@ -204,7 +204,10 @@ static int transfer(struct lk_ufs_host *h,unsigned char lun,const unsigned char 
         /* Management is limited to fDeviceInit and descriptor reads. */
         req[5]=management==2 ? 0x81:1;
         req[12]=management==2 ? 6:5;req[13]=1;
-        if(query){memcpy(req+12,query,8);req[5]=1;}
+        /* 只覆盖 opcode/idn/index/selector 与 value，query function 由
+         * management 决定（2=写 0x81、其他=读 0x01）；原来这里无条件置 1，
+         * 会把写类 query（SET/CLEAR FLAG）悄悄变成读。 */
+        if(query){memcpy(req+12,query,8);}
     }
     le32(mem,(UTP_CMD_TYPE_UFS_STORAGE<<28)|UTP_REQ_DESC_INT_CMD|(count ? (data_out ? UTP_HOST_TO_DEVICE:UTP_DEVICE_TO_HOST):0));le32(mem+8,0xf);
     le32(mem+16,(lk_u32)(h->io.physical+UCD));le32(mem+20,(h->io.physical+UCD)>>32);
@@ -358,6 +361,22 @@ int lk_ufs_device_activate(struct lk_ufs_host *h)
     return LK_BLOCK_TIMEOUT;
 }
 
+/* UFS query flag：读/置/清设备标志位（UPIU 0x16）。
+ *
+ * 形状照 vendor 的 ufshcd_query_flag()：header byte5 = query function
+ * （0x81 写 / 0x01 读），UPIU 偏移 12 起 = opcode/idn/index/selector，
+ * 结果在 response 的 value 字段（偏移 20，大端）最低位。
+ * opcode：0x05 读、0x06 置位、0x07 清位。 */
+int lk_ufs_query_flag(struct lk_ufs_host *h,unsigned char lun,unsigned char opcode,
+                      unsigned char idn,unsigned char index,int *value)
+{
+    if(!h || !h->ready)return LK_BLOCK_INVALID;
+    unsigned char query[8]={opcode,idn,index,0,0,0,0,0};
+    int reading=opcode==0x05;
+    int error=transfer(h,lun,0,0,0,0,reading?4:2,query,0);
+    if(!error && value)*value=(int)(h->response&1);
+    return error;
+}
 int lk_ufs_scsi_write(struct lk_ufs_host *h,unsigned char lun,const unsigned char *cdb,
                        unsigned n,const void *input,lk_u32 count)
 {return transfer(h,lun,cdb,n,(void *)input,count,0,0,1);}

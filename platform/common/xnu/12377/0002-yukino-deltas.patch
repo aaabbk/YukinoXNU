@@ -156,7 +156,7 @@ index 60d8aa6..0e714b4 100644
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..e9fb918 100644
+index 6799ecf..40150f8 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -566,9 +566,40 @@ native_mobile_graphics_load_probe(void)
@@ -235,7 +235,7 @@ index 6799ecf..e9fb918 100644
  
  #if defined (__i386__) || defined (__x86_64__)
  	/*
-@@ -683,6 +726,25 @@ bsd_init(void)
+@@ -683,6 +726,27 @@ bsd_init(void)
  	 * there are no other BSD threads yet.
  	 */
  	struct session *session0 = session_alloc(kernproc);
@@ -251,17 +251,19 @@ index 6799ecf..e9fb918 100644
 +		extern unsigned yukino_storage_log_retries(void);
 +		extern int yukino_storage_log_nocache(void);
 +		extern int yukino_bootlog_ready(void);
-+		yukino_trace_log("BLOG v=%d s=%d c=%u r=%u n=%d\n",
++		extern int yukino_storage_log_wb_on(void);
++		yukino_trace_log("BLOG v=%d s=%d c=%u r=%u n=%d w=%d\n",
 +		    yukino_storage_log_verify(), yukino_storage_log_sync_error(),
 +		    yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0,
-+		    yukino_storage_log_retries(), yukino_storage_log_nocache());
++		    yukino_storage_log_retries(), yukino_storage_log_nocache(),
++		    yukino_storage_log_wb_on());
 +	}
 +#endif
 +#endif
  	struct pgrp *pgrp0 = pgrp_alloc(0, PGRP_REF_NONE);
  	session0->s_ttypgrpid = 0;
  	pgrp0->pg_session = session0;
-@@ -785,6 +847,18 @@ bsd_init(void)
+@@ -785,6 +849,18 @@ bsd_init(void)
  	/* Initialize the file systems. */
  	bsd_init_kprintf("calling vfsinit\n");
  	vfsinit();
@@ -280,7 +282,7 @@ index 6799ecf..e9fb918 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -1066,7 +1140,7 @@ bsd_init(void)
+@@ -1066,7 +1142,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -289,7 +291,7 @@ index 6799ecf..e9fb918 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1163,15 @@ bsd_init(void)
+@@ -1089,6 +1165,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}

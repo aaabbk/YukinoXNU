@@ -43,6 +43,10 @@ int lk_ufs_scsi_read(struct lk_ufs_host *, unsigned char, const unsigned char *,
 int lk_ufs_scsi_write(struct lk_ufs_host *,unsigned char,const unsigned char *,unsigned,const void *,lk_u32);
 int lk_ufs_device_enable_writes(struct lk_ufs_device *,struct lk_block *,lk_u64,lk_u64);
 int lk_ufs_device_disable_cache(struct lk_ufs_device *);
+int lk_ufs_query_flag(struct lk_ufs_host *, unsigned char, unsigned char,
+                      unsigned char, unsigned char, int *);
+/* 关掉 Write Booster（fWriteBoosterEn=0），返回是否原本是开的。 */
+int lk_ufs_device_wb_disable(struct lk_ufs_device *, int *);
 int lk_ufs_device_open(struct lk_ufs_host *, unsigned char, struct lk_ufs_device *, struct lk_block *);
 
 struct lk_ufs_uic_result { lk_u32 command, argument, result, value, interrupts, status, errors[5]; };

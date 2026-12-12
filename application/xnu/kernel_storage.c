@@ -62,6 +62,7 @@ static struct {
     int log_armed;
     int log_sync_error;
     int log_nocache;
+    int log_wb_on;
     unsigned log_write_retries;
     int virtio_used, hw_ready, hw_tried;
     _Alignas(64) unsigned char scratch[8192];
@@ -387,6 +388,10 @@ static int scan_ufs(const struct lk_dma_io *io,unsigned *available)
             if (!lerr) {
                 /* 先把设备写缓存关掉再 arm：宁可每笔写慢一点，也要让
                  * "写成功"等于"已经在介质上"。失败也继续，只记录状态。 */
+                int wb_on=-1;
+                int wberr=lk_ufs_device_wb_disable(storage.source.context,&wb_on);
+                storage.log_wb_on=(wberr || wb_on<0) ? -1 : wb_on;
+                yukino_trace_log("S10 wb=%d e=%d\n",storage.log_wb_on,wberr);
                 storage.log_nocache=lk_ufs_device_disable_cache(storage.source.context);
                 yukino_trace_log("S9 nocache=%d\n",storage.log_nocache);
                 storage.log_armed=1; yukino_bootlog_start();
@@ -869,6 +874,11 @@ unsigned yukino_storage_log_retries(void)
 int yukino_storage_log_nocache(void)
 {
     return storage.log_nocache;
+}
+
+int yukino_storage_log_wb_on(void)
+{
+    return storage.log_wb_on;
 }
 int yukino_storage_log_ready(void)
 {
