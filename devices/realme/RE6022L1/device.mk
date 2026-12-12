@@ -28,10 +28,13 @@ XNU_CPU_COUNT := 1
 # sandbox) return once this board has a provisioned HFS root to exercise.
 # yukino-storage-probe=1 是 yukino_storage_probe() 的开关（bsd_init 里调用）：
 # 不开它内核永远不碰 UFS，也就不会有持久化启动日志。root 仍只读。
+# kextlog=0xfff: with the collection loaded, kext loading is the next thing to
+# watch (unixnu's boot-arguments reference). Without it the kernel starts kexts
+# silently and "apfs did not register" has no evidence behind it.
 XNU_BOOT_ARGS := -v serial=3 debug=0x8 keepsyms=1 -noprogress \
     yukino-irq-test=1 yukino-no-rtc=1 yukino-panic-halt=1 \
     yukino-storage-probe=1 yukino-storage-early=1 \
-    yukino-unsealed-root=1
+    yukino-unsealed-root=1 kextlog=0xfff
 # Bring-up console: the stage dump is redrawn on the real video console once it
 # acquires the screen, and every completed line is pushed to the command-mode
 # panel, so the log is readable on the glass instead of a black screen. Set
