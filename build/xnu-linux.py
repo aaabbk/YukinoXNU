@@ -654,6 +654,13 @@ def make_options(source, jobs):
         })
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = "xcrun " + name
+        # SETUP's host tools link with -mmacosx-version-min=$(HOST_OS_VERSION) and
+        # -isysroot $(HOST_SDKROOT); "0" and "/" (the Linux wrapper's values) make
+        # clang reject the whole build_setup step.
+        options["HOST_OS_VERSION"] = subprocess.check_output(
+            ["sw_vers", "-productVersion"], text=True).strip()
+        options["HOST_SDKROOT_RESOLVED"] = subprocess.check_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
         # The reference kernel is never booted; it only has to carry symbols and
         # split-segment records for XnuPrelink, and an LTO link.
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = "-Wl,-add_split_seg_info,-kernel"
