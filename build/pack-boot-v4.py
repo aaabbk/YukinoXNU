@@ -52,7 +52,10 @@ def main():
                                 ramdisk=args.ramdisk.read_bytes() if args.ramdisk else None,
                                 compression=args.compression,
                                 partition_size=args.partition_size,
-                                pad_to_partition=args.pad)
+                                # The trailer path pads after the overlay: the
+                                # overlap check must see the real image front,
+                                # not a partition already filled with zeros.
+                                pad_to_partition=args.pad and not args.trailer)
         trailer = args.trailer.read_bytes() if args.trailer else None
         if trailer:
             # The bootloader only parses the front the header describes; the
