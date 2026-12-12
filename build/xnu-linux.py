@@ -293,9 +293,11 @@ def fetch_source(pin):
 def bootstrap(manifest, jobs):
     if not IS_DARWIN and (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise ValueError("this package recipe supports Linux x86_64 and macOS (arm64) hosts")
-    for tool in ("git", "make", "gcc", "g++", "bison", "flex", "m4", "perl", "patch", "dpkg-deb"):
+    native = ("git", "make", "perl", "patch") if IS_DARWIN else (
+        "git", "make", "gcc", "g++", "bison", "flex", "m4", "perl", "patch", "dpkg-deb")
+    for tool in native:
         if not shutil.which(tool):
-            raise ValueError(f"missing Linux native build dependency: {tool}")
+            raise ValueError(f"missing native build dependency: {tool}")
     for directory in (TOOLS / "bin", TOOLS / "tmp", TOOLS / "obj"):
         directory.mkdir(parents=True, exist_ok=True)
     if IS_DARWIN:
