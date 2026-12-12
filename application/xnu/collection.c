@@ -1,36 +1,45 @@
-/* XNU kernel collection delivered through the boot partition's spare tail.
+/* XNU kernel collection delivered through the carved iOS root partition.
  *
  * A prelinked collection is tens of megabytes, far more than a boot image may
- * claim: the image front has to end before the stock vbmeta blob, and on a
- * 64 MiB partition the loader itself already occupies most of that. The
- * collection therefore travels past the front (build/pack-collection.py writes
- * a "YKKC" header followed by the gzip stream) where the bootloader never
- * hashes it, and this module reads it back in bounded chunks and hands the
- * stream to the ordinary inflate path.
+ * claim: the image front has to end before the stock vbmeta. The root image
+ * built by work/ios-image/build-userdata.py therefore puts it at the first
+ * megabyte of `xnu`, and this module reads it back in bounded chunks.
  *
- * Nothing here is device specific beyond the read hook: a platform that has no
- * trailer keeps the weak default and the loader falls back to the initrd.
+ * Two containers are accepted, decided by the 16-byte header:
+ *   "YKKU" — the YUKXNU01 container stored as-is; nothing to inflate.
+ *   "YKKC" — the same container gzip-compressed (the earlier boot-tail image).
+ * The uncompressed form is what the root image writes: the window is 134.22 MB
+ * and the collection is 80.09 MB, so compression only adds a decode step and a
+ * way to fail.
+ *
+ * Progress goes to the Log window (lk_logdisk_line), not to sticky slots: the
+ * panel and the ramoops ring die with the reset, the partition does not.
  */
 #include <lk/xnu_payload.h>
+#include <lk/xnu_logdisk.h>
 #include <lk/memory_map.h>
 #include <lk/endian.h>
 #include <lk/memory.h>
 #include <lk/log.h>
+#include <lk/platform.h>
 
-#define COLLECTION_MAGIC 0x434b4b59U /* "YKKC", little endian */
+#define COLLECTION_MAGIC_GZIP 0x434b4b59U /* "YKKC", little endian */
+#define COLLECTION_MAGIC_RAW 0x554b4b59U  /* "YKKU", little endian */
 #define COLLECTION_VERSION 1U
 #define COLLECTION_HEADER 16U
-#define COLLECTION_MAX (64ULL * 1024 * 1024)
+#define COLLECTION_MAX (160ULL * 1024 * 1024)
 /* One DMA window per hook call: the UFS host's staging buffer is bounded by
  * LK_UFS_DMA_BYTES (about 1 MiB), so a larger request would bounce through it
  * anyway, only without bounds. */
 #define COLLECTION_CHUNK (1024ULL * 1024)
+/* Reported sizes are decimal MB, the same unit the docs use. */
+#define MB (1000ULL * 1000ULL)
 
 /* 0 = the collection was handed over, 1 = no hook on this platform,
- * 2 = the trailer header could not be read, 3 = not a YKKC header,
- * 4 = implausible byte count, 5 = no RAM for the stream, 6 = claim refused,
- * 7 = a chunk read failed, 8 = the stream is not gzip. The value travels into
- * the boot arguments so the kernel log names the failing step. */
+ * 2 = the window header could not be read, 3 = bad magic, 4 = implausible byte
+ * count, 5 = no RAM for the stream, 6 = claim refused, 7 = a chunk read failed,
+ * 8 = the stream is not a recognisable payload, 9 = no carved root partition.
+ * The value travels into the boot arguments so the kernel log names it. */
 /* Hidden: a default-visibility global lands in .got through the cross-unit
  * reference, and the loader's linker script forbids GOT entries (it has no
  * dynamic relocator). */
@@ -46,21 +55,76 @@ __attribute__((weak)) int lk_platform_xnu_collection_read(lk_u64 offset, void *o
     return -1;
 }
 
+static lk_u32 kc_put(lk_u32 at, char *line, lk_u32 size, const char *text)
+{
+    for (lk_u32 i = 0; text && text[i] && at + 1 < size; ++i) line[at++] = text[i];
+    return at;
+}
+
+static lk_u32 kc_put_dec(lk_u32 at, char *line, lk_u32 size, lk_u64 value)
+{
+    char digits[20];
+    lk_u32 n = 0;
+    if (!value) digits[n++] = '0';
+    while (value && n < sizeof(digits)) { digits[n++] = (char)('0' + value % 10); value /= 10; }
+    while (n && at + 1 < size) line[at++] = digits[--n];
+    return at;
+}
+
+/* "kc <tag> <number>" into the persistent loader log. */
+static void kc_log(lk_u32 slot, const char *tag, lk_u64 value)
+{
+    char line[80];
+    lk_u32 at = kc_put(0, line, sizeof(line), "kc: ");
+    at = kc_put(at, line, sizeof(line), tag);
+    at = kc_put(at, line, sizeof(line), " ");
+    at = kc_put_dec(at, line, sizeof(line), value);
+    line[at] = 0;
+    lk_logdisk_line(line);
+    (void)slot;
+}
+
+static void kc_log_word(const char *tag)
+{
+    char line[80];
+    lk_u32 at = kc_put(0, line, sizeof(line), "kc: ");
+    at = kc_put(at, line, sizeof(line), tag);
+    line[at] = 0;
+    lk_logdisk_line(line);
+}
+
 struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
 {
     if (!map) return (struct lk_memory_range){0};
+    /* Arm the persistent loader log first: if the read below kills the
+     * loader, "begin" is the one line that proves it got this far. */
+    (void)lk_logdisk_arm();
+    kc_log_word("begin");
     unsigned char head[COLLECTION_HEADER];
     lk_xnu_collection_status = 2;
-    if (lk_platform_xnu_collection_read(0, head, sizeof head))
+    int read = lk_platform_xnu_collection_read(0, head, sizeof(head));
+    if (read) {
+        lk_xnu_collection_status = read == -3 ? 9 : 2;
+        kc_log(0, "nohdr", (lk_u64)(read < 0 ? -read : read));
+        lk_puts("YukinoXNU: kernel collection header unreadable\n");
         return (struct lk_memory_range){0};
+    }
+    lk_u32 magic = lk_read_le32(head);
     lk_xnu_collection_status = 3;
-    if (lk_read_le32(head) != COLLECTION_MAGIC ||
-        lk_read_le32(head + 4) != COLLECTION_VERSION)
+    if ((magic != COLLECTION_MAGIC_GZIP && magic != COLLECTION_MAGIC_RAW) ||
+        lk_read_le32(head + 4) != COLLECTION_VERSION) {
+        kc_log(0, "badmagic", magic);
+        lk_puts("YukinoXNU: kernel collection header is unknown\n");
         return (struct lk_memory_range){0};
+    }
     lk_u64 bytes = lk_read_le64(head + 8);
     lk_xnu_collection_status = 4;
-    if (bytes < 32 || bytes > COLLECTION_MAX)
+    if (bytes < 32 || bytes > COLLECTION_MAX) {
+        kc_log(0, "badlen", bytes);
+        lk_puts("YukinoXNU: kernel collection length is implausible\n");
         return (struct lk_memory_range){0};
+    }
+    kc_log(0, "len", bytes);
     lk_u64 claim = (bytes + 0xffff) & ~0xffffULL;
     lk_u64 base = 0;
     /* Keep the stream out of the decode window (0x40000000..0x4c000000, which
@@ -68,32 +132,64 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * sits just above it. A cached view of a DMA-written buffer is exactly the
      * aliasing this loader avoids everywhere else. */
     lk_xnu_collection_status = 5;
-    if (lk_memory_find(map, claim, 0x10000, 0x60000000ULL, 0xc0000000ULL, &base))
+    if (lk_memory_find(map, claim, 0x10000, 0x60000000ULL, 0xc0000000ULL, &base)) {
+        kc_log(0, "noram", claim / MB);
+        lk_puts("YukinoXNU: kernel collection memory unavailable\n");
         return (struct lk_memory_range){0};
+    }
     lk_xnu_collection_status = 6;
     if (lk_memory_claim(map, (struct lk_memory_range){base, claim})) {
+        kc_log(0, "noclaim", claim / MB);
         lk_puts("YukinoXNU: kernel collection memory refused\n");
         return (struct lk_memory_range){0};
     }
     unsigned char *stage = (unsigned char *)(lk_uptr)base;
+    lk_u64 reported = 0;
+    const lk_u64 total_mb = (bytes + MB - 1) / MB;
     for (lk_u64 at = 0; at < bytes; ) {
         lk_u32 chunk = (lk_u32)((bytes - at) > COLLECTION_CHUNK
                                 ? COLLECTION_CHUNK : (bytes - at));
         if (lk_platform_xnu_collection_read(COLLECTION_HEADER + at, stage + at, chunk)) {
             lk_xnu_collection_status = 7;
+            kc_log(0, "readfail", at / MB);
             lk_puts("YukinoXNU: kernel collection read failed at ");
             lk_putdec(at);
             lk_puts("\n");
             return (struct lk_memory_range){0};
         }
         at += chunk;
+        /* Reload the watchdog counter per chunk: the panel stops being pushed
+         * while this loop runs, so a long read would otherwise be cut off with
+         * no line, no panic and no record. */
+        lk_platform_watchdog_pet();
+        if (at - reported >= 8ULL * MB || at == bytes) {
+            reported = at;
+            kc_log(0, "read", at / MB);
+            lk_puts("YukinoXNU: kernel collection ");
+            lk_putdec(at / MB);
+            lk_puts("/");
+            lk_putdec(total_mb);
+            lk_puts(" MB\n");
+        }
     }
     lk_xnu_collection_status = 8;
-    if (stage[0] != 0x1f || stage[1] != 0x8b || stage[2] != 8) {
-        lk_puts("YukinoXNU: kernel collection is not a gzip stream\n");
-        return (struct lk_memory_range){0};
+    if (magic == COLLECTION_MAGIC_GZIP) {
+        if (stage[0] != 0x1f || stage[1] != 0x8b || stage[2] != 8) {
+            kc_log(0, "notgzip", stage[0]);
+            lk_puts("YukinoXNU: kernel collection is not a gzip stream\n");
+            return (struct lk_memory_range){0};
+        }
+    } else {
+        /* The raw form is the YUKXNU01 container itself; prepare.c parses it
+         * directly and no decode window is involved. */
+        if (stage[0] != 'Y' || stage[1] != 'U' || stage[2] != 'K' || stage[3] != 'X') {
+            kc_log(0, "notcont", stage[0]);
+            lk_puts("YukinoXNU: kernel collection is not a YUKXNU01 container\n");
+            return (struct lk_memory_range){0};
+        }
     }
     lk_xnu_collection_status = 0;
+    kc_log(0, "ok", bytes);
     lk_puts("YukinoXNU: kernel collection bytes=");
     lk_putdec(bytes);
     lk_puts("\n");

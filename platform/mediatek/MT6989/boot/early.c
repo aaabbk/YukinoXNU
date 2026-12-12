@@ -336,6 +336,12 @@ lk_u32 lk_platform_boot_cycle(void)
     return count;
 }
 
+lk_u32 lk_platform_boot_count(void)
+{
+    volatile lk_u32 *header = boot_slot();
+    return (header[0] == 0x43474244U) ? header[1] : 0;
+}
+
 void lk_platform_boot_note(const char *text)
 {
     volatile lk_u32 *header = boot_slot();

@@ -15,10 +15,11 @@ int lk_xnu_payload_open(const void *data, lk_u64 size, struct lk_xnu_payload *pa
 /* Exact linker-owned section, already covered by the loader Image reservation.
  * Empty when no XNU_BUNDLE was selected; never scan Android ramdisk contents. */
 struct lk_memory_range lk_xnu_embedded_payload(void);
-/* Optional: the collection rides in the boot partition's spare tail because no
- * boot image front can hold it. Empties when the platform has no trailer, when
- * the "YKKC" header is absent, or when the claimed RAM is unavailable; the
- * caller then falls back to the initrd. Never scans for magic bytes. */
+/* Optional: the collection rides at the first megabyte of the carved `xnu`
+ * root partition because no boot image front can hold it. Empties when the
+ * platform has no such partition, when the "YKKC" header is absent, or when the
+ * claimed RAM is unavailable; the caller then falls back to the embedded
+ * payload and then to the initrd. Never scans for magic bytes. */
 struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map);
 /* Device hook used by the reader above. `offset` is relative to the trailer
  * start, `bytes` never exceeds one DMA window (2 MiB). */

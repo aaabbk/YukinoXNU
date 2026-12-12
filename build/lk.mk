@@ -192,16 +192,27 @@ else
 ANDROID_TRAILER_OFFSET ?= 27262976
 endif
 # A prelinked kernel collection is tens of megabytes: it cannot ride in the
-# image front, which has to end before the stock vbmeta. XNU_COLLECTION=1
-# compiles the read-back offset the boot image trailer uses, so the loader
-# prefers a collection over the embedded payload and falls back when absent.
+# image front, which has to end before the stock vbmeta. The root image built
+# by work/ios-image/build-userdata.py writes it at the first megabyte of the
+# carved `xnu` partition, so XNU_COLLECTION=1 compiles the offset of that
+# window and the loader prefers the collection over the embedded payload,
+# falling back when the window is absent.
 # The offset is its own variable: ANDROID_TRAILER_OFFSET is emptied for devices
 # without the Android chainload (this one), and a collected product may still
-# want the collection trailer without the chainload.
+# want the chainload trailer without the collection.
 XNU_COLLECTION ?=
-XNU_COLLECTION_OFFSET ?= 27262976
+XNU_COLLECTION_OFFSET ?= 1048576
+# The persistent loader log is the Log window of the same root image
+# (manifest flags=2, 32 MiB at 68,720,525,312 B into the partition). The loader
+# writes it before any kernel exists, so a boot that dies during the collection
+# read still leaves a readable record. Both numbers come from the root-image
+# layout and must move with it.
+XNU_LOG_OFFSET ?= 68720525312
+XNU_LOG_BYTES ?= 33554432
 ifneq ($(strip $(XNU_COLLECTION)),)
 TARGET_FLAGS += -DLK_XNU_COLLECTION_OFFSET=$(XNU_COLLECTION_OFFSET)ULL
+TARGET_FLAGS += -DLK_XNU_LOG_OFFSET=$(XNU_LOG_OFFSET)ULL
+TARGET_FLAGS += -DLK_XNU_LOG_BYTES=$(XNU_LOG_BYTES)ULL
 endif
 # The compiled-in flash trailer offset must match what pack-boot-v2 writes.
 # This must come after the default above: TARGET_FLAGS is expanded into CFLAGS

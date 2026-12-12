@@ -81,6 +81,9 @@ lk_u32 lk_platform_boot_cycle(void);
 void lk_platform_boot_note(const char *text);
 /* The counter line as one short string, or NULL when the slot has no record. */
 const char *lk_platform_boot_note_text(void);
+/* The same counter without incrementing it, so a diagnostic note can name the
+ * boot it belongs to. 0 when the slot still holds no record. */
+lk_u32 lk_platform_boot_count(void);
 /* Words the platform observed when it handled the AP watchdog, so a reset that
  * happens mid-probe can be explained from the next boot's persistent note. */
 int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);

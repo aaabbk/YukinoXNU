@@ -1,0 +1,77 @@
+/* Persistent loader log inside the root partition's Log window.
+ *
+ * The window is 33.55 MB of writable region declared by the root image
+ * manifest (flags=2); the platform hook arms writes for exactly that range and
+ * the loader appends one 4 KiB block per line, then commits the header. Same
+ * layout as the kernel writer (application/xnu/bootlog.c), so the existing
+ * reader serves both.
+ *
+ * Ordering matters: text block first, header last. A reset in between leaves a
+ * block that the header does not count yet, which reads as "one line short",
+ * never as a torn or half-valid log.
+ */
+#include <lk/xnu_logdisk.h>
+#include <lk/memory.h>
+#include <lk/log.h>
+
+#define BOOTLOG_MAGIC_LEN 8U
+#define BOOTLOG_BLOCK 4096U
+#define BOOTLOG_MIN_BYTES (BOOTLOG_BLOCK * 4U)
+
+static int log_armed, log_full;
+static lk_u32 log_capacity;
+static lk_u64 log_blocks_written;
+static lk_u64 log_text_written;
+static unsigned char log_block[BOOTLOG_BLOCK];
+static unsigned char log_header[BOOTLOG_BLOCK];
+
+static const char log_magic[BOOTLOG_MAGIC_LEN] = {'Y', 'X', 'N', 'B', 'L', 'O', 'G', '1'};
+
+static void fill_header(void)
+{
+    memset(log_header, 0, sizeof(log_header));
+    for (lk_u32 i = 0; i < BOOTLOG_MAGIC_LEN; ++i) log_header[i] = (unsigned char)log_magic[i];
+    log_header[8] = 1; /* version */
+    for (lk_u32 i = 0; i < 8; ++i) log_header[16 + i] = (unsigned char)(log_text_written >> (8 * i));
+    for (lk_u32 i = 0; i < 4; ++i) log_header[24 + i] = (unsigned char)(log_capacity >> (8 * i));
+    for (lk_u32 i = 0; i < 4; ++i) log_header[28 + i] = (unsigned char)(log_full ? 1 : 0);
+}
+
+int lk_logdisk_arm(void)
+{
+    if (log_armed) return (int)log_capacity;
+    int size = lk_platform_log_arm();
+    if (size <= (int)(BOOTLOG_BLOCK + BOOTLOG_MIN_BYTES)) return 0;
+    log_capacity = (lk_u32)size;
+    log_blocks_written = 0;
+    log_text_written = 0;
+    log_full = 0;
+    fill_header();
+    if (lk_platform_log_write(0, log_header, BOOTLOG_BLOCK)) {
+        log_capacity = 0;
+        return 0;
+    }
+    log_armed = 1;
+    return (int)log_capacity;
+}
+
+int lk_logdisk_line(const char *text)
+{
+    if (!log_armed || log_full) return -1;
+    lk_u32 length = 0;
+    while (text && text[length] && length + 2 < BOOTLOG_BLOCK) ++length;
+    lk_u64 offset = (lk_u64)BOOTLOG_BLOCK + log_blocks_written * BOOTLOG_BLOCK;
+    if (offset + BOOTLOG_BLOCK > log_capacity) {
+        log_full = 1;
+        return -1;
+    }
+    memset(log_block, 0, sizeof(log_block));
+    for (lk_u32 i = 0; i < length; ++i) log_block[i] = (unsigned char)text[i];
+    log_block[length] = '\n';
+    if (lk_platform_log_write(offset, log_block, BOOTLOG_BLOCK)) return -2;
+    ++log_blocks_written;
+    log_text_written += length + 1;
+    fill_header();
+    if (lk_platform_log_write(0, log_header, BOOTLOG_BLOCK)) return -3;
+    return 0;
+}

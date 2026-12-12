@@ -3,6 +3,8 @@
 #include <lk/log.h>
 #include <lk/platform.h>
 #include <lk/xnu_trace.h>
+#include <lk/xnu_payload.h>
+#include <lk/xnu_logdisk.h>
 #include <lk/endian.h>
 
 /* One byte into the kernel's stage slot (0x480b0000 + 30 * 0x1000).
@@ -114,6 +116,21 @@ _Noreturn void lk_xnu_enter(void *context)
      * "fe" on the next menu means the kernel died before that. */
     stage_note(0xfe);
     lk_platform_boot_note("xnu jump");
+    {
+        /* Which payload this boot actually jumped into: 1 collection, 2
+         * embedded, 3 initrd. The stage byte above says only "jumped", and
+         * after a reset the difference decides whether the collection reader
+         * is the thing to look at. Goes to the root partition's log, so the
+         * record survives even when the ramoops ring is rewritten. */
+        char text[24];
+        lk_u32 at = 0;
+        const char *tag = "kc: jump src=";
+        for (lk_u32 i = 0; tag[i] && at + 2 < sizeof(text); ++i) text[at++] = tag[i];
+        int src = lk_xnu_payload_source;
+        text[at++] = (char)('0' + (src < 0 || src > 9 ? 0 : src));
+        text[at] = 0;
+        lk_logdisk_line(text);
+    }
     lk_puts("YukinoXNU: entering XNU\n");
     lk_xnu_jump(boot->entry, boot->args, boot->stack_top);
 }

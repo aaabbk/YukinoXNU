@@ -86,6 +86,11 @@ static lk_u32 ufs_path_len, ufs_enabled, ufs_spec, ufs_manufacturer;
 static int ufs_init_error;
 static lk_u32 ufs_ua, ufs_start;
 static lk_u64 ufs_part_first, ufs_part_blocks;
+/* The carved iOS root partition, found by GPT name in the same scan. The
+ * kernel collection lives at its first megabyte, so this address is separate
+ * from the Android boot partition that this probe itself reads. A stock layout
+ * has no such entry and leaves these zero. */
+static lk_u64 xnu_part_first, xnu_part_blocks;
 static lk_u64 ufs_base;
 
 static lk_u32 mmio_read(void *context, lk_u32 offset)
@@ -544,6 +549,14 @@ static int ufs_probe(void)
             if (ufs_path_len < sizeof(ufs_path) - 1) ufs_path[ufs_path_len++] = '3';
             continue;
         }
+        /* Second lookup in the same scan: the prelinked collection rides in
+         * the carved iOS root partition, not in the boot image. Missing is a
+         * normal state (stock layout), and the reader then reports it. */
+        struct lk_gpt_partition xnu;
+        if (!lk_gpt_find(&disk, "xnu", scratch, sizeof(scratch), &xnu)) {
+            xnu_part_first = xnu.first;
+            xnu_part_blocks = xnu.count;
+        }
         ufs_stage = 11;
         /* The offset is the partition's own first LBA: reading block 0 of the
          * whole device returns the GPT header, not the Android boot header. */
@@ -567,6 +580,9 @@ static int ufs_probe(void)
         n = put_dec(n, line, sizeof(line), read_le32(dma + 12));
         n = put(n, line, sizeof(line), " h=");
         n = put_dec(n, line, sizeof(line), read_le32(dma + 40));
+        n = put(n, line, sizeof(line), " xn=");
+        if (xnu_part_first) n = put_dec(n, line, sizeof(line), xnu_part_first);
+        else n = put(n, line, sizeof(line), "none");
         line[n] = 0;
         /* Keep the header next to the snapshot instead of replacing it. */
         lk_platform_note_long(9, line);
@@ -601,14 +617,19 @@ void re6022l1_android_probe_run(void)
     }
 }
 
-/* XNU kernel-collection trailer.
+/* XNU kernel-collection window inside the iOS root partition.
  *
  * A prelinked collection is tens of megabytes, so it cannot ride in the boot
- * image front (which has to end before the stock vbmeta). build/pack-boot-v4.py
- * writes it past the front at the offset build/lk.mk hands it, and this reader
- * pulls it back through the same inherited UFS stack the probe just proved.
- * Compiling without LK_XNU_COLLECTION_OFFSET leaves the weak default in place,
- * so an ordinary image never touches the controller on the XNU path.
+ * image front (which has to end before the stock vbmeta). The root image puts
+ * it at the first megabyte of `xnu` (build-userdata.py writes a "YKKC" header
+ * followed by the gzip stream), and this reader pulls it back through the same
+ * inherited UFS stack the probe just proved.
+ *
+ * Codes are the caller's, not the block layer's: -1 means the hook is not
+ * compiled in or the probe never opened the disk, -2 a window larger than one
+ * DMA bounce buffer, -3 a disk without the carved partition. Compiling without
+ * LK_XNU_COLLECTION_OFFSET leaves the weak default in place, so an ordinary
+ * image never touches the controller on the XNU path.
  */
 #ifndef LK_XNU_COLLECTION_OFFSET
 #define LK_XNU_COLLECTION_OFFSET 0ULL
@@ -618,8 +639,55 @@ int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
 {
     if (!LK_XNU_COLLECTION_OFFSET) return -1;
     if (!probed) re6022l1_android_probe_run();
-    if (ufs_init_error < 0 || !ufs_part_first || !disk.read || !disk.size) return -1;
+    if (ufs_init_error < 0 || !disk.read || !disk.size) return -1;
+    if (!xnu_part_first) return -3;
     if (!bytes || bytes > LK_UFS_DMA_BYTES) return -2;
-    lk_u64 at = ufs_part_first * disk.size + LK_XNU_COLLECTION_OFFSET + offset;
+    lk_u64 at = xnu_part_first * disk.size + LK_XNU_COLLECTION_OFFSET + offset;
     return lk_block_read_bytes(&disk, at, bytes, out, scratch, sizeof(scratch));
+}
+
+/* Loader log inside the root partition's Log window.
+ *
+ * The window sits at a fixed offset in the carved partition (the root image
+ * manifest names it; the loader only needs the address). Writes are armed for
+ * exactly that LBA range, so a bug here cannot reach Data or the system
+ * windows. Cache is switched to write-through before the first block for the
+ * same reason the kernel side does it: a WRITE completion must mean the bytes
+ * are on the medium, or the log disappears with the reset it was written for.
+ */
+#ifndef LK_XNU_LOG_OFFSET
+#define LK_XNU_LOG_OFFSET 0ULL
+#endif
+#ifndef LK_XNU_LOG_BYTES
+#define LK_XNU_LOG_BYTES 0ULL
+#endif
+
+static int log_armed;
+
+int lk_platform_log_arm(void)
+{
+    if (log_armed) return LK_XNU_LOG_BYTES > 0x7fffffffULL ? 0 : (int)LK_XNU_LOG_BYTES;
+    if (!LK_XNU_LOG_OFFSET || !LK_XNU_LOG_BYTES) return 0;
+    if (!probed) re6022l1_android_probe_run();
+    if (ufs_init_error < 0 || !xnu_part_first || !disk.read || !disk.size) return 0;
+    lk_u64 first = xnu_part_first + LK_XNU_LOG_OFFSET / disk.size;
+    lk_u64 blocks = LK_XNU_LOG_BYTES / disk.size;
+    if (!blocks) return 0;
+    if (lk_ufs_device_enable_writes(&device, &disk, first, blocks)) return 0;
+    int wb_on = -1;
+    (void)lk_ufs_device_wb_disable(&device, &wb_on);
+    (void)lk_ufs_device_disable_cache(&device);
+    log_armed = 1;
+    return (int)(blocks * disk.size);
+}
+
+int lk_platform_log_write(lk_u64 offset, const void *data, lk_u32 bytes)
+{
+    if (!log_armed || !disk.write) return -1;
+    if (!bytes || (offset & 4095ULL) || (bytes & 4095U)) return -2;
+    if (offset > LK_XNU_LOG_BYTES || bytes > LK_XNU_LOG_BYTES - offset) return -2;
+    lk_u64 at = xnu_part_first * disk.size + LK_XNU_LOG_OFFSET + offset;
+    int error = lk_block_write_bytes(&disk, at, bytes, data, scratch, sizeof(scratch));
+    if (!error && disk.flush) error = disk.flush(disk.context);
+    return error;
 }
