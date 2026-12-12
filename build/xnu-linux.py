@@ -969,5 +969,12 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, RuntimeError, OSError) as error:
+        # Say what failed first: the dumps below can be long and GitHub's log
+        # view has been seen to swallow the exit message behind them.
+        print(f"FAILED: {error}", file=sys.stderr, flush=True)
+        try:
+            (OUT / "failure.txt").write_text(f"{error}\n")
+        except OSError:
+            pass
         dump_generated_headers()
         sys.exit(str(error))
