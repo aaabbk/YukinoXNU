@@ -698,6 +698,11 @@ __attribute__((weak)) const char *lk_platform_previous_trace(void)
     return 0;
 }
 
+__attribute__((weak)) const char *lk_platform_previous_status(void)
+{
+    return 0;
+}
+
 __attribute__((weak)) const char *lk_platform_previous_stages(void)
 {
     return 0;

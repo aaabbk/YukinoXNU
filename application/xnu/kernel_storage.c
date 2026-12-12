@@ -921,6 +921,17 @@ void yukino_storage_early_probe(void)
         yukino_trace_log("B flush st=%d s=%d c=%u r=%u\n",ferr,
             yukino_storage_log_sync_error(),yukino_bootlog_cursor(),
             yukino_storage_log_retries());
+        {
+            /* 同一份结论写进固定状态行：即使后面 bsd_init 卡死，
+             * 菜单顶上那行也一直能看到存储自检的结果。 */
+            extern void yukino_status_note_text(const char *);
+            char st[64];
+            snprintf(st, sizeof(st), "v=%d s=%d c=%u r=%u n=%d w=%d",
+                yukino_storage_log_verify(), yukino_storage_log_sync_error(),
+                yukino_bootlog_cursor(), yukino_storage_log_retries(),
+                yukino_storage_log_nocache(), yukino_storage_log_wb_on());
+            yukino_status_note_text(st);
+        }
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
             yukino_storage_log_bytes());
     }

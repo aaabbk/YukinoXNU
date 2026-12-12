@@ -254,6 +254,23 @@ const char *lk_platform_previous_trace(void)
     return (const char *)(page + PSTORE_TRACE_TEXT);
 }
 
+/* 固定状态行：内核每步覆盖写一次（存储自检结论），不受 8 行窗口影响。 */
+#define PSTORE_STATUS_OFF   0x800U
+#define PSTORE_STATUS_TEXT  0x810U
+#define PSTORE_STATUS_CAP   0x180U
+#define PSTORE_STATUS_MAGIC 0x54415453U
+
+const char *lk_platform_previous_status(void)
+{
+    const volatile unsigned char *page =
+        (const volatile unsigned char *)(lk_uptr)(PSTORE_SLOT_BASE + 30UL * PSTORE_SLOT_STRIDE);
+    const volatile lk_u32 *header = (const volatile lk_u32 *)(page + PSTORE_STATUS_OFF);
+    if (header[0] != PSTORE_STATUS_MAGIC) return 0;
+    lk_u32 len = header[1];
+    if (!len || len >= PSTORE_STATUS_CAP) return 0;
+    return (const char *)(page + PSTORE_STATUS_TEXT);
+}
+
 /* panic 专用格子（和轨迹日志分开放，只记第一次 panic）。 */
 #define PSTORE_PANIC_OFF   0xA00U
 #define PSTORE_PANIC_TEXT  0xA10U

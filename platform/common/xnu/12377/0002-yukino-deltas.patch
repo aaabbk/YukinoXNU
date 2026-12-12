@@ -156,7 +156,7 @@ index 60d8aa6..0e714b4 100644
  bsd/kern/kern_debug.c			standard
  bsd/kern/kern_symfile.c			standard
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..ab8d3aa 100644
+index 6799ecf..e7fe709 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -566,9 +566,40 @@ native_mobile_graphics_load_probe(void)
@@ -235,7 +235,7 @@ index 6799ecf..ab8d3aa 100644
  
  #if defined (__i386__) || defined (__x86_64__)
  	/*
-@@ -683,9 +726,33 @@ bsd_init(void)
+@@ -683,9 +726,43 @@ bsd_init(void)
  	 * there are no other BSD threads yet.
  	 */
  	struct session *session0 = session_alloc(kernproc);
@@ -252,11 +252,21 @@ index 6799ecf..ab8d3aa 100644
 +		extern int yukino_storage_log_nocache(void);
 +		extern int yukino_bootlog_ready(void);
 +		extern int yukino_storage_log_wb_on(void);
++		extern void yukino_status_note_text(const char *);
++		int v = yukino_storage_log_verify();
++		int se = yukino_storage_log_sync_error();
++		unsigned cu = yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0;
++		unsigned rt = yukino_storage_log_retries();
++		int nn = yukino_storage_log_nocache();
++		int ww = yukino_storage_log_wb_on();
++		char status[96];
 +		yukino_trace_log("BLOG v=%d s=%d c=%u r=%u n=%d w=%d\n",
-+		    yukino_storage_log_verify(), yukino_storage_log_sync_error(),
-+		    yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0,
-+		    yukino_storage_log_retries(), yukino_storage_log_nocache(),
-+		    yukino_storage_log_wb_on());
++		    v, se, cu, rt, nn, ww);
++		/* 同一份结论再写进固定状态行：trace 会被后面的 B 路标挤掉，
++		 * 状态行不会。 */
++		snprintf(status, sizeof(status), "v=%d s=%d c=%u r=%u n=%d w=%d",
++		    v, se, cu, rt, nn, ww);
++		yukino_status_note_text(status);
 +	}
 +#endif
 +#endif
@@ -269,7 +279,7 @@ index 6799ecf..ab8d3aa 100644
  
  	/*
  	 * Create process 0.
-@@ -694,6 +761,9 @@ bsd_init(void)
+@@ -694,6 +771,9 @@ bsd_init(void)
  	os_ref_init_mask(&kernproc->p_refcount, P_REF_BITS, &p_refgrp, P_REF_NONE);
  	os_ref_init_raw(&kernproc->p_waitref, &p_refgrp);
  	proc_ref_hold_proc_task_struct(kernproc);
@@ -279,7 +289,7 @@ index 6799ecf..ab8d3aa 100644
  
  	/*
  	 * Make a group and session, then simulate pinsertchild(),
-@@ -707,8 +777,14 @@ bsd_init(void)
+@@ -707,8 +787,14 @@ bsd_init(void)
  
  	LIST_INSERT_HEAD(SESSHASH(0), session0, s_hash);
  	proc_list_unlock();
@@ -294,7 +304,7 @@ index 6799ecf..ab8d3aa 100644
  
  #if DEVELOPMENT || DEBUG
  	if (bootarg_disable_aslr) {
-@@ -725,6 +801,9 @@ bsd_init(void)
+@@ -725,6 +811,9 @@ bsd_init(void)
  	mac_cred_label_associate_kernel(vfs_context0.vc_ucred);
  #endif
  	proc_update_creds_onproc(kernproc, vfs_context0.vc_ucred);
@@ -304,7 +314,7 @@ index 6799ecf..ab8d3aa 100644
  
  	TAILQ_INIT(&kernproc->p_aio_activeq);
  	TAILQ_INIT(&kernproc->p_aio_doneq);
-@@ -742,6 +821,9 @@ bsd_init(void)
+@@ -742,6 +831,9 @@ bsd_init(void)
  	limit0.pl_rlimit[RLIMIT_DATA] = vm_initial_limit_data;
  	limit0.pl_rlimit[RLIMIT_CORE] = vm_initial_limit_core;
  	os_ref_init_count(&limit0.pl_refcnt, &rlimit_refgrp, 1);
@@ -314,7 +324,7 @@ index 6799ecf..ab8d3aa 100644
  
  	smr_init_store(&kernproc->p_limit, &limit0);
  	kernproc->p_stats = &pstats0;
-@@ -752,12 +834,18 @@ bsd_init(void)
+@@ -752,12 +844,18 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling chgproccnt\n");
  	(void)chgproccnt(0, 1);
@@ -333,7 +343,7 @@ index 6799ecf..ab8d3aa 100644
  	bsd_pageable_map = kmem_suballoc(kernel_map,
  	    &bsd_pageable_range.min_address,
  	    (vm_size_t)bsd_pageable_map_size,
-@@ -774,6 +862,9 @@ bsd_init(void)
+@@ -774,6 +872,9 @@ bsd_init(void)
  	 *		the kernel task.
  	 */
  	bsd_init_kprintf("calling bsd_bufferinit\n");
@@ -343,7 +353,7 @@ index 6799ecf..ab8d3aa 100644
  	bsd_bufferinit();
  
  	/*
-@@ -781,10 +872,34 @@ bsd_init(void)
+@@ -781,10 +882,34 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling IOKitInitializeTime\n");
  	IOKitInitializeTime();
@@ -378,7 +388,7 @@ index 6799ecf..ab8d3aa 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -1066,7 +1181,7 @@ bsd_init(void)
+@@ -1066,7 +1191,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -387,7 +397,7 @@ index 6799ecf..ab8d3aa 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1204,15 @@ bsd_init(void)
+@@ -1089,6 +1214,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -3951,10 +3961,10 @@ index f9e841f..b992790 100644
  
  #if DEVELOPMENT || DEBUG
 diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
-index 01ab93b..b853e39 100644
+index 01ab93b..7b60d36 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,361 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,389 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -4071,9 +4081,37 @@ index 01ab93b..b853e39 100644
 +/* panic 专用小格子，和轨迹日志分开放：panic 往往连着来（嵌套 panic），
 + * 而轨迹日志里最后几行恰恰是"死之前干了什么"，被 panic 刷掉就白干了。
 + * 只记第一次，第一行才是真凶。 */
++/* 固定的"状态行"：trace 只有 8 行窗口，启动一深就被顶掉；这块单独存一行
++ * （存储自检结果），LK 每次都画，不受窗口滚动影响。0x200..0x800 是 trace，
++ * 0xA00 起是 panic，0x800..0xA00 正好空着。 */
++#define YUKINO_STATUS_OFF   0x800U
++#define YUKINO_STATUS_CAP   0x180U
++#define YUKINO_STATUS_MAGIC 0x54415453U     /* "STAT" */
++
 +#define YUKINO_PANIC_OFF    0xA00U
 +#define YUKINO_PANIC_CAP    0x5F0U     /* 0xA00..0xFFF，页尾 */
 +#define YUKINO_PANIC_MAGIC  0x434e4150U     /* "PANC" */
++
++/* 覆盖写：状态行不是一次性的，每次都更新成最新值。 */
++void
++yukino_status_note_text(const char *text)
++{
++    if (!yukino_stage_slot || !text) {
++        return;
++    }
++    volatile uint32_t *header =
++        (volatile uint32_t *)(yukino_stage_slot + YUKINO_STATUS_OFF);
++    volatile unsigned char *body = (volatile unsigned char *)(header + 4);
++    unsigned n = 0;
++    while (text[n] && n < YUKINO_STATUS_CAP - 1) {
++        body[n] = (unsigned char)text[n];
++        ++n;
++    }
++    body[n] = 0;
++    header[1] = n;
++    header[2] = YUKINO_STATUS_CAP;
++    header[0] = YUKINO_STATUS_MAGIC;
++}
 +
 +void
 +yukino_panic_note_text(const char *text)
@@ -4316,7 +4354,7 @@ index 01ab93b..b853e39 100644
  	vm_map_address_t va_l1, va_l1_end;
  	tt_entry_t       *cpu_l1_tte;
  	vm_map_address_t va_l2, va_l2_end;
-@@ -1838,6 +2190,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1838,6 +2218,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gVirtBase = args->virtBase;
  	gPhysBase = args->physBase;
@@ -4328,7 +4366,7 @@ index 01ab93b..b853e39 100644
  #if KASAN
  	real_phys_size = args->memSize + (shadow_ptop - shadow_pbase);
  #else
-@@ -1854,6 +2211,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1854,6 +2239,11 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	 */
  	gPhysSize = mem_size = ((gPhysBase + args->memSize) & ~PAGE_MASK) - gPhysBase;
  	mem_actual = args->memSizeActual ? args->memSizeActual : mem_size;
@@ -4340,7 +4378,7 @@ index 01ab93b..b853e39 100644
  
  	if ((memory_size != 0) && (mem_size > memory_size)) {
  		mem_size = memory_size;
-@@ -1874,11 +2236,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -1874,11 +2264,25 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	physmap_base = phystokv(args->topOfKernelData);
  #endif
  
@@ -4366,7 +4404,7 @@ index 01ab93b..b853e39 100644
  
  #if XNU_MONITOR
  	physmap_base = ROUND_TWIG(physmap_base);
-@@ -2174,6 +2550,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2174,6 +2578,22 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	kasan_init();
  #endif /* KASAN */
  
@@ -4389,7 +4427,7 @@ index 01ab93b..b853e39 100644
  	arm_vm_physmap_init(args);
  	set_mmu_ttb_alternate(cpu_ttep & TTBR_BADDR_MASK);
  
-@@ -2181,14 +2573,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2181,14 +2601,44 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	ml_enable_monitor();
  #endif
  
@@ -4434,7 +4472,7 @@ index 01ab93b..b853e39 100644
  	// From here on out, we're off the bootstrap translation tables.
  
  
-@@ -2279,8 +2701,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2279,8 +2729,14 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
          arm_vm_map(cpu_tte, cur, ARM_PTE_EMPTY);
      }
  #endif
@@ -4449,7 +4487,7 @@ index 01ab93b..b853e39 100644
  
  	disable_preemption();
  
-@@ -2395,6 +2823,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+@@ -2395,6 +2851,9 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
  	}
  
  

@@ -113,9 +113,13 @@ static void draw_menu(struct lk_memu *menu)
     const lk_u32 band_rows = row_h ? (114 + row_h - 1) / row_h : 4;
     /* 日志块 8 行 + 空 1 行 + 原来的记录块 5 行。整块必须落在
      * H-114..H-30 那块黑色提示遮罩之上，否则超时擦除会把它吃掉。 */
-    const lk_u32 trace_rows = 8;
+    /* 轨迹 11 行 + panic 2 行 + 固定状态 1 行 + 空 1 行 + 开机计数 1 行 = 16 行。
+     * 总高和原来的 (5 记录行 + 8 轨迹 + 2 panic + 1) 一样，所以整块依然落在
+     * H-114..H-30 那条黑色提示遮罩之上；只是把 5 行十六进制记录换成了
+     * 更有用的轨迹行和一行固定状态。 */
+    const lk_u32 trace_rows = 11;
     const lk_u32 panic_rows = 2;
-    const lk_u32 need = 5 + trace_rows + panic_rows + 1;
+    const lk_u32 need = 1 + 1 + trace_rows + panic_rows + 1;
     const lk_u32 first = fb->rows > band_rows + need ? fb->rows - band_rows - need : 0;
     const char *boot = lk_platform_boot_note_text();
     /* Paint the block's own background first. The page underneath carries the
@@ -128,39 +132,32 @@ static void draw_menu(struct lk_memu *menu)
     lk_u32 record_first = first;
     if (row_h) {
         const char *panic = lk_platform_previous_panic();
+        const char *status = lk_platform_previous_status();
         const char *trace = lk_platform_previous_trace();
         draw_panic(fb, panic, first, panic_rows);
-        draw_trace(fb, trace, first + panic_rows, trace_rows);
-        record_first = first + panic_rows + trace_rows + 1;
+        /* 固定状态行（存储自检结论）单独占一行，永远可见。 */
+        if (status && status[0]) {
+            char line[LK_FB_SCROLL_COLUMNS + 1];
+            lk_u32 n = 0;
+            while (status[n] && n < fb->columns && n < LK_FB_SCROLL_COLUMNS) {
+                line[n] = status[n];
+                ++n;
+            }
+            line[n] = 0;
+            fb->column = 0;
+            fb->row = first + panic_rows;
+            lk_simplefb_puts(line, fb);
+        }
+        draw_trace(fb, trace, first + panic_rows + 1, trace_rows);
+        record_first = first + panic_rows + 1 + trace_rows + 1;
     }
     fb->column = 0;
     fb->row = record_first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
-    fb->column = 0;
-    fb->row = record_first + 1;
-    lk_simplefb_puts(previous, fb);
-    /* The whole record, 21 bytes per row, each row starting at column zero:
-     * with the tail alone a chain that starts mid-boot is indistinguishable
-     * from one recorded out of order, and a row that continues the previous
-     * row's column looks exactly like that. */
-    const char *all = lk_platform_previous_stages_all();
-    if (all && all[0]) {
-        static char row_text[4 + 2 * 21 + 1];
-        const char *label[3] = {"k0 ", "k1 ", "k2 "};
-        lk_u32 row = record_first + 2;
-        for (unsigned r = 0; r < 3 && *all; ++r) {
-            lk_u32 at = 0;
-            row_text[at++] = label[r][0];
-            row_text[at++] = label[r][1];
-            row_text[at++] = label[r][2];
-            row_text[at++] = ':';
-            for (unsigned n = 0; n < 2 * 21 && *all; ++n) row_text[at++] = *all++;
-            row_text[at] = 0;
-            fb->column = 0;
-            fb->row = row++;
-            lk_simplefb_puts(row_text, fb);
-        }
-    }
+    /* 十六进制路标环（k0..k2）不再画：轨迹文字行已经带可读名字，行数要留给
+     * 它们。ring 仍然留在槽页里，需要时可以用 read-xnu-log.sh 之外的调试
+     * 手段读出来。 */
+    (void)previous;
     fb->column = column;
     fb->row = row;
 }
