@@ -615,7 +615,12 @@ def make_options(source, jobs):
                "HOST_CODESIGN": "/bin/true", "HOST_CODESIGN_ALLOCATE": "/bin/true",
                # 12377's script has no shebang, so the makefile's bare invocation
                # reaches /bin/sh; give the variable an interpreter.
-               "VM_SANITIZE_ADOPTION_CHECK": f"{sys.executable} {source}/tools/vm_sanitize_enforcement.py",
+               # 12377's script has no shebang; on Linux the rule runs the
+               # variable bare, so it needs an interpreter. On Darwin the rule
+               # already prepends python3 and a second path becomes the script.
+               "VM_SANITIZE_ADOPTION_CHECK": (str(source / "tools/vm_sanitize_enforcement.py")
+                                              if IS_DARWIN else
+                                              f"{sys.executable} {source}/tools/vm_sanitize_enforcement.py"),
                "MIG": TOOLS / "bin/mig", "MIGCOM": TOOLS / "bin/migcom", "MIGCC": ROOT / "build/linux/target-cc.py",
                "IIG": TOOLS / "bin/iig", "UNIFDEF": TOOLS / "bin/unifdef", "DSYMUTIL": LLVM / "dsymutil",
                "ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG": PINNED_ARCH, "YUKINO_NO_KDK": "1",
