@@ -621,7 +621,14 @@ static int ufs_probe(void)
         line[n] = 0;
         /* Keep the header next to the snapshot instead of replacing it. */
         lk_platform_note_long(9, line);
+#if defined(LK_UFS_RAISE_GEAR) && LK_UFS_RAISE_GEAR
+        /* Off by default: the renegotiation hung the link on hardware
+         * (2026-12-12, v81: selecting iOS parked the loader in the console
+         * page, the probe never completed and the collection was never read).
+         * Keep the routine compiled and switchable until the sequence is
+         * proven on this device. */
         raise_link_gear();
+#endif
         return 0;
     }
     return -4;
