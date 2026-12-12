@@ -195,9 +195,13 @@ endif
 # image front, which has to end before the stock vbmeta. XNU_COLLECTION=1
 # compiles the read-back offset the boot image trailer uses, so the loader
 # prefers a collection over the embedded payload and falls back when absent.
+# The offset is its own variable: ANDROID_TRAILER_OFFSET is emptied for devices
+# without the Android chainload (this one), and a collected product may still
+# want the collection trailer without the chainload.
 XNU_COLLECTION ?=
+XNU_COLLECTION_OFFSET ?= 27262976
 ifneq ($(strip $(XNU_COLLECTION)),)
-TARGET_FLAGS += -DLK_XNU_COLLECTION_OFFSET=$(ANDROID_TRAILER_OFFSET)ULL
+TARGET_FLAGS += -DLK_XNU_COLLECTION_OFFSET=$(XNU_COLLECTION_OFFSET)ULL
 endif
 # The compiled-in flash trailer offset must match what pack-boot-v2 writes.
 # This must come after the default above: TARGET_FLAGS is expanded into CFLAGS
