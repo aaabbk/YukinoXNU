@@ -894,84 +894,14 @@ static _Noreturn void reboot_device(void *context)
     lk_platform_reboot();
 }
 
-static _Noreturn void main_continue(void)
+/* Read the payload, derive the boot arguments and prepare XNU.
+ *
+ * This is the part that touches storage: the collection sits at the first
+ * megabyte of the root partition, so the UFS controller is started here and
+ * only here. Runs from the iOS menu entry, after the choice was made, which
+ * keeps the Android path exactly as the stock loader left it. */
+static void xnu_prepare_now(void)
 {
-    lk_u64 exception_level = lk_boot_status.exception_level;
-    lk_u64 runtime_sctlr = lk_cpu_enable_icache(exception_level);
-    lk_cpu_log_info("main");
-    /* Discover exclusions before allocating any XNU RAM. */
-    inspect_fdt(lk_boot_status.args[0]);
-    /* Console ownership and first paint precede optional CPU reporting. */
-    lk_puts(exception_level == 2 ? "YukinoXNU: entered at EL2\n" : "YukinoXNU: entered at EL1\n");
-    lk_puts((runtime_sctlr & (1U << 12)) ? "YukinoXNU: cache I=on" : "YukinoXNU: cache I=off");
-    lk_puts((runtime_sctlr & 4) ? " D=on" : " D=off");
-    lk_puts((runtime_sctlr & 1) ? " MMU=on\n" : " MMU=off\n");
-    lk_debug_event("cpu.runtime_sctlr", runtime_sctlr);
-    report_hardware();
-#ifdef LK_DIAGNOSTIC_USB
-    /* Before anything claims memory or touches a clock: what the bootloader
-     * left in the USB controller is the evidence the next step depends on.
-     * The bring-up follows immediately: on this board the bootloader hands
-     * over a powered-down port, so "just read it" and "just power it" are one
-     * experiment, and one flash. */
-    lk_platform_usb_probe();
-    lk_platform_usb_bringup();
-#endif
-    if (smp_result.requested) lk_smp_report(&smp_result);
-#ifdef LK_PLATFORM_SECURE_RNG
-    struct lk_secure_rng_config firmware_rng;
-    if (lk_platform_secure_rng_config(&boot_tree, &firmware_rng) ||
-        lk_secure_rng_configure(&firmware_rng))
-        lk_puts("YukinoXNU: firmware entropy unavailable\n");
-#endif
-#ifdef LK_DIAGNOSTIC_RNG
-    struct lk_secure_rng_config rng_cfg;
-    struct lk_secure_rng_report rng_result;
-    lk_puts("YukinoXNU: firmware RNG probe starting\n");
-    if (lk_platform_secure_rng_config(&boot_tree, &rng_cfg)) {
-        lk_puts("YukinoXNU: firmware RNG probe REFUSED: FDT protocol mismatch\n");
-    } else {
-        int rng_status = lk_secure_rng_probe(&rng_cfg, &rng_result);
-        lk_puts(rng_status ? "YukinoXNU: firmware RNG probe FAIL stage=" : "YukinoXNU: firmware RNG probe PASS stage=");
-        lk_putdec(rng_result.stage); lk_puts(" bytes="); lk_putdec(rng_result.bytes);
-        lk_puts(" calls="); lk_putdec(rng_result.calls);
-        if (rng_result.error) { lk_puts(" status="); lk_puthex(rng_result.error); }
-        lk_puts("\n");
-    }
-#endif
-#ifdef LK_DIAGNOSTIC_IRQ
-    struct lk_xnu_profile irq_profile = {0};
-    struct lk_xnu_io irq_io;
-    struct lk_gic_test irq_result;
-    lk_platform_xnu_profile(&irq_profile);
-    lk_puts("YukinoXNU: Group1 virtual timer IRQ test starting\n");
-    if (!irq_profile.resources || irq_profile.resources(&boot_tree, &irq_io)) {
-        lk_puts("YukinoXNU: IRQ test refused: platform resources unavailable\n");
-    } else {
-        int irq_status = lk_gic_timer_test(irq_io.gicd, irq_io.gicr, LK_VIRTUAL_TIMER_IRQ, &irq_result);
-        lk_puts(irq_status == -2 ? "YukinoXNU: IRQ test REFUSED stage=" :
-                irq_status ? "YukinoXNU: IRQ test FAIL stage=" : "YukinoXNU: IRQ test PASS stage=");
-        lk_putdec(irq_result.stage); lk_puts(" intid="); lk_putdec(irq_result.intid);
-        lk_puts(" gicr="); lk_puthex(irq_result.redistributor);
-        lk_puts(" elapsed_us="); lk_putdec(irq_result.elapsed_us);
-        lk_puts(" counter_hz="); lk_putdec(irq_result.frequency);
-        lk_puts(" gicd_ctlr="); lk_puthex(irq_result.distributor); lk_puts("\n");
-        if (irq_status) {
-            lk_puts("YukinoXNU: IRQ detail="); lk_putdec(irq_result.detail);
-            lk_puts(" group="); lk_puthex(irq_result.group);
-            lk_puts(" priority="); lk_puthex(irq_result.priority);
-            lk_puts(" config="); lk_puthex(irq_result.config);
-            lk_puts(" enabled="); lk_puthex(irq_result.enabled);
-            lk_puts(" pmr="); lk_puthex(irq_result.pmr); lk_puts("\n");
-        }
-        unsigned char irq_seed[LK_ENTROPY_SEED_SIZE];
-        lk_u64 granules;
-        __asm__ volatile("mrs %0, id_aa64mmfr0_el1" : "=r"(granules));
-        lk_puts("YukinoXNU: XNU preflight MMFR0="); lk_puthex(granules);
-        lk_puts(lk_entropy_seed(irq_seed) ? " hardware_entropy=unavailable\n" : " hardware_entropy=ready\n");
-        lk_entropy_clear(irq_seed);
-    }
-#endif
     lk_boot_status.stage = LK_STAGE_PREPARING_XNU;
     if (lk_boot_status.memory_status) {
         xnu_boot = (struct lk_xnu_boot){.status = LK_XNU_NO_MEMORY,
@@ -1146,6 +1076,107 @@ static _Noreturn void main_continue(void)
             lk_platform_note_long(25, verdict);
         }
     }
+}
+
+/* The menu entry: prepare first, then hand off. Both the collection read and
+ * the preparation live behind this call, so nothing above the menu touches
+ * UFS. */
+static _Noreturn void xnu_boot_selected(void *context)
+{
+    (void)context;
+    xnu_prepare_now();
+    lk_xnu_enter(&xnu_boot);
+}
+
+static _Noreturn void main_continue(void)
+{
+    lk_u64 exception_level = lk_boot_status.exception_level;
+    lk_u64 runtime_sctlr = lk_cpu_enable_icache(exception_level);
+    lk_cpu_log_info("main");
+    /* Discover exclusions before allocating any XNU RAM. */
+    inspect_fdt(lk_boot_status.args[0]);
+    /* Console ownership and first paint precede optional CPU reporting. */
+    lk_puts(exception_level == 2 ? "YukinoXNU: entered at EL2\n" : "YukinoXNU: entered at EL1\n");
+    lk_puts((runtime_sctlr & (1U << 12)) ? "YukinoXNU: cache I=on" : "YukinoXNU: cache I=off");
+    lk_puts((runtime_sctlr & 4) ? " D=on" : " D=off");
+    lk_puts((runtime_sctlr & 1) ? " MMU=on\n" : " MMU=off\n");
+    lk_debug_event("cpu.runtime_sctlr", runtime_sctlr);
+    report_hardware();
+#ifdef LK_DIAGNOSTIC_USB
+    /* Before anything claims memory or touches a clock: what the bootloader
+     * left in the USB controller is the evidence the next step depends on.
+     * The bring-up follows immediately: on this board the bootloader hands
+     * over a powered-down port, so "just read it" and "just power it" are one
+     * experiment, and one flash. */
+    lk_platform_usb_probe();
+    lk_platform_usb_bringup();
+#endif
+    if (smp_result.requested) lk_smp_report(&smp_result);
+#ifdef LK_PLATFORM_SECURE_RNG
+    struct lk_secure_rng_config firmware_rng;
+    if (lk_platform_secure_rng_config(&boot_tree, &firmware_rng) ||
+        lk_secure_rng_configure(&firmware_rng))
+        lk_puts("YukinoXNU: firmware entropy unavailable\n");
+#endif
+#ifdef LK_DIAGNOSTIC_RNG
+    struct lk_secure_rng_config rng_cfg;
+    struct lk_secure_rng_report rng_result;
+    lk_puts("YukinoXNU: firmware RNG probe starting\n");
+    if (lk_platform_secure_rng_config(&boot_tree, &rng_cfg)) {
+        lk_puts("YukinoXNU: firmware RNG probe REFUSED: FDT protocol mismatch\n");
+    } else {
+        int rng_status = lk_secure_rng_probe(&rng_cfg, &rng_result);
+        lk_puts(rng_status ? "YukinoXNU: firmware RNG probe FAIL stage=" : "YukinoXNU: firmware RNG probe PASS stage=");
+        lk_putdec(rng_result.stage); lk_puts(" bytes="); lk_putdec(rng_result.bytes);
+        lk_puts(" calls="); lk_putdec(rng_result.calls);
+        if (rng_result.error) { lk_puts(" status="); lk_puthex(rng_result.error); }
+        lk_puts("\n");
+    }
+#endif
+#ifdef LK_DIAGNOSTIC_IRQ
+    struct lk_xnu_profile irq_profile = {0};
+    struct lk_xnu_io irq_io;
+    struct lk_gic_test irq_result;
+    lk_platform_xnu_profile(&irq_profile);
+    lk_puts("YukinoXNU: Group1 virtual timer IRQ test starting\n");
+    if (!irq_profile.resources || irq_profile.resources(&boot_tree, &irq_io)) {
+        lk_puts("YukinoXNU: IRQ test refused: platform resources unavailable\n");
+    } else {
+        int irq_status = lk_gic_timer_test(irq_io.gicd, irq_io.gicr, LK_VIRTUAL_TIMER_IRQ, &irq_result);
+        lk_puts(irq_status == -2 ? "YukinoXNU: IRQ test REFUSED stage=" :
+                irq_status ? "YukinoXNU: IRQ test FAIL stage=" : "YukinoXNU: IRQ test PASS stage=");
+        lk_putdec(irq_result.stage); lk_puts(" intid="); lk_putdec(irq_result.intid);
+        lk_puts(" gicr="); lk_puthex(irq_result.redistributor);
+        lk_puts(" elapsed_us="); lk_putdec(irq_result.elapsed_us);
+        lk_puts(" counter_hz="); lk_putdec(irq_result.frequency);
+        lk_puts(" gicd_ctlr="); lk_puthex(irq_result.distributor); lk_puts("\n");
+        if (irq_status) {
+            lk_puts("YukinoXNU: IRQ detail="); lk_putdec(irq_result.detail);
+            lk_puts(" group="); lk_puthex(irq_result.group);
+            lk_puts(" priority="); lk_puthex(irq_result.priority);
+            lk_puts(" config="); lk_puthex(irq_result.config);
+            lk_puts(" enabled="); lk_puthex(irq_result.enabled);
+            lk_puts(" pmr="); lk_puthex(irq_result.pmr); lk_puts("\n");
+        }
+        unsigned char irq_seed[LK_ENTROPY_SEED_SIZE];
+        lk_u64 granules;
+        __asm__ volatile("mrs %0, id_aa64mmfr0_el1" : "=r"(granules));
+        lk_puts("YukinoXNU: XNU preflight MMFR0="); lk_puthex(granules);
+        lk_puts(lk_entropy_seed(irq_seed) ? " hardware_entropy=unavailable\n" : " hardware_entropy=ready\n");
+        lk_entropy_clear(irq_seed);
+    }
+#endif
+    /* Menu availability only. The collection lives on the root partition, and
+     * reading it here started the storage controller for every boot — the
+     * Android path included, which then could not take the controller over
+     * (2026-12-12, v74: Android stuck at boot). Asking for the embedded
+     * payload is linker-owned RAM and touches no storage; the real selection
+     * happens in xnu_boot_selected() after the user picks iOS. */
+    xnu_boot = (struct lk_xnu_boot){0};
+    lk_boot_status.candidate_base = 0;
+    lk_boot_status.candidate_size = 0;
+    lk_boot_status.usable_bytes = memory_map.total_usable;
+    lk_boot_status.reserved_ranges = memory_map.reserved_count;
     lk_boot_status.candidate_base = xnu_boot.physical_base;
     lk_boot_status.candidate_size = xnu_boot.size;
     lk_boot_status.usable_bytes = memory_map.total_usable;
@@ -1184,9 +1215,9 @@ static _Noreturn void main_continue(void)
         .kernel_present = android_present,
         .boot = boot_android, .context = &boot_tree};
     boot_entries[1] = (struct lk_memu_entry){.name = "iOS",
-        .unavailable = xnu_boot.unavailable,
-        .kernel_present = xnu_boot.status != LK_XNU_NO_KERNEL,
-        .boot = lk_xnu_enter, .context = &xnu_boot};
+        .unavailable = 0,
+        .kernel_present = lk_xnu_embedded_payload().size != 0,
+        .boot = xnu_boot_selected, .context = 0};
     boot_entries[2] = (struct lk_memu_entry){.name = "Advanced",
         .action = open_advanced, .context = &boot_menu};
     advanced_entries[0] = (struct lk_memu_entry){.name = "Android",
