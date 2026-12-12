@@ -213,7 +213,7 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..97dc4c3 100644
+index 6799ecf..62606ab 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -566,9 +566,91 @@ native_mobile_graphics_load_probe(void)
@@ -293,11 +293,11 @@ index 6799ecf..97dc4c3 100644
 +		kernel_section_t *kmod_sect = getsectbynamefromheader(&_mh_execute_header,
 +		    "__PRELINK_INFO", "__kmod_start");
 +		(void)yukino_bootlog_printf(
-+		    "image header=0x%lx fileset=%d prelink_info=%#lx/%lu prelink_text=%lu"
++		    "image header=0x%lx fileset=%d prelink_info=%#lx/%lu prelink_text=%#lx/%lu"
 +		    " info_sect=%#lx/%lu kmod_start=%#lx/%lu\n",
 +		    (unsigned long)(uintptr_t)&_mh_execute_header,
 +		    kernel_mach_header_is_in_fileset(&_mh_execute_header) ? 1 : 0,
-+		    (unsigned long)(uintptr_t)pl, pl_size, nd_size,
++		    (unsigned long)(uintptr_t)pl, pl_size, (unsigned long)(uintptr_t)nd, nd_size,
 +		    info_sect ? (unsigned long)(uintptr_t)info_sect : 0UL,
 +		    info_sect ? (unsigned long)info_sect->size : 0UL,
 +		    kmod_sect ? (unsigned long)(uintptr_t)kmod_sect : 0UL,
