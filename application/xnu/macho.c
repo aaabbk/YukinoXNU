@@ -1,6 +1,7 @@
 #include <lk/xnu.h>
 #include <lk/endian.h>
 #include <lk/memory.h>
+#include <lk/xnu_logdisk.h>
 
 /* Wire layout: apple-oss-distributions/xnu xnu-8796.141.3,
  * EXTERNAL_HEADERS/mach-o/loader.h and osfmk/mach/arm/thread_status.h.
@@ -389,6 +390,14 @@ int lk_xnu_load_with_tail(const void *source, lk_u64 source_size, struct lk_memo
     boot->size = image.size;
     boot->entry = physical_base + (image.entry - image.virtual_base);
     boot->virtual_base = image.virtual_base;
+    /* Which image the loader is actually about to start, in the same record
+     * the kernel writes to: a boot that reports fileset=0 after this line
+     * either jumped somewhere else or found the entry header displaced. */
+    lk_logdisk_hex("kc: vbase", image.virtual_base);
+    lk_logdisk_hex("kc: mentry", image.entry);
+    lk_logdisk_hex("kc: pbase", physical_base);
+    lk_logdisk_num("kc: fileset", image.fileset ? 1 : 0);
+    lk_logdisk_num("kc: segs", image.count);
     boot->allocation_size = output.size;
     boot->status = LK_XNU_OK;
     return LK_XNU_OK;

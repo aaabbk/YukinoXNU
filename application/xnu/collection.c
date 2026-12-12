@@ -198,6 +198,23 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
     }
     lk_xnu_collection_status = 0;
     kc_log(0, "ok", bytes);
+    /* What the window really holds: the container's kernel header, read back
+     * from the same bytes the loader is about to hand over. If the kernel
+     * later reports a different header address, this line says which image
+     * the loader actually delivered. */
+    {
+        lk_u64 koff = lk_read_le64(stage + 24);
+        lk_u64 klen = lk_read_le64(stage + 32);
+        kc_log(0, "kern off", koff);
+        kc_log(0, "kern len", klen);
+        if (klen >= 32 && koff <= bytes && bytes - koff >= 32) {
+            const unsigned char *mh = stage + koff;
+            lk_logdisk_hex("kc: mh magic", lk_read_le32(mh));
+            lk_logdisk_num("kc: mh type", lk_read_le32(mh + 12));
+            lk_logdisk_hex("kc: mh flags", lk_read_le32(mh + 24));
+            lk_logdisk_hex("kc: mh text", lk_read_le64(mh + 32 + 24));
+        }
+    }
     {
         /* CNTFRQ is the FDT's counter frequency, never a guessed CPU clock:
          * bytes per microsecond is decimal MB/s. */

@@ -60,6 +60,38 @@ int lk_logdisk_arm(void)
     return (int)log_capacity;
 }
 
+/* "<tag>=<decimal>" and "<tag>=0x<hex>" without printf: the record is the
+ * only place a boot that dies before the kernel can explain itself. */
+int lk_logdisk_num(const char *tag, lk_u64 value)
+{
+    char line[64];
+    lk_u32 at = 0;
+    for (lk_u32 i = 0; tag && tag[i] && at + 1 < sizeof(line); ++i) line[at++] = tag[i];
+    if (at + 1 < sizeof(line)) line[at++] = '=';
+    char digits[20];
+    lk_u32 n = 0;
+    if (!value) digits[n++] = '0';
+    while (value && n < sizeof(digits)) { digits[n++] = (char)('0' + value % 10); value /= 10; }
+    while (n && at + 1 < sizeof(line)) line[at++] = digits[--n];
+    line[at] = 0;
+    return lk_logdisk_line(line);
+}
+
+int lk_logdisk_hex(const char *tag, lk_u64 value)
+{
+    static const char hex[] = "0123456789abcdef";
+    char line[64];
+    lk_u32 at = 0;
+    for (lk_u32 i = 0; tag && tag[i] && at + 1 < sizeof(line); ++i) line[at++] = tag[i];
+    if (at + 2 < sizeof(line)) { line[at++] = '='; line[at++] = '0'; line[at++] = 'x'; }
+    for (int shift = 60; shift >= 0; shift -= 4) {
+        if (at + 1 >= sizeof(line)) break;
+        line[at++] = hex[(value >> shift) & 15];
+    }
+    line[at] = 0;
+    return lk_logdisk_line(line);
+}
+
 int lk_logdisk_line(const char *text)
 {
     if (!log_armed || log_full) return -1;
