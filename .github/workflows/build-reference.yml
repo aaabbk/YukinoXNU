@@ -42,6 +42,17 @@ jobs:
             tail -80 "$f"
           done
 
+      - name: Locate the memcmp provider when the link fails
+        if: failure()
+        run: |
+          obj=out/RE6022L1/xnu/linux/obj/RELEASE_ARM64_VMAPPLE
+          [ -d "$obj" ] || exit 0
+          for f in $(find "$obj" -name '*.o' | head -4000); do
+            if xcrun nm -gU "$f" 2>/dev/null | grep -q ' _memcmp$'; then
+              echo "defines _memcmp: ${f#$obj/}"
+            fi
+          done | head -20
+
       - name: Upload the build logs
         if: always()
         uses: actions/upload-artifact@v4
