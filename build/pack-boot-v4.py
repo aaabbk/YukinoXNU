@@ -23,6 +23,11 @@ def main():
     parser.add_argument("--ramdisk", type=Path, help="optional lk payload; omit for none")
     parser.add_argument("--no-ramdisk", action="store_true",
                         help="declare ramdisk_size = 0 like the stock partition")
+    parser.add_argument("--trailer", type=Path,
+                        help="payload past every declared range (the XNU kernel collection), "
+                             "read back by LK over UFS at --trailer-offset")
+    parser.add_argument("--trailer-offset", type=int,
+                        help="fixed partition offset of the trailer; must clear the image front")
     parser.add_argument("--partition-size", type=int, help="captured device boot partition size in bytes")
     parser.add_argument("--compression", choices=("gzip", "lz4", "none"), default="lz4")
     parser.add_argument("--pad", action="store_true",
@@ -31,7 +36,8 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     try:
-        inputs = (args.header, args.kernel, args.vendor_boot, args.live_fdt, args.ramdisk)
+        inputs = (args.header, args.kernel, args.vendor_boot, args.live_fdt, args.ramdisk,
+                  args.trailer)
         outputs = (args.output, args.report)
         if any(out.resolve() == source.resolve() for out in outputs if out for source in inputs if source):
             raise ValueError("output must not overwrite an input")
@@ -47,6 +53,22 @@ def main():
                                 compression=args.compression,
                                 partition_size=args.partition_size,
                                 pad_to_partition=args.pad)
+        trailer = args.trailer.read_bytes() if args.trailer else None
+        if trailer:
+            # The bootloader only parses the front the header describes; the
+            # spare tail is where the XNU kernel collection travels, past the
+            # stock vbmeta, exactly like the Android payload on the v2 path.
+            if not args.trailer_offset or not args.partition_size:
+                raise ValueError("--trailer needs --trailer-offset and --partition-size")
+            if len(image) > args.trailer_offset:
+                raise ValueError("boot front overlaps the trailer offset")
+            end = args.trailer_offset + len(trailer)
+            if end > args.partition_size:
+                raise ValueError("trailer reaches the end of the boot partition")
+            padded = bytearray(image)
+            padded.extend(bytes(args.partition_size - len(padded)))
+            padded[args.trailer_offset:end] = trailer
+            image = bytes(padded)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_bytes(image)
         report = {
@@ -58,6 +80,9 @@ def main():
             "kernel_compression": args.compression,
             "kernel_text_offset": 0,
             "live_fdt_sha256": hashlib.sha256(live).hexdigest() if live else None,
+            "trailer": {"bytes": len(trailer),
+                        "sha256": hashlib.sha256(trailer).hexdigest(),
+                        "offset": args.trailer_offset} if trailer else None,
             "ramdisk": "provided" if args.ramdisk else "none",
             "partition_size": args.partition_size,
             "avb_signature": False,

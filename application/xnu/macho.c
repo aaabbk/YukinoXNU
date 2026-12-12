@@ -15,6 +15,53 @@ static int overlaps(lk_u64 a, lk_u64 as, lk_u64 b, lk_u64 bs)
     return as && bs && a < b + bs && b < a + as;
 }
 
+/* One MH_FILESET entry names its own mach_header_64 by vmaddr and by a file
+ * offset into the same image. The kernel entry is an ordinary MH_EXECUTE header
+ * flagged MH_DYLIB_IN_CACHE: without that flag XNU ignores the collection and
+ * computes a slide against the wrong link address. Its first load command must
+ * be the __TEXT segment that begins at the entry's vmaddr, because XNU derives
+ * the slide as (header - first segment vmaddr). The entry PC comes from the
+ * entry's own LC_UNIXTHREAD, not from the outer header. */
+static int same_text(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+static int fileset_kernel(const unsigned char *data, lk_u64 size, lk_u64 fileoff,
+                          lk_u64 vmaddr, lk_u64 *pc)
+{
+    if (!pc || !fits(fileoff, 32, size)) return LK_XNU_INVALID;
+    const unsigned char *header = data + fileoff;
+    if (lk_read_le32(header) != 0xfeedfacf || lk_read_le32(header + 4) != 0x0100000c ||
+        lk_read_le32(header + 12) != 2 || !(lk_read_le32(header + 24) & 0x80000000U) ||
+        lk_read_le32(header + 28)) return LK_XNU_INVALID;
+    lk_u32 commands = lk_read_le32(header + 16), bytes = lk_read_le32(header + 20);
+    if (!commands || commands > 1024 || (bytes & 7) || !fits(32, bytes, size - fileoff))
+        return LK_XNU_INVALID;
+    const unsigned char *first = header + 32;
+    if (lk_read_le32(first) != 0x19 || lk_read_le32(first + 4) < 72 ||
+        lk_read_le64(first + 24) != vmaddr || lk_read_le64(first + 40) != fileoff)
+        return LK_XNU_INVALID;
+    lk_u64 cursor = 32, end = 32ULL + bytes;
+    int found = 0;
+    for (lk_u32 i = 0; i < commands; ++i) {
+        if (!fits(cursor, 8, end)) return LK_XNU_INVALID;
+        const unsigned char *cmd = header + cursor;
+        lk_u32 kind = lk_read_le32(cmd), length = lk_read_le32(cmd + 4);
+        if (length < 8 || (length & 7) || !fits(cursor, length, end)) return LK_XNU_INVALID;
+        if (kind == 0x5) { /* LC_UNIXTHREAD, ARM_THREAD_STATE64 = flavor 6/68 */
+            if (length != 288 || lk_read_le32(cmd + 8) != 6 || lk_read_le32(cmd + 12) != 68)
+                return LK_XNU_INVALID;
+            if (found) return LK_XNU_INVALID;
+            *pc = lk_read_le64(cmd + 272);
+            found = 1;
+        }
+        cursor += length;
+    }
+    return (cursor == end && found) ? LK_XNU_OK : LK_XNU_INVALID;
+}
+
 static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *image)
 {
     if (!data || size < 32 || size > LK_XNU_MAX_IMAGE) return LK_XNU_INVALID;
@@ -26,7 +73,10 @@ static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *
     if (lk_read_le32(data) != 0xfeedfacf || lk_read_le32(data + 4) != 0x0100000c ||
         (subtype != 0 && (subtype & 0x00ffffff) != 2)) return LK_XNU_UNSUPPORTED;
     lk_u32 type = lk_read_le32(data + 12);
-    if (type != 2 && type != 5) return LK_XNU_UNSUPPORTED; /* EXECUTE/PRELOAD */
+    /* 2 EXECUTE, 5 PRELOAD (static prelinked kernel), 12 FILESET (a kernel
+     * collection: the outer header spans the whole image and the kernel is one
+     * entry inside it). */
+    if (type != 2 && type != 5 && type != 12) return LK_XNU_UNSUPPORTED;
     lk_u32 commands = lk_read_le32(data + 16), bytes = lk_read_le32(data + 20);
     if (!commands || commands > 1024 || bytes & 7 || !fits(32, bytes, size) ||
         lk_read_le32(data + 28)) return LK_XNU_INVALID;
@@ -112,13 +162,63 @@ static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *
         } else if (kind == 0x32) {
             if (length < 24 || length != 24ULL + (lk_u64)lk_read_le32(cmd + 20) * 8)
                 return LK_XNU_INVALID;
+        } else if (kind == 0x80000035) { /* LC_FILESET_ENTRY */
+            /* vmaddr, the file offset of the entry's own mach_header_64, and
+             * the entry identifier stored as an offset into this command. The
+             * entries are checked against the copied segments once the whole
+             * header has been read. */
+            if (length < 40) return LK_XNU_INVALID;
+            lk_u32 name_at = lk_read_le32(cmd + 24);
+            if (name_at < 32 || name_at >= length) return LK_XNU_INVALID;
+            lk_u32 end_of_name = name_at;
+            while (end_of_name < length && cmd[end_of_name]) ++end_of_name;
+            if (end_of_name == length) return LK_XNU_INVALID;
         } else {
-            /* Reject fixups, dyld bindings, filesets, encrypted/compressed
-             * containers and unknown execution requirements. Never jump with
-             * raw chained pointers still in the image. */
+            /* Reject dyld bindings, encrypted/compressed containers and unknown
+             * execution requirements. Never jump with unapplied chained
+             * pointers still in an MH_EXECUTE image. */
             return LK_XNU_UNSUPPORTED;
         }
         cursor += length;
+    }
+    if (type == 12) {
+        /* A collection is copied whole, so every entry only has to land inside
+         * the copied segments. Its chained fixups belong to the collection and
+         * are applied by XNU itself with its own PAC keys (kernel_collection_slide
+         * in osfmk/arm/arm_init.c); rebasing them here would apply the values
+         * twice and cannot sign the authenticated pointers. */
+        lk_u64 kernel_vmaddr = 0, kernel_fileoff = 0;
+        lk_u32 kernels = 0, at = 32;
+        for (lk_u32 i = 0; i < commands; ++i) {
+            const unsigned char *cmd = data + at;
+            lk_u32 kind = lk_read_le32(cmd), length = lk_read_le32(cmd + 4);
+            if (kind == 0x80000035) {
+                lk_u64 vmaddr = lk_read_le64(cmd + 8), fileoff = lk_read_le64(cmd + 16);
+                const char *name = (const char *)(cmd + lk_read_le32(cmd + 24));
+                int inside = 0;
+                for (lk_u32 j = 0; j < image->count; ++j) {
+                    const struct lk_xnu_segment *segment = &image->segments[j];
+                    /* Entry headers live in the read-only __PRELINK_TEXT
+                     * segment, so coverage is about mapping, not execute
+                     * permission; the entry PC is checked separately. */
+                    if (vmaddr >= segment->address &&
+                        vmaddr - segment->address < segment->size) { inside = 1; break; }
+                }
+                if (!inside || !fits(fileoff, 32, size)) return LK_XNU_INVALID;
+                if (same_text(name, "com.apple.kernel")) {
+                    if (kernels++) return LK_XNU_INVALID;
+                    kernel_vmaddr = vmaddr;
+                    kernel_fileoff = fileoff;
+                }
+            }
+            at += length;
+        }
+        if (kernels != 1) return LK_XNU_INVALID;
+        int kernel_status = fileset_kernel(data, size, kernel_fileoff, kernel_vmaddr, &image->entry);
+        if (kernel_status) return kernel_status;
+        image->fileset = 1;
+        image->fixups_offset = image->fixups_size = 0;
+        entry_seen = 1;
     }
     if (cursor != end || !entry_seen || !image->count || (image->entry & 3)) return LK_XNU_INVALID;
     image->header_address = lowest;
@@ -284,6 +384,7 @@ int lk_xnu_load_with_tail(const void *source, lk_u64 source_size, struct lk_memo
     int fixups = lk_xnu_apply_fixups(source, source_size, &image, physical_base);
     if (fixups < 0) return boot->status = fixups;
     boot->fixups = (lk_u64)fixups;
+    boot->fileset = image.fileset;
     boot->physical_base = physical_base;
     boot->size = image.size;
     boot->entry = physical_base + (image.entry - image.virtual_base);

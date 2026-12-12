@@ -42,8 +42,12 @@ def pack(kernel, ramdisk=b"", command_line="-v keepsyms=1"):
     # is copied verbatim, so both subtypes are accepted here and the loader is
     # the component that decides whether the CPU can run it.
     arm = (magic, cpu) == (0xfeedfacf, 0x0100000c)
-    if not arm or (subtype != 0 and (subtype & 0x00ffffff) != 2) or kind not in (2, 5):
-        raise ValueError("plain ARM64/ARM64E Mach-O required; compressed or fileset inputs unsupported")
+    # 12 = MH_FILESET: a kernel collection is copied verbatim like any other
+    # Mach-O; the loader accepts it and leaves the collection's chained fixups
+    # to XNU, which rebases and signs them with its own PAC keys.
+    if not arm or (subtype != 0 and (subtype & 0x00ffffff) != 2) or kind not in (2, 5, 12):
+        raise ValueError("plain ARM64/ARM64E Mach-O or MH_FILESET required; "
+                         "compressed or encrypted inputs unsupported")
     if len(ramdisk) > 128 * 1024 * 1024:
         raise ValueError("RAM disk exceeds 128 MiB")
     command = command_line.encode("ascii")

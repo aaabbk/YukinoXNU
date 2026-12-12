@@ -6,8 +6,10 @@ struct lk_fdt;
 struct lk_adt_writer;
 struct lk_xnu_trace_config;
 
-/* Plain, already linked ARM64 Mach-O only. Compressed kernelcaches, arm64e,
- * filesets and unresolved relocations must be handled before this interface.
+/* Already linked ARM64 Mach-O: MH_EXECUTE/MH_PRELOAD and MH_FILESET kernel
+ * collections. Compressed kernelcaches, arm64e capability mismatches and
+ * unresolved relocations must be handled before this interface. A collection's
+ * chained fixups are XNU's job (osfmk/arm/arm_init.c), never the loader's.
  * Constants describe our bounded loader, not MT6985 physical addresses. */
 #define LK_XNU_MAX_SEGMENTS 32U
 #define LK_XNU_MAX_IMAGE (512ULL * 1024 * 1024)
@@ -32,6 +34,8 @@ struct lk_xnu_image {
     /* LC_DYLD_CHAINED_FIXUPS payload, a file range in the source image. */
     lk_u64 fixups_offset, fixups_size;
     lk_u32 count;
+    /* MH_FILESET: the image is a kernel collection and fixups are deferred. */
+    int fileset;
     struct lk_xnu_segment segments[LK_XNU_MAX_SEGMENTS];
 };
 struct lk_xnu_boot {
@@ -41,6 +45,7 @@ struct lk_xnu_boot {
     const char *unavailable;
     lk_u64 virtual_base, allocation_size, memory_size;
     lk_u64 args, adt, ramdisk, ramdisk_size, stack_top;
+    int fileset; /* Kernel collection: XNU rebases and signs it itself. */
     lk_u32 adt_size;
     int ready;
 };

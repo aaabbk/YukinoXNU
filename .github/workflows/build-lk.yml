@@ -204,6 +204,7 @@ jobs:
           ./build.sh RE6022L1 debug -j"$(nproc)" --xnu-bootstrap
           --xnu-bundle out/RE6022L1/xnu-ufs-root.bin
           --set BOOT_IMAGE_SUFFIX=-xnu
+          --set XNU_COLLECTION=1
           --target all --target boot-v4
 
       - name: Show the kernel receipt

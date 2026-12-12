@@ -600,3 +600,26 @@ void re6022l1_android_probe_run(void)
         lk_puts("YukinoXNU: ufs read boot_a header ok\n");
     }
 }
+
+/* XNU kernel-collection trailer.
+ *
+ * A prelinked collection is tens of megabytes, so it cannot ride in the boot
+ * image front (which has to end before the stock vbmeta). build/pack-boot-v4.py
+ * writes it past the front at the offset build/lk.mk hands it, and this reader
+ * pulls it back through the same inherited UFS stack the probe just proved.
+ * Compiling without LK_XNU_COLLECTION_OFFSET leaves the weak default in place,
+ * so an ordinary image never touches the controller on the XNU path.
+ */
+#ifndef LK_XNU_COLLECTION_OFFSET
+#define LK_XNU_COLLECTION_OFFSET 0ULL
+#endif
+
+int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
+{
+    if (!LK_XNU_COLLECTION_OFFSET) return -1;
+    if (!probed) re6022l1_android_probe_run();
+    if (ufs_init_error < 0 || !ufs_part_first || !disk.read || !disk.size) return -1;
+    if (!bytes || bytes > LK_UFS_DMA_BYTES) return -2;
+    lk_u64 at = ufs_part_first * disk.size + LK_XNU_COLLECTION_OFFSET + offset;
+    return lk_block_read_bytes(&disk, at, bytes, out, scratch, sizeof(scratch));
+}

@@ -191,6 +191,14 @@ ANDROID_TRAILER_OFFSET ?= 2097152
 else
 ANDROID_TRAILER_OFFSET ?= 27262976
 endif
+# A prelinked kernel collection is tens of megabytes: it cannot ride in the
+# image front, which has to end before the stock vbmeta. XNU_COLLECTION=1
+# compiles the read-back offset the boot image trailer uses, so the loader
+# prefers a collection over the embedded payload and falls back when absent.
+XNU_COLLECTION ?=
+ifneq ($(strip $(XNU_COLLECTION)),)
+TARGET_FLAGS += -DLK_XNU_COLLECTION_OFFSET=$(ANDROID_TRAILER_OFFSET)ULL
+endif
 # The compiled-in flash trailer offset must match what pack-boot-v2 writes.
 # This must come after the default above: TARGET_FLAGS is expanded into CFLAGS
 # late, but the conditional itself is evaluated here.

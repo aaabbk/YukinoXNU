@@ -320,10 +320,15 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
     /* Proof that the image is handoff-shaped: an MH_EXECUTE kernel links with
      * chained fixups and expects its loader to walk the rebase chains. Zero
      * here for a fixup-carrying kernel means the chains were not applied and
-     * the first data-pointer call will fault. */
-    lk_puts("YukinoXNU: XNU fixups=");
-    lk_putdec(boot->fixups);
-    lk_puts("\n");
+     * the first data-pointer call will fault. An MH_FILESET collection is the
+     * exception: XNU rebases and signs it itself, so the count stays zero on
+     * purpose and the image is not proof of anything until XNU has run. */
+    lk_puts(boot->fileset ? "YukinoXNU: XNU fixups=deferred (fileset)\n"
+                          : "YukinoXNU: XNU fixups=");
+    if (!boot->fileset) {
+        lk_putdec(boot->fixups);
+        lk_puts("\n");
+    }
     boot->memory_size = window;
     boot->args = base + image.size;
     boot->adt = boot->args + LK_XNU_ADT_OFFSET;

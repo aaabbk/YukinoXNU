@@ -976,7 +976,11 @@ static _Noreturn void main_continue(void)
             lk_boot_status.initrd_end - lk_boot_status.initrd_start};
         struct lk_memory_range source = lk_xnu_embedded_payload();
         int embedded = source.size != 0;
-        if (!embedded) source = initrd;
+        /* A prelinked collection does not fit an image front, so it travels in
+         * the boot partition's spare tail and is read back here. The hook is
+         * weak: devices without a trailer answer empty and keep the initrd. */
+        if (!embedded) source = lk_xnu_collection_payload(&memory_map);
+        if (!source.size) source = initrd;
         /* The XNU container may be gzip-compressed, either as the packed
          * initrd or as the embedded .xnu_payload section. ISIZE in the trailer
          * states the byte count before any decode work; the inflated copy
