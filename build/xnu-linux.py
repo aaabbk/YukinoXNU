@@ -773,6 +773,14 @@ def make_options(source, jobs):
         archives = [f"-L{sdk_kernel}", f"-L{sdk_kernel / 'platform'}", "-lfirehose_kernel",
                     *[str(path) for path in found]]
         if REFERENCE_BUILD:
+            # osfmk/device/subrs.c defines memcmp, but under LTO ld64 still
+            # reported the reference from arm_init as "bitcode symbol ... not
+            # compiled in". A CI scan of the objects (nm) showed the definition
+            # sitting in osfmk/RELEASE/subrs.o, so force that object into the
+            # link: a real definition wins over the internalised bitcode one.
+            subrs = OUT / "obj/RELEASE_ARM64_VMAPPLE/osfmk/RELEASE/subrs.o"
+            if subrs.is_file():
+                archives.append(f"-Wl,-force_load,{subrs}")
             # libclang_rt.profile_ios.a is a userland runtime: it references
             # __stderrp and fprintf, and a kernel has no libc to satisfy them.
             # The comparison kernel is never loaded, so two empty definitions
