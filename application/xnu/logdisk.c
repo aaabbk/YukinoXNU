@@ -10,6 +10,10 @@
  * block that the header does not count yet, which reads as "one line short",
  * never as a torn or half-valid log.
  */
+/* The implementation always sees the real prototypes: the header degrades them
+ * to no-ops for the builds that do not link this file (kernel copy, host
+ * inspector), and defining the flag here keeps both views apart. */
+#define LK_XNU_LOGDISK 1
 #include <lk/xnu_logdisk.h>
 #include <lk/memory.h>
 #include <lk/log.h>
