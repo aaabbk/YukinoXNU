@@ -1,0 +1,39 @@
+--- a/osfmk/console/serial_console.c
++++ b/osfmk/console/serial_console.c
+@@ -638,7 +638,15 @@
+ 		 * which is why a panicking boot used to leave a log that ended several
+ 		 * lines before the failure. */
+ 		extern void yukino_bootlog_append(const char *, unsigned);
++		extern void yukino_watchdog_pet(void);
+ 		yukino_bootlog_append(&c, 1);
++		/* Console output means the kernel is making progress, so the same
++		 * byte that reaches the glass also reloads the AP watchdog. The
++		 * loader's contract (a presented frame feeds the dog) ends at the
++		 * jump; from here on the only proof of life is output, and a dense
++		 * stream like kextlog during kext startup must not let the counter
++		 * expire in the middle of loading. */
++		yukino_watchdog_pet();
+ 	}
+ #endif
+ }
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -2069,12 +2069,18 @@
+ }
+ /*********************************************************************
+ *********************************************************************/
++/* The loader arms the AP watchdog before the jump and stops feeding it when
++ * it hands over. Prelinked kexts are parsed here, one call per kext; each one
++ * is progress, so each one reloads the counter. */
++extern "C" void yukino_watchdog_pet(void);
++
+ bool
+ OSKext::initWithPrelinkedInfoDict(
+ 	OSDictionary * anInfoDict,
+ 	bool doCoalescedSlides,
+ 	kc_kind_t type)
+ {
++	yukino_watchdog_pet();
+ 	bool            result              = false;
+ 	OSString      * kextPath            = NULL;                // do not release
+ 	OSNumber      * addressNum          = NULL;                // reused; do not release
