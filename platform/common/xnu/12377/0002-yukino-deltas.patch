@@ -213,10 +213,10 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..57bc371 100644
+index 6799ecf..3ac56fe 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -566,9 +566,51 @@ native_mobile_graphics_load_probe(void)
+@@ -566,9 +566,59 @@ native_mobile_graphics_load_probe(void)
  }
  #endif
  
@@ -241,6 +241,14 @@ index 6799ecf..57bc371 100644
 +		yukino_bootlog_append("\n", 1);
 +	}
 +	(void)yukino_bootlog_flush();
++}
++
++/* skywalk.c 在自己的 TU 里，也要打同一套路标，所以从这里导出一个入口。 */
++extern void yukino_bsd_step_ext(unsigned stage, const char *text);
++void
++yukino_bsd_step_ext(unsigned stage, const char *text)
++{
++	yukino_bsd_step(stage, text);
 +}
 +#endif
 +
@@ -268,7 +276,7 @@ index 6799ecf..57bc371 100644
  	struct uthread *ut;
  	vnode_t init_rootvnode = NULLVP;
  	struct proc_ro_data kernproc_ro_data = {
-@@ -583,17 +625,30 @@ bsd_init(void)
+@@ -583,17 +633,30 @@ bsd_init(void)
  	check_for_failure_injection(XNU_STAGE_BSD_INIT_START);
  #endif
  
@@ -301,7 +309,7 @@ index 6799ecf..57bc371 100644
  
  #if CONFIG_DEV_KMEM
  	bsd_init_kprintf("calling dev_kmem_init\n");
-@@ -603,6 +658,9 @@ bsd_init(void)
+@@ -603,6 +666,9 @@ bsd_init(void)
  	/* Initialize kauth subsystem before instancing the first credential */
  	bsd_init_kprintf("calling kauth_init\n");
  	kauth_init();
@@ -311,7 +319,7 @@ index 6799ecf..57bc371 100644
  
  	/* kernel_task->proc = kernproc; */
  	set_bsdtask_info(kernel_task, (void *)kernproc);
-@@ -664,6 +722,9 @@ bsd_init(void)
+@@ -664,6 +730,9 @@ bsd_init(void)
  	 * Initialize the MAC Framework
  	 */
  	mac_policy_initbsd();
@@ -321,7 +329,7 @@ index 6799ecf..57bc371 100644
  
  #if defined (__i386__) || defined (__x86_64__)
  	/*
-@@ -683,9 +744,46 @@ bsd_init(void)
+@@ -683,9 +752,46 @@ bsd_init(void)
  	 * there are no other BSD threads yet.
  	 */
  	struct session *session0 = session_alloc(kernproc);
@@ -368,7 +376,7 @@ index 6799ecf..57bc371 100644
  
  	/*
  	 * Create process 0.
-@@ -694,6 +792,9 @@ bsd_init(void)
+@@ -694,6 +800,9 @@ bsd_init(void)
  	os_ref_init_mask(&kernproc->p_refcount, P_REF_BITS, &p_refgrp, P_REF_NONE);
  	os_ref_init_raw(&kernproc->p_waitref, &p_refgrp);
  	proc_ref_hold_proc_task_struct(kernproc);
@@ -378,7 +386,7 @@ index 6799ecf..57bc371 100644
  
  	/*
  	 * Make a group and session, then simulate pinsertchild(),
-@@ -707,8 +808,14 @@ bsd_init(void)
+@@ -707,8 +816,14 @@ bsd_init(void)
  
  	LIST_INSERT_HEAD(SESSHASH(0), session0, s_hash);
  	proc_list_unlock();
@@ -393,7 +401,7 @@ index 6799ecf..57bc371 100644
  
  #if DEVELOPMENT || DEBUG
  	if (bootarg_disable_aslr) {
-@@ -725,6 +832,9 @@ bsd_init(void)
+@@ -725,6 +840,9 @@ bsd_init(void)
  	mac_cred_label_associate_kernel(vfs_context0.vc_ucred);
  #endif
  	proc_update_creds_onproc(kernproc, vfs_context0.vc_ucred);
@@ -403,7 +411,7 @@ index 6799ecf..57bc371 100644
  
  	TAILQ_INIT(&kernproc->p_aio_activeq);
  	TAILQ_INIT(&kernproc->p_aio_doneq);
-@@ -742,6 +852,9 @@ bsd_init(void)
+@@ -742,6 +860,9 @@ bsd_init(void)
  	limit0.pl_rlimit[RLIMIT_DATA] = vm_initial_limit_data;
  	limit0.pl_rlimit[RLIMIT_CORE] = vm_initial_limit_core;
  	os_ref_init_count(&limit0.pl_refcnt, &rlimit_refgrp, 1);
@@ -413,7 +421,7 @@ index 6799ecf..57bc371 100644
  
  	smr_init_store(&kernproc->p_limit, &limit0);
  	kernproc->p_stats = &pstats0;
-@@ -752,12 +865,18 @@ bsd_init(void)
+@@ -752,12 +873,18 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling chgproccnt\n");
  	(void)chgproccnt(0, 1);
@@ -432,7 +440,7 @@ index 6799ecf..57bc371 100644
  	bsd_pageable_map = kmem_suballoc(kernel_map,
  	    &bsd_pageable_range.min_address,
  	    (vm_size_t)bsd_pageable_map_size,
-@@ -774,6 +893,9 @@ bsd_init(void)
+@@ -774,6 +901,9 @@ bsd_init(void)
  	 *		the kernel task.
  	 */
  	bsd_init_kprintf("calling bsd_bufferinit\n");
@@ -442,7 +450,7 @@ index 6799ecf..57bc371 100644
  	bsd_bufferinit();
  
  	/*
-@@ -781,10 +903,34 @@ bsd_init(void)
+@@ -781,10 +911,34 @@ bsd_init(void)
  	 */
  	bsd_init_kprintf("calling IOKitInitializeTime\n");
  	IOKitInitializeTime();
@@ -477,7 +485,43 @@ index 6799ecf..57bc371 100644
  #if DEVELOPMENT || DEBUG
  	native_apfs_load_probe();
  	native_mobile_graphics_load_probe();
-@@ -1066,7 +1212,7 @@ bsd_init(void)
+@@ -876,15 +1030,35 @@ bsd_init(void)
+ #endif /* SOCKETS */
+ #if SKYWALK
+ 	bsd_init_kprintf("calling skywalk_init\n");
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		/* 这块板还没有网卡驱动，skywalk 这时只是建缓存、注册 nexus 域，
++		 * 不碰硬件。默认跳过，好让启动继续往 memorystatus / vfs_mountroot
++		 * 走；要查它死在哪一句就带 boot-arg yukino-skywalk=1。 */
++		int run = 0;
++		if (PE_parse_boot_argn("yukino-skywalk", &run, sizeof(run)) && run) {
++			(void) skywalk_init();
++			bsd_init_kprintf("skywalk_init returned\n");
++		} else {
++			bsd_init_kprintf("skywalk skipped (yukino-skywalk=1 to run)\n");
++		}
++	}
++#else
+ 	(void) skywalk_init();
++#endif
+ #endif /* SKYWALK */
+ #if NETWORKING
+ #if NECP
+ 	/* Initialize Network Extension Control Policies */
++	bsd_init_kprintf("calling necp_init\n");
+ 	necp_init();
++	bsd_init_kprintf("necp_init returned\n");
+ #endif
++	bsd_init_kprintf("calling netagent_init\n");
+ 	netagent_init();
++	bsd_init_kprintf("calling net_aop_init\n");
+ 	net_aop_init();
++	bsd_init_kprintf("network init returned\n");
+ #endif /* NETWORKING */
+ 
+ #if CONFIG_FREEZE
+@@ -1066,7 +1240,7 @@ bsd_init(void)
  		if (require_rootauth) {
  			/* enforce sealedness */
  			int autherr = VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, NULL, 0, vfs_context_kernel());
@@ -486,7 +530,7 @@ index 6799ecf..57bc371 100644
  #if defined(XNU_OWNER_ROOT_AUDIT) && XNU_OWNER_ROOT_AUDIT
  			{
  				extern int native_verified_block_root_authorized(dev_t);
-@@ -1089,6 +1235,15 @@ bsd_init(void)
+@@ -1089,6 +1263,15 @@ bsd_init(void)
  #endif
  				native_owner_root_checkpoint(autherr, owner, device);
  			}
@@ -1440,6 +1484,80 @@ index 0000000..051501d
 +#include "yukino_pthread_compat.h"
 +#include "yukino_provider/kern/kern_synch.c"
 +#endif /* YUKINO_EXPERIMENTAL_CLANG */
+diff --git a/bsd/skywalk/core/skywalk.c b/bsd/skywalk/core/skywalk.c
+index b66fdc9..4b27d55 100644
+--- a/bsd/skywalk/core/skywalk.c
++++ b/bsd/skywalk/core/skywalk.c
+@@ -324,17 +324,30 @@ skywalk_fini(void)
+ 	}
+ }
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* 子步路标：skywalk_init() 内部没有别的检查点，卡住时只能靠这几个名字把
++ * 范围缩到某一句。yukino_bsd_step_ext 会写 sticky slot + 持久化日志并立刻
++ * 刷盘，所以盘上最后一行就是死掉的那一步。 */
++extern void yukino_bsd_step_ext(unsigned stage, const char *text);
++#define SKY_MARK(stage, text)   yukino_bsd_step_ext((stage), (text))
++#else
++#define SKY_MARK(stage, text)   do { } while (0)
++#endif
++
+ int
+ skywalk_init(void)
+ {
+ 	int error;
+ 
++	SKY_MARK(0xd0, "Bv sky enter");
++
+ 	VERIFY(!__sk_inited);
+ 
+ 	static_assert(sizeof(kern_packet_t) == sizeof(uint64_t));
+ 	static_assert(sizeof(bitmap_t) == sizeof(uint64_t));
+ 
+ 	sk_log_handle = os_log_create("com.apple.xnu", "skywalk");
++	SKY_MARK(0xd1, "Bw sky oslog");
+ 
+ #if (DEVELOPMENT || DEBUG)
+ 	PE_parse_boot_argn("sk_verbose", &sk_verbose, sizeof(sk_verbose));
+@@ -470,14 +483,18 @@ skywalk_init(void)
+ 
+ 	SK_LOCK();
+ 	skmem_init();
++	SKY_MARK(0xd2, "Bx sky skmem");
+ 	error = nexus_init();
++	SKY_MARK(0xd3, "By sky nexus");
+ 	if (error == 0) {
+ 		error = channel_init();
+ 	}
++	SKY_MARK(0xd4, "Bz sky chan");
+ 	if (error != 0) {
+ 		skywalk_fini();
+ 	}
+ 	SK_UNLOCK();
++	SKY_MARK(0xd5, "Ca sky out");
+ 
+ 	if (error == 0) {
+ #if (SK_LOG || DEVELOPMENT || DEBUG)
+@@ -488,8 +505,11 @@ skywalk_init(void)
+ #endif /* (SK_LOG || DEVELOPMENT || DEBUG) */
+ 
+ 		netns_init();
++		SKY_MARK(0xd6, "Cb sky netns");
+ 		protons_init();
++		SKY_MARK(0xd7, "Cc sky proto");
+ 		flowidns_init();
++		SKY_MARK(0xd8, "Cd sky flowid");
+ 
+ #if (DEVELOPMENT || DEBUG)
+ 		skywalk_self_tests();
+@@ -498,6 +518,7 @@ skywalk_init(void)
+ #endif /* DEVELOPMENT || DEBUG */
+ 	}
+ 
++	SKY_MARK(0xd9, "Ce sky done");
+ 	return error;
+ }
+ 
 diff --git a/bsd/sys/fsctl.h b/bsd/sys/fsctl.h
 index 4fcc5e6..7bbe5e4 100644
 --- a/bsd/sys/fsctl.h
