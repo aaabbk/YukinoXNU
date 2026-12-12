@@ -4316,6 +4316,28 @@ index 2254a39..ed0aadc 100644
  }
 -#endif /* !defined(APPLE_ARM64_ARCH_FAMILY) */
 +#endif /* !defined(APPLE_ARM64_ARCH_FAMILY) || defined(VMAPPLE) */
+diff --git a/osfmk/arm/model_dep.c b/osfmk/arm/model_dep.c
+index be2252c..495c2fb 100644
+--- a/osfmk/arm/model_dep.c
++++ b/osfmk/arm/model_dep.c
+@@ -1013,6 +1013,17 @@ void
+ paniclog_flush()
+ {
+ 	unsigned int panicbuf_length = 0;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		/* The console mirror already holds the panic text by the time the
++		 * platform commits its own panic region, so commit ours here too: the
++		 * last thing on disk then matches the last thing on the glass. The
++		 * call sits after the banner is printed, so a slow storage write
++		 * cannot hide the text from the screen. */
++		extern int yukino_bootlog_flush(void);
++		(void)yukino_bootlog_flush();
++	}
++#endif
+ 
+ 	panicbuf_length = (unsigned int)(debug_buf_ptr - gPanicBase);
+ 	if (!debug_buf_ptr || !panicbuf_length) {
 diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
 index e3769ff..ac76388 100644
 --- a/osfmk/arm/pmap/pmap.c
@@ -6296,7 +6318,7 @@ index 0db4600..f30fa2d 100644
  osfmk/arm64/monotonic_arm64.c           optional config_cpu_counters
  osfmk/arm64/cpc_arm64.c                 optional config_cpu_counters
 diff --git a/osfmk/console/serial_console.c b/osfmk/console/serial_console.c
-index 7784e72..2a50572 100644
+index 7784e72..826098a 100644
 --- a/osfmk/console/serial_console.c
 +++ b/osfmk/console/serial_console.c
 @@ -248,6 +248,9 @@ get_cons_ops_index(void)
@@ -6315,6 +6337,24 @@ index 7784e72..2a50572 100644
  	cons_ops[idx].putc(c, poll);
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	if(idx==VC_CONS_OPS && yukino_console_tee_serial())cons_ops[SERIAL_CONS_OPS].putc(c,poll);
++#endif
+ }
+ 
+ /**
+@@ -624,6 +630,17 @@ void
+ console_write_char(char c)
+ {
+ 	console_write(&c, 1);
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		/* Every byte that reaches the glass also belongs in the persistent
++		 * log. printf() is mirrored already, but the panic banner, kdb output
++		 * and the driver diagnostics reach the console through this path only,
++		 * which is why a panicking boot used to leave a log that ended several
++		 * lines before the failure. */
++		extern void yukino_bootlog_append(const char *, unsigned);
++		yukino_bootlog_append(&c, 1);
++	}
 +#endif
  }
  
@@ -6812,10 +6852,10 @@ index 4bfc59a..df8ad8f 100644
  #if CONFIG_CPU_COUNTERS
  		kpc_thread_ast_handler(thread);
 diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
-index c3b6ac2..b1c610d 100644
+index c3b6ac2..0dc9d2e 100644
 --- a/osfmk/kern/debug.c
 +++ b/osfmk/kern/debug.c
-@@ -1257,6 +1257,27 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
+@@ -1257,6 +1257,35 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
  	read_lbr();
  #endif
  
@@ -6835,6 +6875,14 @@ index c3b6ac2..b1c610d 100644
 +			/* 只写第一次：嵌套 panic 不该覆盖凶手，也不该把轨迹日志挤掉 */
 +			yukino_panic_note("%s (caller %lx)", yukino_panic_text,
 +			    panic_caller);
++			/* 同一行也进持久化日志：粘性槽只在菜单里看得见，而日志是
++			 * 事后能贴出来分析的那一份。刷盘在 paniclog_flush() 里做，
++			 * 那时横幅已经上屏，慢写不会把文字藏起来。 */
++			{
++				extern int yukino_bootlog_printf(const char *, ...);
++				(void)yukino_bootlog_printf("PANIC(cpu? caller %lx): %s\n",
++				    panic_caller, yukino_panic_text);
++			}
 +		}
 +		va_end(yukino_panic_args);
 +	}
@@ -6843,7 +6891,7 @@ index c3b6ac2..b1c610d 100644
  	/* For very early panics before XNU serial initialization. */
  	if (PE_kputc == NULL) {
  		char buf[EARLY_PANIC_BUFLEN];
-@@ -2586,6 +2607,12 @@ __attribute__((noinline, noreturn, used))
+@@ -2586,6 +2615,12 @@ __attribute__((noinline, noreturn, used))
  void
  unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
  {
