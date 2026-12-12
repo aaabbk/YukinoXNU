@@ -721,20 +721,28 @@ def make_options(source, jobs):
         # for them instead of naming a path.
         libs = sorted(Path(resource).rglob("libclang_rt*.a"))
 
-        def pick(*keys):
+        def pick(predicate):
             for candidate in libs:
-                if all(key in candidate.name for key in keys):
+                if predicate(candidate.name):
                     return candidate
             return None
 
-        builtins = pick("builtins", "ios") or pick("builtins", "arm64") or pick("builtins")
+        # Xcode ships the Darwin builtins either as libclang_rt.builtins_ios.a or
+        # as the umbrella libclang_rt.ios.a; the simulator variants must not be
+        # linked into an arm64 device kernel.
+        builtins = (pick(lambda n: "builtins" in n and "ios" in n and "sim" not in n)
+                    or pick(lambda n: n in ("libclang_rt.ios.a", "libclang_rt.arm64_ios.a"))
+                    or pick(lambda n: n.endswith("_ios.a") and "sim" not in n
+                            and not any(k in n for k in ("san", "fuzzer", "profile", "abi"))))
         if builtins is None:
-            names = ", ".join(sorted({p.name for p in libs})[:20])
+            names = ", ".join(sorted({p.name for p in libs})[:60])
             raise ValueError(f"no compiler-rt builtins under {resource}: {names or 'nothing'}")
         found = [builtins]
-        profile = pick("profile", "ios") or pick("profile")
+        profile = (pick(lambda n: "profile" in n and "ios" in n and "sim" not in n)
+                   or pick(lambda n: n == "libclang_rt.profile_ios.a"))
         if profile is not None:
             found.append(profile)
+        print("compiler-rt: " + " ".join(path.name for path in found), flush=True)
         options["LD_KERNEL_ARCHIVES"] = " ".join(str(path) for path in found)
     if REFERENCE_BUILD:
         # Apple's iOS kernel enables jetsam and the macOS-side doconf run does not
