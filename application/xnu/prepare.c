@@ -253,16 +253,22 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
      * of the loader console. */
     {
         static char tagged[LK_XNU_COMMAND_LINE_SIZE];
-        extern const char *lk_xnu_payload_source;
+        extern int lk_xnu_payload_source;
         extern int lk_xnu_collection_status;
         lk_u32 n = 0;
         const char *text = payload.command_line;
         while (*text && n < sizeof(tagged) - 1) tagged[n++] = *text++;
         const char *tag = " yukino-src=";
         while (*tag && n < sizeof(tagged) - 1) tagged[n++] = *tag++;
-        const char *src = lk_xnu_payload_source ? lk_xnu_payload_source : "unknown";
+        const char *src = "unknown";
+        switch (lk_xnu_payload_source) {
+        case LK_XNU_SOURCE_COLLECTION: src = "collection"; break;
+        case LK_XNU_SOURCE_EMBEDDED:   src = "embedded";   break;
+        case LK_XNU_SOURCE_INITRD:     src = "initrd";     break;
+        default: break;
+        }
         while (*src && n < sizeof(tagged) - 1) tagged[n++] = *src++;
-        if (lk_xnu_payload_source && lk_xnu_payload_source[0] != 'c') {
+        if (lk_xnu_payload_source != LK_XNU_SOURCE_COLLECTION) {
             const char *fail = " yukino-kc-fail=";
             while (*fail && n < sizeof(tagged) - 1) tagged[n++] = *fail++;
             unsigned code = (unsigned)lk_xnu_collection_status;

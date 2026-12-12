@@ -28,4 +28,10 @@ int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes);
  * so the kernel log names it. */
 extern int lk_xnu_collection_status __attribute__((visibility("hidden")));
 /* Which source the loader actually used, published the same way. */
-extern const char *lk_xnu_payload_source __attribute__((visibility("hidden")));
+/* LK_XNU_SOURCE_* below: which source the loader used, as an id so no string
+ * literal address is stored in .data. */
+#define LK_XNU_SOURCE_UNKNOWN 0
+#define LK_XNU_SOURCE_COLLECTION 1
+#define LK_XNU_SOURCE_EMBEDDED 2
+#define LK_XNU_SOURCE_INITRD 3
+extern int lk_xnu_payload_source __attribute__((visibility("hidden")));

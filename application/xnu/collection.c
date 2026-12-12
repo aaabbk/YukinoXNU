@@ -35,7 +35,10 @@
  * reference, and the loader's linker script forbids GOT entries (it has no
  * dynamic relocator). */
 __attribute__((visibility("hidden"))) int lk_xnu_collection_status = 1;
-__attribute__((visibility("hidden"))) const char *lk_xnu_payload_source = "unknown";
+/* An integer, not a char*: a pointer initialised with a string literal is an
+ * R_AARCH64_ABS64 relocation, and check-image.py forbids absolute pointers
+ * (the loader runs from a fixed physical base with no relocator). */
+__attribute__((visibility("hidden"))) int lk_xnu_payload_source;
 
 __attribute__((weak)) int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
 {

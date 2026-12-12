@@ -983,11 +983,11 @@ static _Noreturn void main_continue(void)
         struct lk_memory_range source = lk_xnu_collection_payload(&memory_map);
         int embedded = 0;
         if (source.size) {
-            lk_xnu_payload_source = "collection";
+            lk_xnu_payload_source = LK_XNU_SOURCE_COLLECTION;
         } else {
             source = lk_xnu_embedded_payload();
             embedded = source.size != 0;
-            lk_xnu_payload_source = embedded ? "embedded" : "initrd";
+            lk_xnu_payload_source = embedded ? LK_XNU_SOURCE_EMBEDDED : LK_XNU_SOURCE_INITRD;
         }
         if (!source.size) source = initrd;
         /* The XNU container may be gzip-compressed, either as the packed
