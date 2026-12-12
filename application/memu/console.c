@@ -1,4 +1,12 @@
 #include <lk/memu.h>
+
+/* 菜单上的诊断块（状态行 + 轨迹 + 开机计数）默认关闭：从 v56 起内核把每个
+ * 检查点都写进 `xnu` 分区的持久化日志，复位后读盘即可，菜单不需要再画。
+ * 需要现场看的时候用 -DLK_MENU_DIAG=1 重新打开。
+ * panic 那一行始终保留：panic 不进持久化日志，它是唯一还依赖屏幕的证据。 */
+#ifndef LK_MENU_DIAG
+#define LK_MENU_DIAG 0
+#endif
 #include <lk/log.h>
 #include <lk/platform.h>
 #include <lk/simplefb.h>
@@ -117,9 +125,17 @@ static void draw_menu(struct lk_memu *menu)
      * 总高和原来的 (5 记录行 + 8 轨迹 + 2 panic + 1) 一样，所以整块依然落在
      * H-114..H-30 那条黑色提示遮罩之上；只是把 5 行十六进制记录换成了
      * 更有用的轨迹行和一行固定状态。 */
+#if LK_MENU_DIAG
     const lk_u32 trace_rows = 11;
+#else
+    const lk_u32 trace_rows = 0;
+#endif
     const lk_u32 panic_rows = 2;
+#if LK_MENU_DIAG
     const lk_u32 need = 1 + 1 + trace_rows + panic_rows + 1;
+#else
+    const lk_u32 need = panic_rows;
+#endif
     const lk_u32 first = fb->rows > band_rows + need ? fb->rows - band_rows - need : 0;
     const char *boot = lk_platform_boot_note_text();
     /* Paint the block's own background first. The page underneath carries the
@@ -132,9 +148,12 @@ static void draw_menu(struct lk_memu *menu)
     lk_u32 record_first = first;
     if (row_h) {
         const char *panic = lk_platform_previous_panic();
+#if LK_MENU_DIAG
         const char *status = lk_platform_previous_status();
         const char *trace = lk_platform_previous_trace();
+#endif
         draw_panic(fb, panic, first, panic_rows);
+#if LK_MENU_DIAG
         /* 固定状态行（存储自检结论）单独占一行，永远可见。 */
         if (status && status[0]) {
             char line[LK_FB_SCROLL_COLUMNS + 1];
@@ -150,10 +169,16 @@ static void draw_menu(struct lk_memu *menu)
         }
         draw_trace(fb, trace, first + panic_rows + 1, trace_rows);
         record_first = first + panic_rows + 1 + trace_rows + 1;
+#endif
     }
+#if LK_MENU_DIAG
     fb->column = 0;
     fb->row = record_first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
+#else
+    (void)boot;
+    (void)record_first;
+#endif
     /* 十六进制路标环（k0..k2）不再画：轨迹文字行已经带可读名字，行数要留给
      * 它们。ring 仍然留在槽页里，需要时可以用 read-xnu-log.sh 之外的调试
      * 手段读出来。 */

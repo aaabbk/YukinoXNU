@@ -2167,10 +2167,10 @@ index 5e28090..5fdb090 100644
  		while (root) {
  			if (root->metaCast(ioblockstoragedriverClass)) {
 diff --git a/iokit/Kernel/IOStartIOKit.cpp b/iokit/Kernel/IOStartIOKit.cpp
-index 95553a0..339d82e 100644
+index 95553a0..e8de9f0 100644
 --- a/iokit/Kernel/IOStartIOKit.cpp
 +++ b/iokit/Kernel/IOStartIOKit.cpp
-@@ -69,6 +69,12 @@ SECURITY_READ_ONLY_LATE(static IOPlatformExpertDevice*) gRootNub;
+@@ -69,22 +69,62 @@ SECURITY_READ_ONLY_LATE(static IOPlatformExpertDevice*) gRootNub;
  #include <kern/clock.h>
  #include <sys/time.h>
  
@@ -2183,13 +2183,25 @@ index 95553a0..339d82e 100644
  void
  IOKitInitializeTime( void )
  {
-@@ -79,12 +85,39 @@ IOKitInitializeTime( void )
+ 	mach_timespec_t         t;
++	int                     no_rtc = 0;
  
- 	IOService::waitForService(
- 		IOService::resourceMatching("IORTC"), &t );
+ 	t.tv_sec = 30;
+ 	t.tv_nsec = 0;
+ 
+-	IOService::waitForService(
+-		IOService::resourceMatching("IORTC"), &t );
 +#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+	int no_rtc = 0;
-+	PE_parse_boot_argn("yukino-no-rtc", &no_rtc, sizeof(no_rtc));
++	(void)PE_parse_boot_argn("yukino-no-rtc", &no_rtc, sizeof(no_rtc));
++#endif
++	/* yukino-no-rtc=1 时连 IORTC 都不等：这台机器根本没有 RTC 驱动，
++	 * 等 30 秒比 20 秒的看门狗还长，结果只会是"被复位"，真正原因被藏起来。
++	 * v56 的日志最后一行停在 "bsd: calling IOKitInitializeTime" 就是它。 */
++	if (!no_rtc) {
++		IOService::waitForService(
++			IOService::resourceMatching("IORTC"), &t );
++	}
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
 +	if (no_rtc) {
 +		/* Preserve real platform/resource synchronization without waiting for
 +		 * an RTC driver that this bring-up profile does not supply.
