@@ -712,8 +712,15 @@ def make_options(source, jobs):
         # -u alone did not help: ld64 runs the LTO compile before it resolves the
         # non-LTO objects, so the symbol is internalised. An exported symbol is
         # kept in the module regardless of what the bitcode itself references.
+        # Any function that only the non-LTO objects call would be compiled out
+        # of the LTO module the same way _memcmp was, so keep the whole set of
+        # C-runtime helpers the kernel already defines (checked against the
+        # built kernel's symbol table) rather than fixing them one at a time.
+        keep = ("memcmp", "memcpy", "memmove", "memset", "bzero", "bcopy",
+                "strlen", "strcmp", "strncmp", "strlcpy", "strlcat", "memchr", "strchr")
+        exports = "".join(f",-exported_symbol,_{name}" for name in keep)
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
-            "-Wl,-add_split_seg_info,-kernel,-u,_memcmp,-exported_symbol,_memcmp")
+            "-Wl,-add_split_seg_info,-kernel" + exports)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
