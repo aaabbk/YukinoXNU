@@ -228,7 +228,12 @@ def diagnostics(text, limit=200):
         excerpt.append("")
         limit -= 1
         index += len(block)
-    return excerpt or text[-40:]
+    if excerpt:
+        return excerpt
+    # No compiler diagnostic to quote (a tool died before printing one, or the
+    # failure is a make/脚本 error). The last lines of the log name the command,
+    # so keep them line-wise instead of a 40-character tail.
+    return text.splitlines()[-60:]
 
 
 def run(args, log, cwd=ROOT):
