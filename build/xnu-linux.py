@@ -16,6 +16,9 @@ import time
 import urllib.request
 
 IS_DARWIN = platform.system() == "Darwin"
+# Xcode still ships GNU make 3.81, which predates --output-sync (4.0). Passing it
+# stops the build before the first rule runs, so only ask for it on Linux.
+MAKE_SYNC = [] if IS_DARWIN else ["--output-sync=target"]
 # The LTO comparison kernel for XnuPrelink is built by Apple's toolchain: only
 # xcrun's ld64 carries libLTO, and cctools-port is configured without LTO here.
 REFERENCE_BUILD = os.environ.get("YUKINO_XNU_REFERENCE") == "1"
@@ -666,7 +669,7 @@ def make_options(source, jobs):
 
 def make(source, jobs, target):
     options = make_options(source, jobs)
-    run(["make", "-r", "--output-sync=target", "-C", source, f"-j{jobs}",
+    run(["make", "-r", *MAKE_SYNC, "-C", source, f"-j{jobs}",
          *[key + "=" + str(value) for key, value in options.items()], target], "xnu-" + target)
 
 
@@ -736,7 +739,7 @@ def build_kernel(source, jobs):
     # it a build reports the first broken file only, and every fix costs a full
     # round trip to see the next one.
     try:
-        run(["make", "-r", "--output-sync=target", "-C", target, "-f", source / "Makefile", f"-j{jobs}", "-k",
+        run(["make", "-r", *MAKE_SYNC, "-C", target, "-f", source / "Makefile", f"-j{jobs}", "-k",
              *[key + "=" + str(value) for key, value in options.items()], "build_all"], "xnu-kernel")
     except Exception:
         for recipe in sorted(target.rglob("RELEASE/Makefile")):
