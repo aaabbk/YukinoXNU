@@ -26,6 +26,14 @@
  * anyway, only without bounds. */
 #define COLLECTION_CHUNK (1024ULL * 1024)
 
+/* 0 = the collection was handed over, 1 = no hook on this platform,
+ * 2 = the trailer header could not be read, 3 = not a YKKC header,
+ * 4 = implausible byte count, 5 = no RAM for the stream, 6 = claim refused,
+ * 7 = a chunk read failed, 8 = the stream is not gzip. The value travels into
+ * the boot arguments so the kernel log names the failing step. */
+int lk_xnu_collection_status = 1;
+const char *lk_xnu_payload_source = "unknown";
+
 __attribute__((weak)) int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
 {
     (void)offset; (void)out; (void)bytes;
@@ -36,12 +44,15 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
 {
     if (!map) return (struct lk_memory_range){0};
     unsigned char head[COLLECTION_HEADER];
+    lk_xnu_collection_status = 2;
     if (lk_platform_xnu_collection_read(0, head, sizeof head))
         return (struct lk_memory_range){0};
+    lk_xnu_collection_status = 3;
     if (lk_read_le32(head) != COLLECTION_MAGIC ||
         lk_read_le32(head + 4) != COLLECTION_VERSION)
         return (struct lk_memory_range){0};
     lk_u64 bytes = lk_read_le64(head + 8);
+    lk_xnu_collection_status = 4;
     if (bytes < 32 || bytes > COLLECTION_MAX)
         return (struct lk_memory_range){0};
     lk_u64 claim = (bytes + 0xffff) & ~0xffffULL;
@@ -50,8 +61,10 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * the inflate pass maps with caches on) and clear of the live initrd that
      * sits just above it. A cached view of a DMA-written buffer is exactly the
      * aliasing this loader avoids everywhere else. */
+    lk_xnu_collection_status = 5;
     if (lk_memory_find(map, claim, 0x10000, 0x60000000ULL, 0xc0000000ULL, &base))
         return (struct lk_memory_range){0};
+    lk_xnu_collection_status = 6;
     if (lk_memory_claim(map, (struct lk_memory_range){base, claim})) {
         lk_puts("YukinoXNU: kernel collection memory refused\n");
         return (struct lk_memory_range){0};
@@ -61,6 +74,7 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
         lk_u32 chunk = (lk_u32)((bytes - at) > COLLECTION_CHUNK
                                 ? COLLECTION_CHUNK : (bytes - at));
         if (lk_platform_xnu_collection_read(COLLECTION_HEADER + at, stage + at, chunk)) {
+            lk_xnu_collection_status = 7;
             lk_puts("YukinoXNU: kernel collection read failed at ");
             lk_putdec(at);
             lk_puts("\n");
@@ -68,10 +82,12 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
         }
         at += chunk;
     }
+    lk_xnu_collection_status = 8;
     if (stage[0] != 0x1f || stage[1] != 0x8b || stage[2] != 8) {
         lk_puts("YukinoXNU: kernel collection is not a gzip stream\n");
         return (struct lk_memory_range){0};
     }
+    lk_xnu_collection_status = 0;
     lk_puts("YukinoXNU: kernel collection bytes=");
     lk_putdec(bytes);
     lk_puts("\n");

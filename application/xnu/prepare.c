@@ -247,6 +247,35 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
         blocked(boot, status, status == LK_XNU_UNSUPPORTED ? "XNU payload container unsupported; expected YUKXNU01 or Mach-O" :
                                                          "XNU payload container validation failed"); return;
     }
+    /* Name the source and, when the collection was refused, the step that
+     * refused it. The kernel prints its boot arguments, so this one token makes
+     * "which payload ran" a fact in the persistent log instead of a screenshot
+     * of the loader console. */
+    {
+        static char tagged[LK_XNU_COMMAND_LINE_SIZE];
+        extern const char *lk_xnu_payload_source;
+        extern int lk_xnu_collection_status;
+        lk_u32 n = 0;
+        const char *text = payload.command_line;
+        while (*text && n < sizeof(tagged) - 1) tagged[n++] = *text++;
+        const char *tag = " yukino-src=";
+        while (*tag && n < sizeof(tagged) - 1) tagged[n++] = *tag++;
+        const char *src = lk_xnu_payload_source ? lk_xnu_payload_source : "unknown";
+        while (*src && n < sizeof(tagged) - 1) tagged[n++] = *src++;
+        if (lk_xnu_payload_source && lk_xnu_payload_source[0] != 'c') {
+            const char *fail = " yukino-kc-fail=";
+            while (*fail && n < sizeof(tagged) - 1) tagged[n++] = *fail++;
+            unsigned code = (unsigned)lk_xnu_collection_status;
+            char digits[3]; unsigned d = 0;
+            if (!code) code = 0;
+            digits[d++] = (char)('0' + code / 10); digits[d++] = (char)('0' + code % 10);
+            unsigned skip = 0;
+            while (skip < d && digits[skip] == '0' && skip + 1 < d) ++skip;
+            while (skip < d && n < sizeof(tagged) - 1) tagged[n++] = digits[skip++];
+        }
+        tagged[n] = 0;
+        payload.command_line = tagged;
+    }
     struct lk_xnu_image image;
     status = lk_xnu_inspect(payload.kernel, payload.kernel_size, &image);
     if (status) {

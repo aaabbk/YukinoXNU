@@ -23,3 +23,9 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map);
 /* Device hook used by the reader above. `offset` is relative to the trailer
  * start, `bytes` never exceeds one DMA window (2 MiB). */
 int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes);
+/* Why the collection read ended the way it did (0 = handed over, 1 = no hook,
+ * 2..8 = the failing step; see collection.c). Published in the boot arguments
+ * so the kernel log names it. */
+extern int lk_xnu_collection_status;
+/* Which source the loader actually used, published the same way. */
+extern const char *lk_xnu_payload_source;
