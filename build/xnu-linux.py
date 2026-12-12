@@ -726,8 +726,18 @@ def make_options(source, jobs):
             # wants libc (fprintf/__stderrp) and the kernel has no libc, so let
             # those two lookups stay dynamic instead of failing the link.
             extra = ",-undefined,dynamic_lookup"
+        # ld-prime (the default ld in Xcode 16) is the one that internalises the
+        # bitcode memcmp. The classic ld64 has the older, well-tested LTO path,
+        # and UniXNU's own arm64e patch reaches for it too.
+        linker = ""
+        if REFERENCE_BUILD:
+            try:
+                linker = "-fuse-ld=" + subprocess.check_output(
+                    ["xcrun", "--find", "ld-classic"], text=True).strip() + " "
+            except (OSError, subprocess.CalledProcessError):
+                linker = ""
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
-            "-Wl,-add_split_seg_info,-kernel" + exports + extra)
+            linker + "-Wl,-add_split_seg_info,-kernel" + exports + extra)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
