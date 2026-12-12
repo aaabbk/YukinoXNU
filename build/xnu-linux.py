@@ -719,8 +719,15 @@ def make_options(source, jobs):
         keep = ("memcmp", "memcpy", "memmove", "memset", "bzero", "bcopy",
                 "strlen", "strcmp", "strncmp", "strlcpy", "strlcat", "memchr", "strchr")
         exports = "".join(f",-exported_symbol,_{name}" for name in keep)
+        extra = ""
+        if REFERENCE_BUILD:
+            # The comparison kernel is never loaded: it exists so the prelink
+            # matcher can read its symbols and layout. Apple's profile runtime
+            # wants libc (fprintf/__stderrp) and the kernel has no libc, so let
+            # those two lookups stay dynamic instead of failing the link.
+            extra = ",-undefined,dynamic_lookup"
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
-            "-Wl,-add_split_seg_info,-kernel" + exports)
+            "-Wl,-add_split_seg_info,-kernel" + exports + extra)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
