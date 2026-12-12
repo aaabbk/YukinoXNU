@@ -639,7 +639,11 @@ def make_options(source, jobs):
     # wrappers/profile must invalidate objects just like changing the compiler.
     config = native_configuration(str(selected_device()))
     generation = "" if PINNED_SOURCE == "8796" else (" -DYUKINO_XNU_" + PINNED_SOURCE)
-    options["OTHER_CFLAGS"] = (generation +
+    compat = ""
+    if IS_DARWIN:
+        compat = (" -DYUKINO_EXPERIMENTAL_CLANG=1 -include "
+                  + str(ROOT / "build/linux/compiler-compat.h"))
+    options["OTHER_CFLAGS"] = (compat + generation +
                               " -DYUKINO_BUILD_ABI_HASH=" + build_fingerprint()[:16] +
                               " -I" + str(ROOT / "application/include") +
                               " -I" + str(ROOT / "platform/common/include") +
@@ -673,6 +677,9 @@ def make_options(source, jobs):
         # clang reject the whole build_setup step.
         options["HOST_OS_VERSION"] = subprocess.check_output(
             ["sw_vers", "-productVersion"], text=True).strip()
+        # The Linux recipe injects these from build/linux/target-cc.py; xcrun
+        # clang gets no wrapper, so the compat profile has to be spelled out.
+        options["OTHER_CXXFLAGS"] = "-mllvm -disable-atexit-based-global-dtor-lowering"
         options["HOST_SDKROOT_RESOLVED"] = subprocess.check_output(
             ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
         # The reference kernel is never booted; it only has to carry symbols and
