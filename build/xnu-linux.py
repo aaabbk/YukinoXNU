@@ -743,7 +743,13 @@ def make_options(source, jobs):
         if profile is not None:
             found.append(profile)
         print("compiler-rt: " + " ".join(path.name for path in found), flush=True)
-        options["LD_KERNEL_ARCHIVES"] = " ".join(str(path) for path in found)
+        # Overriding this variable drops the default "-L$(SDKROOT)/usr/local/lib/
+        # kernel -lfirehose_kernel", which is where build_firehose() put the
+        # firehose archives. Keep that prefix and append compiler-rt.
+        sdk_kernel = OUT / "sdk/usr/local/lib/kernel"
+        options["LD_KERNEL_ARCHIVES"] = " ".join([
+            f"-L{sdk_kernel}", f"-L{sdk_kernel / 'platform'}", "-lfirehose_kernel",
+            *[str(path) for path in found]])
     if REFERENCE_BUILD:
         # Apple's iOS kernel enables jetsam and the macOS-side doconf run does not
         # pick it up from config/MASTER the way the Linux run does (observed in
