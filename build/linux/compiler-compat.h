@@ -36,7 +36,16 @@ template <class T> struct yukino_pointee<T *> { using type = T; };
 #define __builtin_xnu_types_compatible(A, B) (__builtin_types_compatible_p(A, B))
 #endif
 #else
+#ifdef __cplusplus
+/* Apple clang has the proprietary type builtins, so the C fallback below is
+ * what it would take; but IOLib.h applies YUKINO_POINTEE to void * and
+ * "*void" is an error under -Werror. The C++ form never dereferences. */
+template <class T> struct yukino_pointee;
+template <class T> struct yukino_pointee<T *> { using type = T; };
+#define YUKINO_POINTEE(P) typename yukino_pointee<__typeof__(P)>::type
+#else
 #define YUKINO_POINTEE(P) __typeof__(*(P))
+#endif
 #endif
 #endif
 
