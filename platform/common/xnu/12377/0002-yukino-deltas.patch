@@ -2271,15 +2271,17 @@ index 8ac4bf6..9ac7553 100644
  #include <libkern/c++/OSKext.h>
  #include <libkern/c++/OSBoundedArray.h>
 diff --git a/iokit/Kernel/IOPMrootDomain.cpp b/iokit/Kernel/IOPMrootDomain.cpp
-index 4b42199..820d35c 100644
+index 4b42199..13550e7 100644
 --- a/iokit/Kernel/IOPMrootDomain.cpp
 +++ b/iokit/Kernel/IOPMrootDomain.cpp
-@@ -445,6 +445,42 @@ struct AggressivesRecord {
+@@ -445,6 +445,44 @@ struct AggressivesRecord {
  	uint32_t    value;
  };
  
-+#if defined(YUKINO_EXPERIMENTAL_CLANG)
-+/* Generic Clang cannot reflect record members. These pinned, scalar-only
++#if defined(YUKINO_EXPERIMENTAL_CLANG) && !__has_builtin(__builtin_xnu_type_signature)
++/* Generic Clang cannot reflect record members. Apple's clang has the real
++ * builtins and never instantiates yukino_type_summary, so these specializations
++ * must not be compiled there (the template does not exist). These pinned, scalar-only
 + * records are the only explicit OSData value exceptions; unknown records
 + * remain mixed. Member summaries and sizes fail compilation if they change. */
 +template <> struct yukino_type_summary<AggressivesRecord> {
