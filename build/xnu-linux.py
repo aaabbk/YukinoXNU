@@ -589,10 +589,15 @@ def make_options(source, jobs):
                "ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG": PINNED_ARCH, "YUKINO_NO_KDK": "1",
                "LD_KERNEL_LIBS": "", "BUILD_STATIC_LINK": "0",
                "LDFLAGS_KERNEL_ONLY_CONFIG_RELEASEARM64": "",
-               # The same link shape serves both arches: this loader maps the segments
-               # itself and no kcgen runs, so arm64e needs no -add_split_seg_info.
+               # This loader maps the segments itself and no kcgen runs, so the kernel
+               # stays an MH_EXECUTE with chained fixups. -add_split_seg_info is still
+               # required: XnuPrelink refuses a native image without split-segment
+               # relocation information ("Native image has no split-segment relocation
+               # information"), and that record is what lets the fileset emitter rebase
+               # our segments into a collection. Upstream XNU links arm64e kernels with
+               # it whenever XNU_KERNEL_CHAINED_FIXUPS=1.
                "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64": "-Wl,-kernel,-threaded_starts_section",
-               "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e": "-Wl,-kernel,-threaded_starts_section",
+               "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e": "-Wl,-add_split_seg_info,-kernel,-threaded_starts_section",
                "BUILD_LTO": "0", "BUILD_DSYM": "0", "DO_CTFMERGE": "0", "CTFCONVERT": "", "CTFMERGE": "",
                "CTFINSERT": "", "CTFDUMP": "", "GIT": "git", "SCAN_BUILD": "",
                "MEMORY_SIZE": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
