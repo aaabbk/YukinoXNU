@@ -1,0 +1,47 @@
+name: probe-macos
+
+# Which Apple toolchain pieces a macOS runner exposes. The LTO comparison
+# kernel that XnuPrelink wants has to be built with xcrun (ld64 with LTO);
+# this job answers "does this runner have iig/migcom/unifdef/ld-classic"
+# before any of the Linux build path is ported.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/probe-macos.yml'
+
+jobs:
+  probe:
+    name: Probe macOS toolchain
+    runs-on: macos-14
+    steps:
+      - name: Show the runner and Xcode
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Resolve every tool the XNU build asks for
+        run: |
+          set +e
+          for t in clang clang++ ld ld-classic ld64 mig migcom iig unifdef plutil \
+                   flex bison gm4 m4 python3 dsymutil nm strip lipo otool libtool \
+                   kextsymbol ctfconvert; do
+            p=$(xcrun --find "$t" 2>/dev/null || command -v "$t" 2>/dev/null)
+            printf '%-12s %s\n' "$t" "${p:-MISSING}"
+          done
+
+      - name: Check libLTO for the LTO link
+        run: |
+          set +e
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          tc=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain
+          echo "toolchain: $tc"
+          ls -l "$tc/usr/lib/libLTO.dylib" 2>/dev/null || echo "no libLTO.dylib in toolchain"
+          find "$tc" -name 'libLTO*' -maxdepth 4 2>/dev/null | head -5
+          echo "clang target:"
+          xcrun clang -print-target-triple
+          echo "clang version:"
+          xcrun clang --version | head -2
