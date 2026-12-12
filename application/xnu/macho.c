@@ -96,7 +96,11 @@ static int inspect(const unsigned char *data, lk_u64 size, struct lk_xnu_image *
                 image->fixups_size) return LK_XNU_INVALID;
             image->fixups_offset = lk_read_le32(cmd + 8);
             image->fixups_size = lk_read_le32(cmd + 12);
-        } else if (kind == 0x1d || kind == 0x26 || kind == 0x29 || kind == 0x80000033) {
+        } else if (kind == 0x1d || kind == 0x1e || kind == 0x26 || kind == 0x29 || kind == 0x80000033) {
+            /* 0x1e is LC_SEGMENT_SPLIT_INFO: the ".o" addresses a linker used,
+             * only read when the image is folded into a kernel collection
+             * (XnuPrelink). It is a linkedit_data_command like the four others
+             * here, so the payload is range-checked and otherwise ignored. */
             if (length != 16 || !fits(lk_read_le32(cmd + 8), lk_read_le32(cmd + 12), size))
                 return LK_XNU_INVALID;
         } else if (kind == 0x1b) {
