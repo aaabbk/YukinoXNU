@@ -34,6 +34,23 @@ jobs:
           python3 build/xnu-linux.py reference \
             --device-config devices/realme/RE6022L1/device.mk --jobs 6
 
+      - name: Show the build logs when the kernel fails
+        if: failure()
+        run: |
+          for f in out/RE6022L1/xnu/linux/logs/*.log; do
+            echo "== $f"
+            tail -80 "$f"
+          done
+
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference-logs
+          path: out/RE6022L1/xnu/linux/logs
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Show the receipt
         run: |
           k=out/RE6022L1/xnu/linux/reference-kernel
