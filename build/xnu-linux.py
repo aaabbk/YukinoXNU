@@ -716,14 +716,26 @@ def make_options(source, jobs):
         # variants; fail loudly with the directory listing if the names move.
         resource = subprocess.check_output(
             [options["CC"], "-print-resource-dir"], text=True).strip()
-        libdir = Path(resource) / "lib" / "ios"
-        wanted = ("libclang_rt.builtins_ios.a", "libclang_rt.profile_ios.a",
-                  "libclang_rt.osx.a", "libclang_rt.builtins_arm64_ios.a")
-        found = [str(libdir / name) for name in wanted if (libdir / name).is_file()]
-        if not any("builtins" in name for name in found):
-            listing = ", ".join(sorted(p.name for p in libdir.glob("*.a"))[:20])
-            raise ValueError(f"no compiler-rt builtins in {libdir}: {listing or 'empty'}")
-        options["LD_KERNEL_ARCHIVES"] = " ".join(found)
+        # Xcode 16 keeps the per-platform runtimes somewhere under the resource
+        # directory but the exact subdirectory moves between releases, so search
+        # for them instead of naming a path.
+        libs = sorted(Path(resource).rglob("libclang_rt*.a"))
+
+        def pick(*keys):
+            for candidate in libs:
+                if all(key in candidate.name for key in keys):
+                    return candidate
+            return None
+
+        builtins = pick("builtins", "ios") or pick("builtins", "arm64") or pick("builtins")
+        if builtins is None:
+            names = ", ".join(sorted({p.name for p in libs})[:20])
+            raise ValueError(f"no compiler-rt builtins under {resource}: {names or 'nothing'}")
+        found = [builtins]
+        profile = pick("profile", "ios") or pick("profile")
+        if profile is not None:
+            found.append(profile)
+        options["LD_KERNEL_ARCHIVES"] = " ".join(str(path) for path in found)
     if REFERENCE_BUILD:
         # Apple's iOS kernel enables jetsam and the macOS-side doconf run does not
         # pick it up from config/MASTER the way the Linux run does (observed in
