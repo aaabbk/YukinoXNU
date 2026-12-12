@@ -213,7 +213,7 @@ index ec19ee7..09f4f5a 100644
  
  /* 512 MB (K32) or 2 GB (K64) hard limit on size of the mbuf pool */
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
-index 6799ecf..bb3eedd 100644
+index 6799ecf..aa5a3ac 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
 @@ -566,9 +566,59 @@ native_mobile_graphics_load_probe(void)
@@ -554,6 +554,47 @@ index 6799ecf..bb3eedd 100644
  #endif
  			if (autherr && !owner_authorized) {
  				panic("rootvp not authenticated after mounting");
+@@ -1321,6 +1505,32 @@ static void
+ setconf(void)
+ {
+ 	u_int32_t       flags;
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		/* 本移植没有 IOKit 存储栈。IOFindBSDRoot() 的头一件事是
++		 * waitForMatchingService(IOBSD 资源, 30 s)；等不到之后进
++		 * waitForService(ROOTDEVICETIMEOUT = 120 s)，再失败就
++		 * panic("Failed to mount root device")。两个等待都远大于 LK 的
++		 * 20 s 看门狗，表现就是"卡一下复位"。自家块设备已经 bdevsw_add
++		 * 过，直接把 dev_t 交给 VFS，让 vfs_mountroot() 去试各文件系统。 */
++		extern int yukino_storage_rootdev(dev_t *);
++		dev_t root = 0;
++		int error = yukino_storage_rootdev(&root);
++		if (!error && root != 0) {
++			rootdev = root;
++			strlcpy(rootdevice, "yukino0", sizeof(rootdevice));
++			flags = 0;
++			bsd_init_kprintf("setconf yukino0 dev=0x%x\n",
++			    (unsigned int)rootdev);
++		} else {
++			printf("setconf: yukino_storage_rootdev st=%d; using sd0a\n",
++			    error);
++			rootdev = makedev(6, 0);
++			strlcpy(rootdevice, "sd0a", sizeof(rootdevice));
++			flags = 0;
++		}
++	}
++#else
+ 	kern_return_t   err;
+ 
+ 	err = IOFindBSDRoot(rootdevice, sizeof(rootdevice), &rootdev, &flags);
+@@ -1331,6 +1541,7 @@ setconf(void)
+ 		strlcpy(rootdevice, "sd0a", sizeof(rootdevice));
+ 		flags = 0;
+ 	}
++#endif
+ 
+ #if CONFIG_NETBOOT
+ 	if (flags & 1) {
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 index e9c7160..3eb124b 100644
 --- a/bsd/kern/kern_exec.c
@@ -1666,10 +1707,39 @@ index b8cf563..8a922f9 100644
  {
  	char name[MAXCOMLEN + 1];
 diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
-index 5b038ca..8f374db 100644
+index 5b038ca..e61c027 100644
 --- a/bsd/vfs/vfs_subr.c
 +++ b/bsd/vfs/vfs_subr.c
-@@ -1250,6 +1250,13 @@ vfs_mountroot(void)
+@@ -1199,6 +1199,19 @@ vfs_rootmountalloc(const char *fstypename, const char *devname, mount_t *mpp)
+  */
+ extern int (*mountroot)(void);
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++/* 根挂载是"卡住时最没证据"的一段：每试一个文件系统就打一行，盘上最后一行
++ * 就是最后尝试的 FS 与其错误码，省得下次再靠猜。 */
++#define YUKINO_ROOT_LOG(fmt, ...) do { \
++	extern int yukino_bootlog_printf(const char *, ...); \
++	extern int yukino_bootlog_flush(void); \
++	(void)yukino_bootlog_printf("mnt: " fmt, ## __VA_ARGS__); \
++	(void)yukino_bootlog_flush(); \
++} while (0)
++#else
++#define YUKINO_ROOT_LOG(fmt, ...) do { } while (0)
++#endif
++
+ int
+ vfs_mountroot(void)
+ {
+@@ -1232,6 +1245,8 @@ vfs_mountroot(void)
+ 	}
+ 	if ((error = bdevvp(rootdev, &rootvp))) {
+ 		printf("vfs_mountroot: can't setup bdevvp\n");
++		YUKINO_ROOT_LOG("bdevvp dev=0x%x st=%d\n",
++		    (unsigned int)rootdev, error);
+ 
+ 		KDBG_RELEASE(DBG_MOUNTROOT | DBG_FUNC_END, error, 1);
+ 		return error;
+@@ -1250,12 +1265,21 @@ vfs_mountroot(void)
  
  		mp = vfs_rootmountalloc_internal(vfsp, "root_device");
  		mp->mnt_devvp = rootvp;
@@ -1681,8 +1751,16 @@ index 5b038ca..8f374db 100644
 +			mp->mnt_flag &= ~MNT_RDONLY;
 +#endif
  
++		YUKINO_ROOT_LOG("try %s\n", vfsp->vfc_name);
  		if (vfsp->vfc_mountroot) {
  			error = (*vfsp->vfc_mountroot)(mp, rootvp, ctx);
+ 		} else {
+ 			error = VFS_MOUNT(mp, rootvp, 0, ctx);
+ 		}
++		YUKINO_ROOT_LOG(" %s st=%d\n", vfsp->vfc_name, error);
+ 
+ 		if (!error) {
+ 			if (bdevvp_rootvp != rootvp) {
 diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 index 0168480..056cd05 100644
 --- a/bsd/vm/vm_unix.c
@@ -1954,10 +2032,10 @@ index 69219cc..2ae29c3 100644
  #endif /*SOC_IS_VIRTUALIZED*/
 diff --git a/config/MASTER.arm64.VMAPPLE b/config/MASTER.arm64.VMAPPLE
 new file mode 100644
-index 0000000..337f845
+index 0000000..46b3d55
 --- /dev/null
 +++ b/config/MASTER.arm64.VMAPPLE
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,143 @@
 +#
 +# Mach Operating System
 +# Copyright (c) 1986 Carnegie-Mellon University
@@ -2095,6 +2173,12 @@ index 0000000..337f845
 +# vectors, so the portable ARM implementations are the ones that apply.
 +options   NOS_ARM_ASM			# <nos_arm_asm>
 +options   NOS_ARM_PMAP			# <nos_arm_pmap>
++
++# YukinoXNU bring-up root: mockfs has a vfc_mountroot hook (bsd/vfs/vfs_conf.c),
++# so vfs_mountroot() can mount it last after the real filesystems have declined.
++# Its root is /sbin, /dev and /sbin/launchd backed by the root memory device,
++# which is how bsd_init can reach PID 1 before any storage filesystem exists.
++options   MOCKFS			# <mockfs>
 diff --git a/iokit/DriverKit/IORPC.h b/iokit/DriverKit/IORPC.h
 index 7ffc6b7..9699b1e 100644
 --- a/iokit/DriverKit/IORPC.h

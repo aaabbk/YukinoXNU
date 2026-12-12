@@ -746,6 +746,9 @@ static int initialize_hardware(void)
 /* 发布层：BSD/IOKit 起来以后才做（devfs / bdevsw / 队列线程）。 */
 static int initialize(void)
 {
+    /* 幂等：setconf() 会先要一次 dev_t（根设备），之后的 probe 还会再进来。
+     * bdevsw_add 每次都会分一个新 major，重复注册会让 /dev 里多出设备节点。 */
+    if (storage.device && storage.bmajor > 0) return 0;
     int error=initialize_hardware();
     if(error){ storage.error=error; return error; }
     int virtio=storage.virtio_used;
