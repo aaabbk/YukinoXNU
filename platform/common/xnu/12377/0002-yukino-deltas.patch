@@ -1364,7 +1364,7 @@ index 70b6bcb..2e81df6 100644
  			if (rvalue) {
  				panic("mockfs_fsnode_vnode failed to create fictitious pages for a memory-backed device; rvalue = %d", rvalue);
 diff --git a/bsd/miscfs/mockfs/mockfs_vfsops.c b/bsd/miscfs/mockfs/mockfs_vfsops.c
-index ed8f041..832856d 100644
+index ed8f041..406c59e 100644
 --- a/bsd/miscfs/mockfs/mockfs_vfsops.c
 +++ b/bsd/miscfs/mockfs/mockfs_vfsops.c
 @@ -40,6 +40,9 @@
@@ -1377,7 +1377,7 @@ index ed8f041..832856d 100644
  
  static LCK_GRP_DECLARE(mockfs_mtx_grp, "mockfs-mutex");
  
-@@ -72,6 +75,43 @@ int mockfs_init(__unused struct vfsconf * vfsc);
+@@ -72,6 +75,54 @@ int mockfs_init(__unused struct vfsconf * vfsc);
   *
   * Returns 0 on success, or an error.
   */
@@ -1390,6 +1390,16 @@ index ed8f041..832856d 100644
 +static int
 +mockfs_check_macho(vnode_t rvp)
 +{
++#if defined(YUKINO_MOCKFS_RELAX)
++	/* Bring-up: on this port the root device is the iOS image partition, not a
++	 * Mach-O test payload, so mockfs's "serve the whole device as one
++	 * executable" contract cannot hold and the strict check would keep
++	 * mountroot at EINVAL forever. The mount still gives bsd_init a root vnode
++	 * and the /dev mountpoint it needs; nothing executes the file node. The
++	 * macro is per device so no other product inherits the relaxation. */
++	(void)rvp;
++	return 0;
++#else
 +	buf_t bp = NULL;
 +	uint32_t magic = 0;
 +	int error;
@@ -1416,12 +1426,13 @@ index ed8f041..832856d 100644
 +		buf_brelse(bp);
 +	}
 +	return error;
++#endif /* YUKINO_MOCKFS_RELAX */
 +}
 +
  int
  mockfs_mountroot(mount_t mp, vnode_t rvp, __unused vfs_context_t ctx)
  {
-@@ -85,6 +125,7 @@ mockfs_mountroot(mount_t mp, vnode_t rvp, __unused vfs_context_t ctx)
+@@ -85,6 +136,7 @@ mockfs_mountroot(mount_t mp, vnode_t rvp, __unused vfs_context_t ctx)
  	boolean_t test_image = FALSE;
  	mockfs_mount_t mockfs_mount_data = NULL;
  	dk_memdev_info_t memdev_info;
@@ -3726,7 +3737,7 @@ index 964d522..fa538ed 100644
  # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
  LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
 diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
-index cd73ada..805fcb7 100644
+index cd73ada..0203328 100644
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
 @@ -75,6 +75,9 @@
@@ -3751,7 +3762,29 @@ index cd73ada..805fcb7 100644
  extern uint32_t __thread_starts_sect_start[] __asm("section$start$__TEXT$__thread_starts");
  extern uint32_t __thread_starts_sect_end[]   __asm("section$end$__TEXT$__thread_starts");
  #if defined(HAS_APPLE_PAC)
-@@ -356,19 +364,68 @@ arm_init(
+@@ -301,6 +309,21 @@ arm_slide_rebase_and_sign_image(void)
+ 	 * Initialize slide global here to avoid duplicating this logic in
+ 	 * arm_vm_init()
+ 	 */
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern void yukino_trace_values(unsigned, uint64_t, uint64_t, uint64_t);
++		/* 0xf1 is the payload identity of this boot: a = 1 means the kernel
++		 * found itself inside an MH_FILESET collection (the loader delivered
++		 * the prelinked image and XNU rebased it), a = 0 means it booted as a
++		 * plain MH_EXECUTE. b is the slide just derived, and 0 is the only
++		 * correct value for a fixed-address load, so a non-zero b means the
++		 * loader and the linker disagreed about the load address. Without this
++		 * mark a collection boot and a fallback boot produce identical logs. */
++		yukino_trace_values(0xf1,
++		    kernel_mach_header_is_in_fileset(k_mh) ? 1 : 0,
++		    (uint64_t)slide, 0);
++	}
++#endif
+ 	vm_kernel_slide = slide;
+ }
+ 
+@@ -356,19 +379,68 @@ arm_init(
  	DTEntry chosen = NULL;
  	unsigned int dt_entry_size = 0;
  
@@ -3820,7 +3853,7 @@ index cd73ada..805fcb7 100644
  #if defined(HAS_APPLE_PAC)
  	/* bootstrap cpu process dependent key for kernel has been loaded by start.s */
  	BootCpuData.rop_key = ml_default_rop_pid();
-@@ -376,10 +433,50 @@ arm_init(
+@@ -376,10 +448,50 @@ arm_init(
  #endif /* defined(HAS_APPLE_PAC) */
  
  	PE_init_platform(FALSE, args); /* Get platform expert set up */
@@ -3871,7 +3904,7 @@ index cd73ada..805fcb7 100644
  	wfe_timeout_init();
  
  	configure_misc_apple_boot_args();
-@@ -468,7 +565,13 @@ arm_init(
+@@ -468,7 +580,13 @@ arm_init(
  	}
  #endif
  
@@ -3885,7 +3918,7 @@ index cd73ada..805fcb7 100644
  
  
  	boot_cpu_id = ml_get_boot_cpu_number();
-@@ -500,11 +603,17 @@ arm_init(
+@@ -500,11 +618,17 @@ arm_init(
  	 */
  	thread->machine.preemption_count = 0;
  	cpu_bootstrap();
@@ -3903,7 +3936,7 @@ index cd73ada..805fcb7 100644
  
  	/*
  	 * Initialize the timer callout world
-@@ -512,6 +621,9 @@ arm_init(
+@@ -512,6 +636,9 @@ arm_init(
  	timer_call_init();
  
  	cpu_init();
@@ -3913,7 +3946,7 @@ index cd73ada..805fcb7 100644
  
  	processor_bootstrap();
  
-@@ -579,7 +691,15 @@ arm_init(
+@@ -579,7 +706,15 @@ arm_init(
  	gDramSize = *dram_size;
  	pmap_first_pnum = (ppnum_t)atop(gDramBase);
  
@@ -3929,7 +3962,7 @@ index cd73ada..805fcb7 100644
  
  	if (debug_boot_arg) {
  		patch_low_glo();
-@@ -590,10 +710,24 @@ arm_init(
+@@ -590,10 +725,24 @@ arm_init(
  #endif
  
  	PE_consistent_debug_inherit();
@@ -3954,7 +3987,7 @@ index cd73ada..805fcb7 100644
  	kprintf("kprintf initialized\n");
  
  	serialmode = 0;
-@@ -634,10 +768,137 @@ arm_init(
+@@ -634,10 +783,137 @@ arm_init(
  		(void)switch_to_serial_console(); /* Switch into serial mode from video console */
  		disableConsoleOutput = FALSE;     /* Allow printfs to happen */
  	}
@@ -4092,7 +4125,7 @@ index cd73ada..805fcb7 100644
  
  #if __arm64__
  #if DEBUG
-@@ -646,11 +907,20 @@ arm_init(
+@@ -646,11 +922,20 @@ arm_init(
  #endif
  
  	cpu_machine_idle_init(TRUE);
@@ -4113,7 +4146,7 @@ index cd73ada..805fcb7 100644
  
  #if __arm64__
  	extern bool cpu_config_correct;
-@@ -659,6 +929,9 @@ arm_init(
+@@ -659,6 +944,9 @@ arm_init(
  	}
  
  	ml_map_cpu_pio();
@@ -4123,7 +4156,7 @@ index cd73ada..805fcb7 100644
  
  #if APPLE_ARM64_ARCH_FAMILY
  	configure_late_apple_regs(true);
-@@ -667,6 +940,9 @@ arm_init(
+@@ -667,6 +955,9 @@ arm_init(
  #endif
  
  	cpu_timebase_init(TRUE);
@@ -4133,7 +4166,7 @@ index cd73ada..805fcb7 100644
  
  #if KPERF
  	/* kptimer_curcpu_up() must be called after cpu_timebase_init */
-@@ -679,6 +955,9 @@ arm_init(
+@@ -679,6 +970,9 @@ arm_init(
  	apt_msg_init_cpu();
  #endif
  	fiq_context_init(TRUE);
@@ -4143,7 +4176,7 @@ index cd73ada..805fcb7 100644
  
  
  #if HIBERNATION
-@@ -697,6 +976,9 @@ arm_init(
+@@ -697,6 +991,9 @@ arm_init(
  	 * against string vulnerabilities
  	 */
  	__stack_chk_guard &= ~(0xFFULL << 8);

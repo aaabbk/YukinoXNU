@@ -44,6 +44,11 @@ endif
 # mockfs 的源文件已由 0002 补丁改成 standard（option 解析在这套 Linux 构建里
 # 没把它选上），这里补上 vfs_conf.c 里 "#if MOCKFS" 需要的宏，两边必须一致。
 XNU_PLATFORM_FLAGS += -DMOCKFS=1
+# mockfs serves the whole root device as one executable and refuses anything
+# that is not a Mach-O. This port's root device is the iOS image partition, so
+# the strict check keeps mountroot at EINVAL; the relaxation is per device and
+# only affects the bring-up skeleton.
+XNU_PLATFORM_FLAGS += -DYUKINO_MOCKFS_RELAX=1
 YUKINO_VC_PUSH_EACH_LINE ?= 1
 ifeq ($(YUKINO_VC_PUSH_EACH_LINE),1)
 XNU_PLATFORM_FLAGS += -DYUKINO_VC_PUSH_EACH_LINE=1
