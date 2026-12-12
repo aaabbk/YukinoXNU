@@ -641,19 +641,23 @@ def make_options(source, jobs):
     warnings = "unused-parameter missing-field-initializers unknown-warning-option deprecated-declarations unused-but-set-variable enum-enum-conversion enum-conversion reserved-identifier single-bit-bitfield-constant-conversion null-pointer-subtraction invalid-offsetof gnu-folding-constant reorder-init-list enum-compare deprecated-enum-enum-conversion void-pointer-to-enum-cast void-pointer-to-int-cast pointer-to-int-cast sign-compare c99-designator cast-function-type-strict anon-enum-enum-conversion deprecated-anon-enum-enum-conversion deprecated-volatile"
     options["WARNFLAGS_STD"] = "-Wall -Wextra -Werror " + " ".join("-Wno-" + name for name in warnings.split())
     if IS_DARWIN:
-        # Apple's toolchain: xcrun resolves each name, ld64 carries libLTO, and
-        # there is no Linux wrapper between make and the compiler.
+        # Absolute paths, never "xcrun tool": SETUP/config invokes the lexer as
+        #   env M4=$(HOST_GM4) $(HOST_FLEX) --header-file=...
+        # so a value with a space makes the shell run gm4 with flex's arguments.
+        def tool(name):
+            return subprocess.check_output(["xcrun", "--find", name], text=True).strip()
+        clang, clangxx = tool("clang"), tool("clang++")
         options.update({
-            "CC": "xcrun clang", "CXX": "xcrun clang++", "HOST_CC": "xcrun clang",
-            "HOST_CXX": "xcrun clang++", "MIGCC": "xcrun clang",
-            "PLUTIL": "xcrun plutil", "MIG": "xcrun mig", "MIGCOM": "xcrun migcom",
-            "IIG": "xcrun iig", "UNIFDEF": "xcrun unifdef",
-            "HOST_FLEX": "xcrun flex", "HOST_BISON": "xcrun bison", "HOST_GM4": "xcrun gm4",
-            "HOST_CODESIGN": "/usr/bin/codesign", "HOST_CODESIGN_ALLOCATE": "xcrun codesign_allocate",
-            "DSYMUTIL": "xcrun dsymutil", "GIT": "git",
+            "CC": clang, "CXX": clangxx, "HOST_CC": clang, "HOST_CXX": clangxx, "MIGCC": clang,
+            "PLUTIL": tool("plutil"), "MIG": tool("mig"), "MIGCOM": tool("migcom"),
+            "IIG": tool("iig"), "UNIFDEF": tool("unifdef"),
+            "HOST_FLEX": tool("flex"), "HOST_BISON": tool("bison"), "HOST_GM4": tool("gm4"),
+            # Host tools are not signed; /bin/true ignores the allocate invocation.
+            "HOST_CODESIGN": "/usr/bin/true", "HOST_CODESIGN_ALLOCATE": "/usr/bin/true",
+            "DSYMUTIL": tool("dsymutil"), "GIT": "git",
         })
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
-            options[name.upper()] = "xcrun " + name
+            options[name.upper()] = tool(name)
         # SETUP's host tools link with -mmacosx-version-min=$(HOST_OS_VERSION) and
         # -isysroot $(HOST_SDKROOT); "0" and "/" (the Linux wrapper's values) make
         # clang reject the whole build_setup step.
