@@ -605,14 +605,6 @@ _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
     counter_frequency = lk_cpu_counter_frequency();
     boot_ticks = lk_cpu_ticks();
     lk_platform_stage(5, "counter");
-    /* Early: the loader's boot-image buffer is plain DRAM until the memory
-     * plan claims it, and it answers whether a boot payload can replace the
-     * UFS collection read. */
-    lk_boot_image_scan();
-    lk_puts("YukinoXNU: boot image ");
-    if (lk_boot_image_base()) lk_puthex(lk_boot_image_base());
-    else lk_puts("not-found");
-    lk_puts(lk_boot_image_tail_seen() ? " tail=yes\n" : " tail=no\n");
     lk_puts("YukinoXNU: platform=" LK_SOC_VENDOR " name=" LK_SOC_NAME "\n");
     /* Printed, not only stored in pstore: after a flash the first question is
      * always "is this the image I just built?", and a stamp the eye can read
@@ -902,53 +894,6 @@ lk_u64 lk_boot_uptime_ms(void)
 {
     if (!counter_frequency) return 0;
     return lk_cpu_ticks_to_us(lk_cpu_ticks() - boot_ticks, counter_frequency) / 1000U;
-}
-
-/* Boot image discovery. The stock loader reads boot_a into RAM before it
- * decompresses the kernel slot, but no argument says where that buffer lives,
- * so scan the DRAM window the MTK loaders use. A hit is only trusted together
- * with the marker pack_v4 writes into the spare tail: an old image from a
- * previous boot could sit anywhere, but its tail would not match. */
-#define LK_BOOT_IMAGE_SCAN_BASE 0x40000000ULL
-#define LK_BOOT_IMAGE_SCAN_END  0x60000000ULL
-#define LK_BOOT_IMAGE_SCAN_STEP 0x10000ULL
-/* 64 MiB partition - 4 KiB, the offset pack_v4 stamps with the marker. */
-#define LK_BOOT_IMAGE_MARKER_OFF 0x03fff000ULL
-
-static lk_u64 boot_image_base;
-static int boot_image_tail;
-
-lk_u64 lk_boot_image_base(void) { return boot_image_base; }
-int lk_boot_image_tail_seen(void) { return boot_image_tail; }
-
-static int magic32(lk_u64 address, lk_u32 lo, lk_u32 hi)
-{
-    lk_u32 a = 0, b = 0;
-    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)address, &a)) return -1;
-    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(address + 4), &b)) return -1;
-    return a == lo && b == hi;
-}
-
-void lk_boot_image_scan(void)
-{
-    const lk_u32 tag_lo = 'A' | ('N' << 8) | ('D' << 16) | ('R' << 24);
-    const lk_u32 tag_hi = 'O' | ('I' << 8) | ('D' << 16) | ('!' << 24);
-    const lk_u32 mark_lo = 'Y' | ('K' << 8) | ('B' << 16) | ('O' << 24);
-    const lk_u32 mark_hi = 'O' | ('T' << 8) | ('0' << 16) | ('1' << 24);
-    lk_u64 first = 0;
-    for (lk_u64 at = LK_BOOT_IMAGE_SCAN_BASE; at < LK_BOOT_IMAGE_SCAN_END;
-         at += LK_BOOT_IMAGE_SCAN_STEP) {
-        if (magic32(at, tag_lo, tag_hi) != 1) continue;
-        if (!first) first = at;
-        if (magic32(at + LK_BOOT_IMAGE_MARKER_OFF, mark_lo, mark_hi) == 1) {
-            boot_image_base = at;
-            boot_image_tail = 1;
-            return;
-        }
-    }
-    /* No tail anywhere: report the first image header so the address is still
-     * known, but the tail answer stays "no". */
-    boot_image_base = first;
 }
 
 static _Noreturn void boot_android(void *context)

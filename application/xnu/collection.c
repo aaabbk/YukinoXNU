@@ -172,11 +172,6 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * to have written and resets the chip for. */
     (void)lk_logdisk_hex("kc: base", base);
     (void)lk_logdisk_hex("kc: claim", claim);
-    /* Where the stock loader left boot_a, and whether its spare tail survived
-     * in RAM: that decides whether the collection can travel in the image
-     * instead of being read over this driver. */
-    (void)lk_logdisk_hex("kc: img", lk_boot_image_base());
-    kc_log(0, "img_tail", (lk_u64)lk_boot_image_tail_seen());
     /* Where the read sits on the boot's timeline: a reset at a fixed point in
      * the read and a reset at a fixed point in the boot look the same from the
      * read's own timestamps alone. */
