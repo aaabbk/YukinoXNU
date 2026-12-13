@@ -180,28 +180,9 @@ static void draw_menu(struct lk_memu *menu)
     fb->column = 0;
     fb->row = record_first;
     lk_simplefb_puts(boot ? boot : "prev boot: no record", fb);
-    /* The row above carries the boot counter, which belongs to *this* boot
-     * (lk_platform_boot_cycle runs before the menu) - so an empty slot page
-     * that lost everything still shows "#1" there. The reset reason is the
-     * other half of the same question and comes from the bootloader's
-     * bootconfig, not from DRAM, so it survives the reset that empties the
-     * slots: "wdt" says the counter ran out, anything else says why the SoC
-     * restarted. */
-    {
-        const char *why = lk_bootconfig_reason();
-        if (why && why[0] && record_first) {
-            char line[LK_FB_SCROLL_COLUMNS + 1];
-            const char *head = "reset: ";
-            lk_u32 n = 0;
-            while (head[n]) { line[n] = head[n]; ++n; }
-            for (lk_u32 i = 0; why[i] && n < fb->columns && n < LK_FB_SCROLL_COLUMNS; ++i)
-                line[n++] = why[i];
-            line[n] = 0;
-            fb->column = 0;
-            fb->row = record_first - 1;
-            lk_simplefb_puts(line, fb);
-        }
-    }
+    /* 「reset: <reason>」这行删掉了（2026-12-13）：这台机器每次失败都是自动
+     * 重启，bootloader 记的 PowerKey/reboot 只是"上一轮怎么重启的"，和内核
+     * 死在哪无关，摆在菜单上只会误导判读。要查复位原因时从 bootconfig 读。 */
 #else
     (void)boot;
     (void)record_first;

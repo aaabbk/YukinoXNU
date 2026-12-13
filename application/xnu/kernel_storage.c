@@ -1026,6 +1026,18 @@ void yukino_storage_probe(void)
 {
     int probe=0;
     if (!PE_parse_boot_argn("yukino-storage-probe",&probe,sizeof(probe)) || probe!=1) return;
+    /* bsd_init 里的第二次存储初始化。v102 的日志/菜单把死点夹在 "Bu amfi" 与
+     * "Bv storage probe" 之间，所以这里必须先回答一个问题：进 initialize()
+     * 之前那次 flush 到底成不成。Bs/Bt/Bu 每一行都 flush 过却没有一行上盘，
+     * 说明"日志提交"本身可能在 bsd_init 之后就坏了 —— f= 就是这次 flush 的
+     * 返回值，它进粘性页（菜单可见）也进日志环。 */
+    extern int yukino_bootlog_flush(void);
+    extern int yukino_bootlog_ready(void);
+    extern void yukino_trace_log(const char *fmt, ...);
+    int f = yukino_bootlog_ready() ? yukino_bootlog_flush() : -100;
+    yukino_trace_log("P1 init in f=%d\n", f);
     int error=initialize(); storage.error=error;
+    yukino_trace_log("P2 init out=%d\n", error);
     printf("YukinoXNU: storage probe status=%d\n",error);
+    yukino_trace_log("P3 probe done\n");
 }

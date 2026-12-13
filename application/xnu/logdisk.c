@@ -125,8 +125,12 @@ int lk_logdisk_tail_text(const char *text, lk_u32 bytes)
     if (bytes > BOOTLOG_BLOCK) bytes = BOOTLOG_BLOCK;
     memset(log_block, 0, sizeof(log_block));
     for (lk_u32 i = 0; i < bytes; ++i) log_block[i] = (unsigned char)text[i];
-    return lk_platform_log_write((lk_u64)(log_capacity - BOOTLOG_BLOCK),
-                                 log_block, BOOTLOG_BLOCK);
+    const lk_u64 last = (lk_u64)(log_capacity - BOOTLOG_BLOCK);
+    int error = lk_platform_log_write(last, log_block, BOOTLOG_BLOCK);
+    /* 再写到倒数第三块：读取端两处都试，某一块被踩也还有一份。 */
+    if (log_capacity >= 4 * BOOTLOG_BLOCK)
+        (void)lk_platform_log_write(last - 2 * BOOTLOG_BLOCK, log_block, BOOTLOG_BLOCK);
+    return error;
 }
 
 int lk_logdisk_line(const char *text)
