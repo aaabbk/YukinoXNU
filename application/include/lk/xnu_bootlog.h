@@ -25,6 +25,9 @@ int yukino_bootlog_start(void);
 /* 安全点主动落盘（挂载前后 / panic 前） */
 int yukino_bootlog_flush(void);
 
+/* 高频输出路径（kext 日志）用：攒够几行或一块就落盘，复位最多丢 3 行 */
+int yukino_bootlog_flush_throttled(void);
+
 /* 是否已经落过盘（诊断用） */
 int yukino_bootlog_ready(void);
 

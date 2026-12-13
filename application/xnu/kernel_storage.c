@@ -917,7 +917,16 @@ void yukino_storage_early_probe(void)
     int parsed=PE_parse_boot_argn("yukino-storage-early",&enabled,sizeof(enabled));
     yukino_trace_log("U0 arg p=%d v=%d\n",parsed,enabled);
     if(!parsed || enabled!=1)return;
-    if(storage.hw_tried){yukino_trace_log("U1 already tried\n");return;}
+    if(storage.hw_tried){
+        /* 第二、三遍：硬件已经初始化过，这里不再碰控制器。但 kext 启动
+         * 全在"探针 arm 完 → bsd_init 建刷盘线程"之间，中间没有线程落盘；
+         * 死在 kext 里就是看门狗热复位，环里没刷的内容全部消失。重入点
+         * 正好是 spllo 之后和 bsd_init 之前，各补刷一次，把这段日志钉在盘上。 */
+        extern int yukino_bootlog_flush(void);
+        extern int yukino_bootlog_ready(void);
+        if(yukino_bootlog_ready())(void)yukino_bootlog_flush();
+        yukino_trace_log("U1 already tried\n");return;
+    }
     storage.hw_tried=1;
     yukino_trace_log("U1 enter\n");
     extern int yukino_bootlog_allow_thread;

@@ -196,6 +196,25 @@ int yukino_bootlog_flush(void)
     return flush_pending(1);
 }
 
+/* 高频输出路径（kext 日志）用的节流落盘。
+ *
+ * 为什么需要：Log 窗口 armed 之后，从 arm 到 bsd_init 之间没有刷盘线程
+ * （早期探测把 allow_thread 关了，那时还建不了内核线程）。kext 启动正好
+ * 全落在这段里，而它一死就是看门狗热复位——环里没落盘的内容全丢，盘上
+ * 只剩探针那几行，看起来像"什么都没跑"。
+ *
+ * 为什么不每行都刷：一次 flush 是一个 4 KiB 块的写 + 刷缓存 + 读回校验，
+ * kext 日志几千行会把启动拖成分钟级。每 4 行刷一次（或环里攒满一块），
+ * 复位后最多丢 3 行，足够看清死在哪。 */
+int yukino_bootlog_flush_throttled(void)
+{
+    static unsigned calls;
+    if (!log_started) return EAGAIN;
+    if (++calls < 4 && (unsigned)(ring_head - ring_tail) < BOOTLOG_BLOCK) return 0;
+    calls = 0;
+    return flush_pending(1);
+}
+
 int yukino_bootlog_ready(void)
 {
     return log_started;
