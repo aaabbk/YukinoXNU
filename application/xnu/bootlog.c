@@ -73,7 +73,7 @@ static void ring_append(const char *text, unsigned length)
  * 进环、不再触发落盘，否则会在正在写的 flush 里再开一次块写。 */
 static char trace_early[4096];
 static unsigned trace_early_len;
-static int flush_busy;
+static volatile int flush_busy;
 
 int yukino_bootlog_trace(const char *text, unsigned length)
 {
@@ -156,10 +156,9 @@ static int write_header(void)
     return yukino_storage_log_write(0, header, BOOTLOG_HEADER_BYTES);
 }
 
-static int flush_pending(int force)
+static int flush_pending_unlocked(int force)
 {
     unsigned tail, head, pending;
-    if (!log_started) return EAGAIN;
     for (;;) {
         if (__atomic_exchange_n(&ring_busy, 1, __ATOMIC_ACQ_REL)) return EBUSY;
         tail = ring_tail;
@@ -191,6 +190,22 @@ static int flush_pending(int force)
         __atomic_store_n(&ring_tail, tail, __ATOMIC_RELEASE);
         write_header();                              /* 每块提交一次 cursor */
     }
+}
+
+/* 落盘是块设备写 + header 提交，不能有两个执行者同时进。
+ *
+ * 两个写者确实存在：刷盘线程（bsd_init 里 start_flusher 之后每 500 ms）和
+ * bsd_init 每一步的显式 flush。没有这把锁时两边会各自看到同一段 pending、
+ * 各写一遍 —— v102 的盘上就出现了重复的 `Bs bufinited`/`Bt vfsinit`/`Bu amfi`，
+ * 同时 header 被两边交替写，cursor 落后于正文，读取脚本按 cursor 截断，于是
+ * "后面的日志没了"。 */
+static int flush_pending(int force)
+{
+    if (!log_started) return EAGAIN;
+    if (__atomic_exchange_n(&flush_busy, 1, __ATOMIC_ACQ_REL)) return EBUSY;
+    const int error = flush_pending_unlocked(force);
+    __atomic_store_n(&flush_busy, 0, __ATOMIC_RELEASE);
+    return error;
 }
 
 static void log_worker(void *parameter, wait_result_t result)
@@ -254,12 +269,7 @@ int yukino_bootlog_start_flusher(void)
 
 int yukino_bootlog_flush(void)
 {
-    /* 落盘过程中产生的轨迹行会再调进来：只让最外层真正写盘。 */
-    if (flush_busy) return EBUSY;
-    flush_busy = 1;
-    const int error = flush_pending(1);
-    flush_busy = 0;
-    return error;
+    return flush_pending(1);
 }
 
 /* 高频输出路径（kext 日志）用的节流落盘。
