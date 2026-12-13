@@ -738,6 +738,17 @@ __attribute__((weak)) int lk_platform_watchdog_length(lk_u32 *raw)
     return -1;
 }
 
+__attribute__((weak)) int lk_platform_ufs_command_stats(lk_u32 *ocs, lk_u32 *scsi_status,
+                                                        lk_u32 *retries, lk_u32 *doorbell_us)
+{
+    (void)ocs; (void)scsi_status; (void)retries; (void)doorbell_us;
+    return -1;
+}
+
+__attribute__((weak)) void lk_platform_ufs_log_link(void)
+{
+}
+
 __attribute__((weak)) _Noreturn void lk_platform_reboot(void)
 {
     lk_halt();
@@ -877,6 +888,12 @@ static int stop_secondaries_for_kernel(void)
     }
     lk_puts("YukinoXNU: Android secondaries powered off\n");
     return 0;
+}
+
+lk_u64 lk_boot_uptime_ms(void)
+{
+    if (!counter_frequency) return 0;
+    return lk_cpu_ticks_to_us(lk_cpu_ticks() - boot_ticks, counter_frequency) / 1000U;
 }
 
 static _Noreturn void boot_android(void *context)

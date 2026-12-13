@@ -44,6 +44,11 @@ struct lk_boot_status {
 
 extern volatile struct lk_boot_status lk_boot_status __attribute__((visibility("hidden")));
 
+/* Milliseconds since the loader took over (the counter is initialised in
+ * lk_main). Long-running paths print this next to their own elapsed time so a
+ * reset can be placed on the boot's timeline, not just on their own. */
+lk_u64 lk_boot_uptime_ms(void) __attribute__((visibility("hidden")));
+
 _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
                       lk_u64 exception_level, lk_u64 sctlr);
 _Noreturn void lk_exception(lk_u64 esr, lk_u64 elr, lk_u64 far);

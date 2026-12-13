@@ -93,6 +93,15 @@ int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
  * the hardware truncated is visible instead of guessed at. Returns -1 when the
  * platform never armed one. */
 int lk_platform_watchdog_length(lk_u32 *raw);
+/* Completion state of the last storage read: overall command status, SCSI
+ * status, retry count and the time spent waiting for the doorbell. A read that
+ * is slow per byte and a read that is retrying look identical from the caller;
+ * these four words separate them. Returns -1 without a storage stack. */
+int lk_platform_ufs_command_stats(lk_u32 *ocs, lk_u32 *scsi_status,
+                                  lk_u32 *retries, lk_u32 *doorbell_us);
+/* One-shot link state of the same controller (auto-hibernate timer, UIC error
+ * codes) as `kc:` lines in the persistent log. */
+void lk_platform_ufs_log_link(void);
 #ifdef LK_DIAGNOSTIC_WATCHDOG
 /* Explicit diagnostic policy, separate from ordinary loader initialization. */
 void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree);

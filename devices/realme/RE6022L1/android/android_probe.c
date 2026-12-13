@@ -739,6 +739,32 @@ int lk_platform_log_flush_mode(void)
     return log_armed ? log_flush : -1;
 }
 
+/* What the last READ command actually did. `execute()` resets retries per
+ * attempt and stores the completion words on the host, so these are the last
+ * command's, not a running total. */
+int lk_platform_ufs_command_stats(lk_u32 *ocs, lk_u32 *scsi_status,
+                                  lk_u32 *retries, lk_u32 *doorbell_us)
+{
+    struct lk_ufs_host *h = device.host;
+    if (!h) return -1;
+    if (ocs) *ocs = h->ocs;
+    if (scsi_status) *scsi_status = h->scsi_status;
+    if (retries) *retries = h->retries;
+    if (doorbell_us) *doorbell_us = h->db_wait_us;
+    return 0;
+}
+
+void lk_platform_ufs_log_link(void)
+{
+    struct lk_ufs_snapshot s;
+    if (lk_ufs_snapshot(&io, &s)) return;
+    (void)lk_logdisk_hex("kc: ahit", s.ahit);
+    (void)lk_logdisk_hex("kc: hcs", s.running);
+    (void)lk_logdisk_hex("kc: uic1", s.uic[0]);
+    (void)lk_logdisk_hex("kc: uic2", s.uic[1]);
+    (void)lk_logdisk_hex("kc: uic3", s.uic[2]);
+}
+
 int lk_platform_log_write(lk_u64 offset, const void *data, lk_u32 bytes)
 {
     if (!log_armed || !disk.write) return -1;

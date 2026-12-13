@@ -18,6 +18,7 @@
 #include <lk/xnu_payload.h>
 #include <lk/xnu_logdisk.h>
 #include <lk/bootconfig.h>
+#include <lk/boot.h>
 #include <lk/memory_map.h>
 #include <lk/endian.h>
 #include <lk/memory.h>
@@ -171,6 +172,11 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * to have written and resets the chip for. */
     (void)lk_logdisk_hex("kc: base", base);
     (void)lk_logdisk_hex("kc: claim", claim);
+    /* Where the read sits on the boot's timeline: a reset at a fixed point in
+     * the read and a reset at a fixed point in the boot look the same from the
+     * read's own timestamps alone. */
+    kc_log(0, "up", lk_boot_uptime_ms());
+    lk_platform_ufs_log_link();
     const lk_u64 read_start = lk_cpu_ticks();
     lk_u64 reported = 0;
     const lk_u64 total_mb = (bytes + MB - 1) / MB;
@@ -202,6 +208,14 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
             int flush_mode = lk_platform_log_flush_mode();
             if (flush_mode >= 0) kc_log(0, "flush", (lk_u64)flush_mode);
         }
+        /* Two runs (v88, v89) died at the same ~76 s into this read, with the
+         * counter armed for 180 s and petted on every chunk, and the reset was
+         * immediate rather than a hang. Either the pets do nothing or the
+         * reset is not this counter. Stop it for the read: surviving past 76 s
+         * proves the loader was resetting itself, dying anyway proves another
+         * timer owns it. enter.c arms the short window again before the jump,
+         * so the kernel still inherits a live watchdog. */
+        kc_log(0, "wdt_off", (lk_u64)(lk_platform_watchdog_disarm() ? 0 : 1));
     }
     lk_u64 logged_mb = 0;
     /* Split the per-MiB cost in two: the read calls and the log line. Without
@@ -233,6 +247,15 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
             n = kc_put_dec(n, line, sizeof(line), bucket_read_us / 1000U);
             n = kc_put(n, line, sizeof(line), " l ");
             n = kc_put_dec(n, line, sizeof(line), bucket_log_us / 1000U);
+            /* Last command's retry count and overall status: a slow link and a
+             * link that keeps retrying produce the same milliseconds. */
+            lk_u32 ocs = 0, status = 0, retries = 0;
+            if (!lk_platform_ufs_command_stats(&ocs, &status, &retries, 0)) {
+                n = kc_put(n, line, sizeof(line), " x ");
+                n = kc_put_dec(n, line, sizeof(line), retries);
+                n = kc_put(n, line, sizeof(line), " e ");
+                n = kc_put_dec(n, line, sizeof(line), ocs);
+            }
             line[n] = 0;
             lk_logdisk_line(line);
             bucket_read_us = 0;
@@ -271,6 +294,9 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
             lk_puts(" MB\n");
         }
     }
+    /* The read is over: put the counter back so a hang in the preparation that
+     * follows still resets into a readable log. */
+    (void)lk_platform_watchdog_arm();
     lk_xnu_collection_status = 8;
     if (magic == COLLECTION_MAGIC_GZIP) {
         if (stage[0] != 0x1f || stage[1] != 0x8b || stage[2] != 8) {
