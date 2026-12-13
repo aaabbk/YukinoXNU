@@ -28,3 +28,5 @@ int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seco
 /* The LENGTH word as read back after the last arm, so a window the hardware
  * truncated can be reported instead of assumed. */
 int mt6989_watchdog_length(lk_u32 *raw);
+/* The MODE word as the bootloader left it, before any arm of ours touched it. */
+int mt6989_watchdog_mode(lk_u32 *raw);

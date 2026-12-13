@@ -93,6 +93,8 @@ int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
  * the hardware truncated is visible instead of guessed at. Returns -1 when the
  * platform never armed one. */
 int lk_platform_watchdog_length(lk_u32 *raw);
+/* WDT_MODE as the bootloader left it, before the loader armed anything. */
+int lk_platform_watchdog_mode(lk_u32 *raw);
 /* Completion state of the last storage read: overall command status, SCSI
  * status, retry count and the time spent waiting for the doorbell. A read that
  * is slow per byte and a read that is retrying look identical from the caller;

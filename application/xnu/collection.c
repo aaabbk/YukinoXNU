@@ -269,6 +269,10 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * Put the window back to a value the field really holds and let the pets
      * keep it alive; a chunk that stalls for 20 s now hands the log back to the
      * next boot instead of hanging. */
+    {
+        lk_u32 mode = 0;
+        if (!lk_platform_watchdog_mode(&mode)) kc_log(0, "wdt_mode", (lk_u64)mode);
+    }
     (void)lk_platform_watchdog_arm();
     {
         lk_u32 raw = 0;

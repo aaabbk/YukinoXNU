@@ -738,6 +738,12 @@ __attribute__((weak)) int lk_platform_watchdog_length(lk_u32 *raw)
     return -1;
 }
 
+__attribute__((weak)) int lk_platform_watchdog_mode(lk_u32 *raw)
+{
+    (void)raw;
+    return -1;
+}
+
 __attribute__((weak)) int lk_platform_ufs_command_stats(lk_u32 *ocs, lk_u32 *scsi_status,
                                                         lk_u32 *retries, lk_u32 *doorbell_us)
 {

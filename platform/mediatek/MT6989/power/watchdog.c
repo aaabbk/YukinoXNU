@@ -7,7 +7,25 @@
  * and the low three bits carry the write key. */
 #define WDT_LENGTH 0x04
 #define WDT_LENGTH_KEY 0x8U
+/* Vendor encoding (本机源码/解压/wdt/mtk_wdt.c): reg = timeout<<11 | 0x8, i.e.
+ * one second is 64 units of 512 ticks at 32.768 kHz. The vendor driver caps the
+ * window at WDT_MAX_TIMEOUT = 31 s, so anything wider than the implemented
+ * field is out of spec: 180 s sets bits above it and leaves the register dirty.
+ * Keep this macro identical to WDT_LENGTH_TIMEOUT((n) << 6). */
 #define WDT_SECONDS(n) ((((lk_u32)(n)) * 64U) << 5 | WDT_LENGTH_KEY)
+/* WDT_MODE bits, same file. The vendor's mtk_wdt_start() clears IRQ_EN and
+ * DUAL_EN when there is no pre-timeout and enables with EN|KEY; AUTO_START is
+ * a bootloader-set bit that keeps the counter running across a stop, which is
+ * why clearing EN alone did not stop the resets in v90/v93. */
+#define WDT_MODE_EN          (1U << 0)
+#define WDT_MODE_EXRST_EN    (1U << 2)
+#define WDT_MODE_IRQ_EN      (1U << 3)
+#define WDT_MODE_AUTO_START  (1U << 4)
+#define WDT_MODE_DUAL_EN     (1U << 6)
+#define WDT_MODE_KEY         0x22000000U
+/* WDT_SWRST(0x14) takes 0x1209; 0x1971 is the WDT_RST(0x08) reload key. */
+#define WDT_SWRST 0x14
+#define WDT_SWRST_KEY 0x1209U
 /* Twenty seconds is the hung-kernel budget, not the boot length any more: the
  * kernel now feeds WDT_RESTART from its own thread (bsd/dev/yukino_storage.c)
  * once the early storage probe runs, so a live kernel never expires and this
@@ -63,11 +81,17 @@ int mt6989_watchdog_reboot(volatile void *mapping, lk_u64 size)
      * classic TOPRGU block, where WDT_SWRST is 0x14 (STATUS is 0x0C, and
      * writing the key there resets nothing). Probe first so a DEVAPC block
      * reports failure instead of aborting the loader. */
-    volatile lk_u32 *swrst = (volatile lk_u32 *)((lk_uptr)mapping + 0x14);
+    volatile lk_u32 *swrst = (volatile lk_u32 *)((lk_uptr)mapping + WDT_SWRST);
     lk_u32 value = 0;
     if (lk_probe_read32(swrst, &value)) return -1;
     if (value == ~(lk_u32)0) return -1;
-    return lk_probe_write32(swrst, 0x1971U);
+    /* 0x1209 is the SWRST key; 0x1971 (the reload key) reset nothing here.
+     * The vendor driver writes it in a loop with a 5 ms delay, so repeat a few
+     * times in case the first store is lost before the reset takes over. */
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        if (!lk_probe_write32(swrst, WDT_SWRST_KEY)) break;
+    }
+    return 0;
 }
 
 int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size)
@@ -87,6 +111,8 @@ int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size)
  * the loader logs it with the collection-read progress. */
 static lk_u32 wdt_length_word;
 static int wdt_length_valid;
+static lk_u32 wdt_mode_before;
+static int wdt_mode_valid;
 
 int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seconds)
 {
@@ -96,37 +122,34 @@ int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seco
     lk_u32 value = 0;
     if (lk_probe_read32(mode, &value)) return -1;
     if (value == ~(lk_u32)0) return -1;
-    /* MODE bit0 with the 0x22 key in the top byte, then reload the counter so
-     * the countdown starts at this call and not at bootloader entry. */
-    if (lk_probe_write32(mode, (value | 1U) | 0x22000000U)) return -1;
-    /* A refused boot parks in wfe and lets the watchdog carry the log into the
-     * next boot; twenty seconds is the budget for reading the screen first.
-     * The old length is reported so the previous setting is known, not guessed. */
+    wdt_mode_before = value;
+    wdt_mode_valid = 1;
+    /* Follow the vendor's mtk_wdt_start() with no pre-timeout: LENGTH first,
+     * then a MODE word that keeps the external-reset configuration the
+     * bootloader chose but clears the dual/pre-timeout and auto-start bits,
+     * then one reload. Order matters only in that the enable is written last. */
     volatile lk_u32 *length = (volatile lk_u32 *)((lk_uptr)mapping + WDT_LENGTH);
-    lk_u32 before = 0;
-    if (!lk_probe_read32(length, &before)) {
-        lk_puts("YukinoXNU: wdt length="); lk_puthex(before);
-        lk_puts(" was_s=");
-        lk_putdec((unsigned)((before >> 5) / 64U));
-        if (!lk_probe_write32(length, WDT_SECONDS(seconds))) {
-            lk_puts(" now_s="); lk_putdec(seconds);
-            /* Read it back: LENGTH is a small field, and a window wider than
-             * it silently becomes a shorter one. The collection read logs
-             * this word, so "the window expired inside a chunk" can be
-             * checked against what the hardware really holds. */
-            lk_u32 after = 0;
-            if (!lk_probe_read32(length, &after)) {
-                wdt_length_word = after;
-                wdt_length_valid = 1;
-                lk_puts(" readback_s=");
-                lk_putdec((unsigned)((after >> 5) / 64U));
-            }
-        } else {
-            lk_puts(" now_s=refused");
-        }
+    if (lk_probe_write32(length, WDT_SECONDS(seconds))) return -1;
+    value &= ~(WDT_MODE_IRQ_EN | WDT_MODE_DUAL_EN | WDT_MODE_AUTO_START);
+    if (lk_probe_write32(mode, value | WDT_MODE_EN | WDT_MODE_KEY)) return -1;
+    /* Report what the hardware really holds: the field is small, so a window
+     * wider than it silently becomes a shorter one. */
+    lk_u32 after = 0;
+    if (!lk_probe_read32(length, &after)) {
+        wdt_length_word = after;
+        wdt_length_valid = 1;
+        lk_puts("YukinoXNU: wdt len="); lk_puthex(after);
+        lk_puts(" s="); lk_putdec((unsigned)(((after >> 5) & 0xfffU) / 64U));
         lk_puts("\n");
     }
     return mt6989_watchdog_pet(mapping, size);
+}
+
+int mt6989_watchdog_mode(lk_u32 *raw)
+{
+    if (!wdt_mode_valid) return -1;
+    if (raw) *raw = wdt_mode_before;
+    return 0;
 }
 
 int mt6989_watchdog_length(lk_u32 *raw)

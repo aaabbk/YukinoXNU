@@ -413,6 +413,13 @@ int lk_platform_watchdog_length(lk_u32 *raw)
     return mt6989_watchdog_length(raw);
 }
 
+/* MODE as inherited: whether the bootloader left DUAL/AUTO_START set decides
+ * if clearing EN is enough to stop the counter. */
+int lk_platform_watchdog_mode(lk_u32 *raw)
+{
+    return mt6989_watchdog_mode(raw);
+}
+
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
                          lk_u32 capacity, lk_u32 *count)
 {
