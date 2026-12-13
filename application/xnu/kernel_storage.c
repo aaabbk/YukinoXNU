@@ -940,13 +940,20 @@ void yukino_storage_early_probe(void)
      * 环排空（内部一直写到 pending 不满 4 KiB 再补最后一个块）。 */
     if(yukino_bootlog_ready()){
         extern unsigned yukino_bootlog_cursor(void);
+        extern void yukino_stage(unsigned stage);
+        /* 这两行必须留着上一次测出来的值：v99 的日志停在 S11，而 S11 之后
+         * 第一件事就是状态行里那句 yukino_storage_log_verify() —— 它是一次
+         * 4 KiB 的 READ。也就是说 S11 这行轨迹的落盘（WRITE）之后紧跟了一次
+         * 同窗口 READ，然后就没有然后了。同一份结论 S11 已经量过，这里不再
+         * 读第二遍：状态行只用结构体里的字段和刚才的 v2/unit。 */
+        int unit=-1, v2=-1;
         int ferr=yukino_bootlog_flush();
         yukino_trace_log("B flush st=%d s=%d c=%u r=%u\n",ferr,
             yukino_storage_log_sync_error(),yukino_bootlog_cursor(),
             yukino_storage_log_retries());
         {
-            int unit=lk_ufs_device_flush_unit(storage.source.context);
-            int v2=yukino_storage_log_verify();
+            unit=lk_ufs_device_flush_unit(storage.source.context);
+            v2=yukino_storage_log_verify();
             storage.log_unit=unit; storage.log_unit_v=v2;
             yukino_trace_log("S11 unit=%d v2=%d\n",unit,v2);
         }
@@ -956,20 +963,25 @@ void yukino_storage_early_probe(void)
             extern void yukino_status_note_text(const char *);
             char st[64];
             snprintf(st, sizeof(st), "v=%d s=%d c=%u n=%d w=%d u=%d q=%d",
-                yukino_storage_log_verify(), yukino_storage_log_sync_error(),
+                v2, yukino_storage_log_sync_error(),
                 yukino_bootlog_cursor(), yukino_storage_log_nocache(),
-                yukino_storage_log_wb_on(), yukino_storage_log_unit_st(),
-                yukino_storage_log_unit_v());
+                yukino_storage_log_wb_on(), unit, v2);
+            yukino_stage(0xad);
             yukino_status_note_text(st);
             yukino_trace_log("S12 note=%s\n",st);
         }
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
             yukino_storage_log_bytes());
+        yukino_stage(0xae);
         yukino_trace_log("S13 printf done\n");
     }
     /* 之后 bsd_init 里的存储探测会再调 initialize()，那里可以安全地建刷盘
      * 线程；把开关还回去，否则 start_flusher() 会一直被它挡住。 */
     yukino_bootlog_allow_thread=1;
+    {
+        extern void yukino_stage(unsigned stage);
+        yukino_stage(0xb7);
+    }
     yukino_trace_log("S14 allow thread\n");
     /* 画屏没有删，只是挪到这里：日志已经落盘，画死也不耽误取证。
      * 0xaa 画之前 / 0xab 画完 / 0xac 提交返回；画完再刷一次盘，把这几步
@@ -999,6 +1011,10 @@ void yukino_storage_early_probe(void)
             yukino_trace_log("D2 skipped\n");
         }
         yukino_trace_log("D5 probe end\n");
+    }
+    {
+        extern void yukino_stage(unsigned stage);
+        yukino_stage(0xb8);
     }
 }
 
