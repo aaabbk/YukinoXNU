@@ -44,6 +44,13 @@ static void fill_header(void)
     for (lk_u32 i = 0; i < 8; ++i) log_header[16 + i] = (unsigned char)(log_text_written >> (8 * i));
     for (lk_u32 i = 0; i < 4; ++i) log_header[24 + i] = (unsigned char)(log_capacity >> (8 * i));
     for (lk_u32 i = 0; i < 4; ++i) log_header[28 + i] = (unsigned char)(log_full ? 1 : 0);
+    /* 32..39: how many whole 4 KiB blocks this boot has written. The loader
+     * writes one line per block, so cursor/4096 is not the block count and the
+     * reader used to show only the first line of a five-line log. The kernel
+     * writer zeroes this field (its own header is memset), which is exactly
+     * right: from the moment the kernel owns the log its blocks are the full
+     * 4 KiB units cursor/4096 describes. */
+    for (lk_u32 i = 0; i < 8; ++i) log_header[32 + i] = (unsigned char)(log_blocks_written >> (8 * i));
 }
 
 int lk_logdisk_arm(void)

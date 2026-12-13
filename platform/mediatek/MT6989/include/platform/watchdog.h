@@ -25,3 +25,6 @@ int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size);
  * leaves the persistent log behind. */
 int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size);
 int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seconds);
+/* The LENGTH word as read back after the last arm, so a window the hardware
+ * truncated can be reported instead of assumed. */
+int mt6989_watchdog_length(lk_u32 *raw);

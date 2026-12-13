@@ -89,6 +89,10 @@ lk_u32 lk_platform_boot_count(void);
 /* Words the platform observed when it handled the AP watchdog, so a reset that
  * happens mid-probe can be explained from the next boot's persistent note. */
 int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status);
+/* The WDT_LENGTH word as it reads back after the last arm, so a window that
+ * the hardware truncated is visible instead of guessed at. Returns -1 when the
+ * platform never armed one. */
+int lk_platform_watchdog_length(lk_u32 *raw);
 #ifdef LK_DIAGNOSTIC_WATCHDOG
 /* Explicit diagnostic policy, separate from ordinary loader initialization. */
 void lk_platform_watchdog_diagnostic(const struct lk_fdt *tree);

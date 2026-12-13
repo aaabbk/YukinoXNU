@@ -405,6 +405,14 @@ int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *after, lk_u32 *status)
     return 0;
 }
 
+/* The armed window as the register reads back. The collection read logs this
+ * next to the progress lines: a window the hardware truncated is the first
+ * thing to rule out when a read keeps dying with no readfail line. */
+int lk_platform_watchdog_length(lk_u32 *raw)
+{
+    return mt6989_watchdog_length(raw);
+}
+
 int lk_platform_reserved(const struct lk_fdt *tree, struct lk_memory_range *ranges,
                          lk_u32 capacity, lk_u32 *count)
 {

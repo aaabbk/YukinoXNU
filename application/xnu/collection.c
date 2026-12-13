@@ -17,6 +17,7 @@
  */
 #include <lk/xnu_payload.h>
 #include <lk/xnu_logdisk.h>
+#include <lk/bootconfig.h>
 #include <lk/memory_map.h>
 #include <lk/endian.h>
 #include <lk/memory.h>
@@ -166,9 +167,49 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
     const lk_u64 total_mb = (bytes + MB - 1) / MB;
     /* The window the menu armed is a hung-boot budget, not a read budget. */
     (void)lk_platform_watchdog_arm_seconds(LK_XNU_READ_WDT_SECONDS);
+    {
+        /* Record what the hardware actually holds, not what was asked for:
+         * LENGTH is a small field, so 180 s silently becomes a shorter window
+         * and the reset lands inside the read with no readfail line. */
+        lk_u32 raw = 0;
+        if (!lk_platform_watchdog_length(&raw)) {
+            kc_log(0, "wdt", (lk_u64)raw);
+            kc_log(0, "wdt_s", (lk_u64)((raw >> 5) / 64U));
+        }
+        /* Why this boot started, from the bootloader's bootconfig: it is the
+         * only account of the previous reset that outlives the DRAM slots. */
+        const char *why = lk_bootconfig_reason();
+        if (why && why[0]) {
+            char line[64];
+            lk_u32 at = kc_put(0, line, sizeof(line), "kc: rst ");
+            at = kc_put(at, line, sizeof(line), why);
+            line[at] = 0;
+            lk_logdisk_line(line);
+        }
+    }
+    lk_u64 logged_mb = 0;
     for (lk_u64 at = 0; at < bytes; ) {
         lk_u32 chunk = (lk_u32)((bytes - at) > COLLECTION_CHUNK
                                 ? COLLECTION_CHUNK : (bytes - at));
+        /* Log the offset *and* the elapsed time *before* reading it. The last
+         * line on disk is then the chunk that stalled rather than the last one
+         * that finished: with the old 16 MiB cadence a reset at 33 MB left
+         * "read 32" as the only clue, and a window that wide hides the whole
+         * stall. Offset plus time separates the two remaining causes - the
+         * watchdog expiring at a fixed time, or one read never completing at a
+         * fixed address. */
+        if (at / MB >= logged_mb) {
+            char line[64];
+            logged_mb = at / MB + 1;
+            lk_u32 n = kc_put(0, line, sizeof(line), "kc: read ");
+            n = kc_put_dec(n, line, sizeof(line), at / MB);
+            n = kc_put(n, line, sizeof(line), " t ");
+            n = kc_put_dec(n, line, sizeof(line),
+                lk_cpu_ticks_to_us(lk_cpu_ticks() - read_start,
+                                   lk_cpu_counter_frequency()) / 1000U);
+            line[n] = 0;
+            lk_logdisk_line(line);
+        }
         /* Reload before the read as well as after it: the panel is not pushed
          * while this loop runs, so a chunk that starts late must not spend the
          * remainder of the previous chunk's budget. */
@@ -189,11 +230,10 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
         }
         at += chunk;
         lk_platform_watchdog_pet();
-        /* One line per 16 MiB: every line is a 4 KiB write plus SYNCHRONIZE
-         * CACHE, and those interleave with the read stream. */
+        /* The panel stays on a 16 MiB cadence: pushing a frame per MiB costs
+         * more than the write, and the screen is not the durable record. */
         if (at - reported >= 16ULL * MB || at == bytes) {
             reported = at;
-            kc_log(0, "read", at / MB);
             lk_puts("YukinoXNU: kernel collection ");
             lk_putdec(at / MB);
             lk_puts("/");

@@ -82,6 +82,12 @@ int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size)
  * handoff wants the short hung-kernel budget back: the window lives in TOPRGU's
  * LENGTH register and the kernel only reloads the counter (WDT_RESTART), so
  * whatever is programmed here is what XNU inherits. */
+/* Last LENGTH word read back after an arm, and whether there is one. Kept here
+ * instead of in early.c so the register access and its readback stay together;
+ * the loader logs it with the collection-read progress. */
+static lk_u32 wdt_length_word;
+static int wdt_length_valid;
+
 int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seconds)
 {
     if (!seconds) seconds = WDT_ARM_SECONDS;
@@ -104,12 +110,30 @@ int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seco
         lk_putdec((unsigned)((before >> 5) / 64U));
         if (!lk_probe_write32(length, WDT_SECONDS(seconds))) {
             lk_puts(" now_s="); lk_putdec(seconds);
+            /* Read it back: LENGTH is a small field, and a window wider than
+             * it silently becomes a shorter one. The collection read logs
+             * this word, so "the window expired inside a chunk" can be
+             * checked against what the hardware really holds. */
+            lk_u32 after = 0;
+            if (!lk_probe_read32(length, &after)) {
+                wdt_length_word = after;
+                wdt_length_valid = 1;
+                lk_puts(" readback_s=");
+                lk_putdec((unsigned)((after >> 5) / 64U));
+            }
         } else {
             lk_puts(" now_s=refused");
         }
         lk_puts("\n");
     }
     return mt6989_watchdog_pet(mapping, size);
+}
+
+int mt6989_watchdog_length(lk_u32 *raw)
+{
+    if (!wdt_length_valid) return -1;
+    if (raw) *raw = wdt_length_word;
+    return 0;
 }
 
 int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size)

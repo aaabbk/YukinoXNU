@@ -1,4 +1,5 @@
 #include <lk/boot.h>
+#include <lk/bootconfig.h>
 #include <lk/decode_window.h>
 #include <lk/fdt.h>
 #include <lk/gzip.h>
@@ -729,6 +730,14 @@ __attribute__((weak)) int lk_platform_watchdog_words(lk_u32 *before, lk_u32 *aft
     return -1;
 }
 
+/* The armed window as the hardware actually holds it. A platform that cannot
+ * say keeps the weak default, and the caller logs nothing. */
+__attribute__((weak)) int lk_platform_watchdog_length(lk_u32 *raw)
+{
+    (void)raw;
+    return -1;
+}
+
 __attribute__((weak)) _Noreturn void lk_platform_reboot(void)
 {
     lk_halt();
@@ -1102,6 +1111,24 @@ static _Noreturn void main_continue(void)
     lk_cpu_log_info("main");
     /* Discover exclusions before allocating any XNU RAM. */
     inspect_fdt(lk_boot_status.args[0]);
+    /* Why this boot started is the one fact the previous run cannot leave
+     * anywhere durable: the DRAM slots are re-initialised by the reset, so the
+     * bootloader's own record is the only surviving account. The bootconfig
+     * tail behind the initrd carries it as androidboot.bootreason. Capture it
+     * before anything else reuses that memory; the menu and the disk log both
+     * print it, and "wdt" there would settle what the reset actually was. */
+    {
+        char why[24];
+        if (!lk_bootconfig_get(lk_boot_status.initrd_end, "androidboot.bootreason",
+                               why, sizeof(why))) {
+            lk_bootconfig_note_reason(why);
+            lk_puts("YukinoXNU: boot reason=");
+            lk_puts(why);
+            lk_puts("\n");
+        } else {
+            lk_puts("YukinoXNU: boot reason=? (no bootconfig tail)\n");
+        }
+    }
     /* Console ownership and first paint precede optional CPU reporting. */
     lk_puts(exception_level == 2 ? "YukinoXNU: entered at EL2\n" : "YukinoXNU: entered at EL1\n");
     lk_puts((runtime_sctlr & (1U << 12)) ? "YukinoXNU: cache I=on" : "YukinoXNU: cache I=off");
