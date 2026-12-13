@@ -426,6 +426,11 @@ def pack_v2(header, kernel, vendor, live_fdt=None, ramdisk=None, compression="gz
     return bytes(result), source
 
 
+# Written into the boot partition's spare tail by pack_v4 so the loader can
+# say whether the whole image survived in RAM (see lk_boot_image_scan).
+BOOT_IMAGE_MARKER = b"YKBOOT01"
+
+
 def pack_v4(header, kernel, vendor, live_fdt=None, ramdisk=None, compression="gzip",
             partition_size=None, pad_to_partition=False):
     """Preserve the stock v4 boot header and replace kernel/ramdisk.
@@ -489,4 +494,14 @@ def pack_v4(header, kernel, vendor, live_fdt=None, ramdisk=None, compression="gz
         if partition_size is None:
             raise ValueError("padding requires a captured partition size")
         result.extend(bytes(partition_size - len(result)))
+    # Verification marker in the spare tail. The loader parses only the front
+    # the header describes, so bytes 4 KiB before the end of the partition are
+    # never read by it; if they still read back as this marker from RAM, the
+    # loader kept the whole image (including the tail) in memory and a boot
+    # payload can replace a read over the loader's slow UFS driver.
+    if pad_to_partition and partition_size is not None and partition_size > 0x10000:
+        marker_at = partition_size - 0x1000
+        while len(result) < marker_at + len(BOOT_IMAGE_MARKER):
+            result.append(0)
+        result[marker_at:marker_at + len(BOOT_IMAGE_MARKER)] = BOOT_IMAGE_MARKER
     return bytes(result), source

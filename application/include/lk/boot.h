@@ -49,6 +49,17 @@ extern volatile struct lk_boot_status lk_boot_status __attribute__((visibility("
  * reset can be placed on the boot's timeline, not just on their own. */
 lk_u64 lk_boot_uptime_ms(void) __attribute__((visibility("hidden")));
 
+/* Where the stock loader left boot_a in RAM, found by its "ANDROID!" header,
+ * and whether the spare tail of that image is still there (the packer writes
+ * YKBOOT01 4 KiB before the end of the partition). Zero/0 when not found.
+ *
+ * This decides whether a boot payload can replace a read over the loader's own
+ * UFS driver: if the tail survives in RAM, the collection can travel in the
+ * image and be decompressed from memory instead of read at 0.6 MB/s. */
+void lk_boot_image_scan(void) __attribute__((visibility("hidden")));
+lk_u64 lk_boot_image_base(void) __attribute__((visibility("hidden")));
+int lk_boot_image_tail_seen(void) __attribute__((visibility("hidden")));
+
 _Noreturn void lk_main(lk_u64 x0, lk_u64 x1, lk_u64 x2, lk_u64 x3,
                       lk_u64 exception_level, lk_u64 sctlr);
 _Noreturn void lk_exception(lk_u64 esr, lk_u64 elr, lk_u64 far);
