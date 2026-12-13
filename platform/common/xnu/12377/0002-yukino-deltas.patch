@@ -4518,7 +4518,7 @@ diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
 index 01ab93b..7b60d36 100644
 --- a/osfmk/arm64/arm_vm_init.c
 +++ b/osfmk/arm64/arm_vm_init.c
-@@ -1820,9 +1820,389 @@ init_ptpages(tt_entry_t *tt, vm_map_address_t start, vm_map_address_t end, bool
+@@ -1820,9 +1820,395 @@
  #define ARM64_PHYSMAP_SLIDE_RANGE (1ULL << 30) // 1 GB
  #define ARM64_PHYSMAP_SLIDE_MASK  (ARM64_PHYSMAP_SLIDE_RANGE - 1)
  
@@ -4756,6 +4756,12 @@ index 01ab93b..7b60d36 100644
 +    header[2] = YUKINO_TRACE_CAP;
 +    header[1] = len;
 +    header[0] = YUKINO_TRACE_MAGIC;          /* magic 最后写 */
++    /* 同一行也送到分区日志：arm 之前由 bootlog.c 暂存，arm 时补写。粘性页
++     * 继续写，因为分区写失败时那一页是唯一还在的记录。 */
++    {
++        extern int yukino_bootlog_trace(const char *, unsigned);
++        (void)yukino_bootlog_trace(line, (unsigned)n);
++    }
 +}
 +
 +void

@@ -58,6 +58,47 @@ static void ring_append(const char *text, unsigned length)
     __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
 }
 
+/* ---- 可读轨迹行（yukino_trace_log）也进分区日志 ----
+ *
+ * 轨迹行原本只写粘性槽第 30 页：那一页复位后还在、菜单能画，但它只在内存
+ * 里，盘上的 Log 窗口看不到。分区日志又要等本模块 start() 把窗口 arm 之后
+ * 才存在，所以 arm 之前那几行（U0/U1、S1..S6、B no window）天然写不进去。
+ *
+ * 这里补两件事：
+ *   1. 窗口还没 arm 时先把行攒起来（2 KiB 够几十行），arm 的那一刻补进环；
+ *   2. arm 之后每行都进环并立刻落盘。轨迹行一共几十行，一次 flush 是一个
+ *      4 KiB 块写，代价可以忽略；换来的是"盘上最后一行轨迹 = 死点"。
+ *
+ * 重入：flush 路径自己会发轨迹行（B hdr write fail / B verify）。那些行只
+ * 进环、不再触发落盘，否则会在正在写的 flush 里再开一次块写。 */
+static char trace_early[2048];
+static unsigned trace_early_len;
+static int flush_busy;
+
+int yukino_bootlog_trace(const char *text, unsigned length)
+{
+    if (!text || !length) return -1;
+    if (!log_started) {
+        unsigned room = sizeof(trace_early) - trace_early_len;
+        if (length > room) length = room;
+        for (unsigned i = 0; i < length; ++i)
+            trace_early[trace_early_len + i] = text[i];
+        trace_early_len += length;
+        return EAGAIN;
+    }
+    ring_append(text, length);
+    if (flush_busy) return EBUSY;
+    return yukino_bootlog_flush();
+}
+
+static void trace_early_replay(void)
+{
+    if (!trace_early_len || !log_started) return;
+    ring_append(trace_early, trace_early_len);
+    trace_early_len = 0;
+}
+
+
 void yukino_bootlog_append(const char *text, unsigned length)
 {
     ring_append(text, length);
@@ -168,6 +209,8 @@ int yukino_bootlog_start(void)
     log_text_written = 0;
     log_full = 0;
     log_started = 1;
+    /* arm 之前攒下的轨迹行最先落进文本区：它们就是这次启动最早的那几行。 */
+    trace_early_replay();
     if (write_header()) { log_started = 0; yukino_trace_log("B hdr write fail\n"); return EIO; }
     yukino_trace_log("B armed cap=%u\n", capacity);
     {
@@ -193,7 +236,12 @@ int yukino_bootlog_start_flusher(void)
 
 int yukino_bootlog_flush(void)
 {
-    return flush_pending(1);
+    /* 落盘过程中产生的轨迹行会再调进来：只让最外层真正写盘。 */
+    if (flush_busy) return EBUSY;
+    flush_busy = 1;
+    const int error = flush_pending(1);
+    flush_busy = 0;
+    return error;
 }
 
 /* 高频输出路径（kext 日志）用的节流落盘。

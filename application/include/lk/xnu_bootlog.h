@@ -25,6 +25,11 @@ int yukino_bootlog_start(void);
 /* 安全点主动落盘（挂载前后 / panic 前） */
 int yukino_bootlog_flush(void);
 
+/* 可读轨迹行（内核 yukino_trace_log）进同一个窗口：arm 之前暂存，arm 之后
+ * 每行追加并落盘。返回 0 落盘成功，EAGAIN 还没 arm（已暂存），EBUSY 正在
+ * 落盘中（已进环，不重入写盘）。 */
+int yukino_bootlog_trace(const char *text, unsigned length);
+
 /* 高频输出路径（kext 日志）用：攒够几行或一块就落盘，复位最多丢 3 行 */
 int yukino_bootlog_flush_throttled(void);
 
