@@ -1,0 +1,233 @@
+--- a/libsa/bootstrap.cpp
++++ b/libsa/bootstrap.cpp
+@@ -68,6 +68,8 @@
+ extern "C" {
+ extern void (*record_startup_extensions_function)(void);
+ extern void (*load_security_extensions_function)(void);
++/* YUKINO: write straight into the persistent boot log ring. */
++extern int yukino_bootlog_printf(const char *, ...);
+ };
+ 
+ static void bootstrapRecordStartupExtensions(void);
+@@ -160,6 +162,11 @@
+ 	}
+ 	record_startup_extensions_function = &bootstrapRecordStartupExtensions;
+ 	load_security_extensions_function = &bootstrapLoadSecurityExtensions;
++	yukino_bootlog_printf("YB ctor self=%#lx rec_slot=%#lx rec=%#lx sec=%#lx\n",
++	    (unsigned long)(uintptr_t)this,
++	    (unsigned long)(uintptr_t)&record_startup_extensions_function,
++	    (unsigned long)(uintptr_t)record_startup_extensions_function,
++	    (unsigned long)(uintptr_t)load_security_extensions_function);
+ }
+ 
+ /*********************************************************************
+@@ -175,6 +182,9 @@
+ 
+ 	record_startup_extensions_function = NULL;
+ 	load_security_extensions_function = NULL;
++	yukino_bootlog_printf("YB dtor self=%#lx rec=%#lx\n",
++	    (unsigned long)(uintptr_t)this,
++	    (unsigned long)(uintptr_t)record_startup_extensions_function);
+ }
+ 
+ /*********************************************************************
+@@ -184,17 +194,23 @@
+ {
+ 	kernel_section_t * prelinkInfoSect = NULL; // do not free
+ 
++	yukino_bootlog_printf("YB readStartup in\n");
++
+ 	OSKextLog(/* kext */ NULL,
+ 	    kOSKextLogProgressLevel |
+ 	    kOSKextLogGeneralFlag | kOSKextLogDirectoryScanFlag |
+ 	    kOSKextLogKextBookkeepingFlag,
+ 	    "Reading startup extensions.");
+ 
+-	kc_format_t kc_format;
++	kc_format_t kc_format = KCFormatUnknown;
+ 	kernel_mach_header_t *mh = &_mh_execute_header;
+-	if (PE_get_primary_kc_format(&kc_format) && kc_format == KCFormatFileset) {
++	bool fmt_ok = PE_get_primary_kc_format(&kc_format);
++	yukino_bootlog_printf("YB fmt=%d ok=%d mh0=%#lx\n", (int)kc_format, fmt_ok ? 1 : 0,
++	    (unsigned long)(uintptr_t)mh);
++	if (fmt_ok && kc_format == KCFormatFileset) {
+ 		mh = (kernel_mach_header_t *)PE_get_kc_header(KCKindPrimary);
+ 	}
++	yukino_bootlog_printf("YB mh=%#lx\n", (unsigned long)(uintptr_t)mh);
+ 
+ 	/* If the prelink info segment has a nonzero size, we are prelinked
+ 	 * and won't have any individual kexts or mkexts to read.
+@@ -202,14 +218,20 @@
+ 	 * has handed us.
+ 	 */
+ 	prelinkInfoSect = getsectbynamefromheader(mh, kPrelinkInfoSegment, kPrelinkInfoSection);
+-	if (prelinkInfoSect->size) {
++	yukino_bootlog_printf("YB info_sect=%#lx/%lu\n",
++	    (unsigned long)(uintptr_t)prelinkInfoSect,
++	    prelinkInfoSect ? (unsigned long)prelinkInfoSect->size : 0UL);
++	if (prelinkInfoSect && prelinkInfoSect->size) {
++		yukino_bootlog_printf("YB branch=prelinked\n");
+ 		readPrelinkedExtensions(mh, KCKindPrimary);
+ 	} else {
++		yukino_bootlog_printf("YB branch=booter\n");
+ 		readBooterExtensions();
+ 	}
+ 
+ 	kernel_mach_header_t *akc_mh;
+ 	akc_mh = (kernel_mach_header_t*)PE_get_kc_header(KCKindAuxiliary);
++	yukino_bootlog_printf("YB akc=%#lx\n", (unsigned long)(uintptr_t)akc_mh);
+ 	if (akc_mh) {
+ 		readPrelinkedExtensions(akc_mh, KCKindAuxiliary);
+ 	}
+@@ -218,6 +240,7 @@
+ 	loadKernelExternalComponents();
+ 	readBuiltinPersonalities();
+ 	OSKext::sendAllKextPersonalitiesToCatalog(true);
++	yukino_bootlog_printf("YB readStartup out\n");
+ 
+ 	return;
+ }
+@@ -234,6 +257,9 @@
+ 	kernel_section_t *infoPlistSection = NULL;
+ 	OSDictionary *infoDict = NULL;         // do not release
+ 
++	yukino_bootlog_printf("YB prelinked in mh=%#lx type=%d\n",
++	    (unsigned long)(uintptr_t)mh, (int)type);
++
+ 	OSKextLog(/* kext */ NULL,
+ 	    kOSKextLogProgressLevel |
+ 	    kOSKextLogDirectoryScanFlag | kOSKextLogArchiveFlag,
+@@ -246,10 +272,15 @@
+ 	 * then iterate over each kext.
+ 	 */
+ 	infoPlistSection = getsectbynamefromheader(mh, kPrelinkInfoSegment, kPrelinkInfoSection);
++	yukino_bootlog_printf("YB plist_sect=%#lx/%lu\n",
++	    (unsigned long)(uintptr_t)infoPlistSection,
++	    infoPlistSection ? (unsigned long)infoPlistSection->size : 0UL);
+ 	parsedXML = OSUnserializeXML((const char *)infoPlistSection->addr, errorString);
+ 	if (parsedXML) {
+ 		infoDict = OSDynamicCast(OSDictionary, parsedXML.get());
+ 	}
++	yukino_bootlog_printf("YB xml=%d dict=%d\n",
++	    parsedXML ? 1 : 0, infoDict ? 1 : 0);
+ 
+ 	if (!infoDict) {
+ 		const char *errorCString = "(unknown error)";
+@@ -261,6 +292,7 @@
+ 		}
+ 		OSKextLog(/* kext */ NULL, kOSKextLogErrorLevel | kOSKextLogArchiveFlag,
+ 		    "Error unserializing kext info plist section: %s.", errorCString);
++		yukino_bootlog_printf("YB plist_error=%s\n", errorCString);
+ 		return;
+ 	}
+ 
+@@ -290,6 +322,7 @@
+ 	 */
+ 	ret = OSKext::addKextsFromKextCollection(mh, infoDict,
+ 	    kPrelinkTextSegment, loaded_kcUUID, (mh->filetype == MH_FILESET) ? type : KCKindUnknown);
++	yukino_bootlog_printf("YB addkexts=%d\n", ret ? 1 : 0);
+ 
+ 	if (!ret) {
+ 		OSKextLog(/* kext */ NULL, kOSKextLogErrorLevel | kOSKextLogArchiveFlag,
+@@ -358,6 +391,13 @@
+ 		OSKextLog(NULL, kOSKextLogErrorLevel | kOSKextLogArchiveFlag, "Failed to free prelink info.");
+ 	}
+ #endif
++	yukino_bootlog_printf("YB prelinked out freed=%d\n",
++#if !XNU_TARGET_OS_OSX
++	    (int)freedPrelinkInfo
++#else
++	    0
++#endif
++	);
+ 	return;
+ }
+ 
+@@ -786,7 +826,9 @@
+ static void
+ bootstrapRecordStartupExtensions(void)
+ {
++	yukino_bootlog_printf("YB rec_startup enter\n");
+ 	sBootstrapObject.readStartupExtensions();
++	yukino_bootlog_printf("YB rec_startup leave\n");
+ 	return;
+ }
+ 
+--- a/iokit/Kernel/IOStartIOKit.cpp
++++ b/iokit/Kernel/IOStartIOKit.cpp
+@@ -54,6 +54,10 @@
+ OSSet *          gIORemoveOnReadProperties;
+ 
+ extern "C" {
++/* YukinoXNU: boot log ring + the second bootstrap pointer (defined in
++ * libsa/bootstrap.cpp, same extern "C" block). */
++extern int yukino_bootlog_printf(const char *, ...);
++extern void (*load_security_extensions_function)(void);
+ void InitIOKit(void *dtTop);
+ void ConfigureIOKit(void);
+ void StartIOKitMatching(void);
+@@ -199,11 +203,25 @@
+ 	}
+ 	gRootNub->attach(NULL);
+ 
++	/* YUKINO: last moment both KLDDATA pointers are still valid -
++	 * OSKextRemoveKextBootstrap() runs the __mod_term_func destructors later
++	 * in startup, which NULLs them, so a diagnostic placed in bsd_init only
++	 * ever sees zeros. */
++	{
++		yukino_bootlog_printf("YI initiokit rec=%#lx rec_slot=%#lx sec=%#lx sec_slot=%#lx\n",
++		    (unsigned long)(uintptr_t)record_startup_extensions_function,
++		    (unsigned long)(uintptr_t)&record_startup_extensions_function,
++		    (unsigned long)(uintptr_t)load_security_extensions_function,
++		    (unsigned long)(uintptr_t)&load_security_extensions_function);
++	}
+ 	/* If the bootstrap segment set up a function to record startup
+ 	 * extensions, call it now.
+ 	 */
+ 	if (record_startup_extensions_function) {
+ 		record_startup_extensions_function();
++		yukino_bootlog_printf("YI recorded startup extensions\n");
++	} else {
++		yukino_bootlog_printf("YI NO startup extension recorder\n");
+ 	}
+ }
+ 
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -108,6 +108,9 @@
+ /*********************************************************************
+ *********************************************************************/
+ extern "C" {
++/* YukinoXNU: persistent boot log ring (bsd/dev/yukino_bootlog.c); used by the
++ * early kext-collection path below. */
++extern int yukino_bootlog_printf(const char *, ...);
+ extern int  IODTGetLoaderInfo(const char * key, void ** infoAddr, int * infoSize);
+ extern void IODTFreeLoaderInfo(const char * key, void * infoAddr, int infoSize);
+ 
+@@ -1029,6 +1032,8 @@
+ 		    "Kernel kext log filter 0x%x per kextlog boot arg.",
+ 		    (unsigned)sKernelLogFilter);
+ 	}
++	yukino_bootlog_printf("YK kextlog filter=%#x found=%d\n",
++	    (unsigned)sKernelLogFilter, sBootArgLogFilterFound ? 1 : 0);
+ 
+ #if !defined(__arm__) && !defined(__arm64__)
+ 	/*
+@@ -11020,6 +11025,8 @@
+ 
+ 	/* locate the array of kext dictionaries */
+ 	kextArray = OSDynamicCast(OSArray, infoDict->getObject(kPrelinkInfoDictionaryKey));
++	yukino_bootlog_printf("YB kextarray=%d count=%d\n",
++	    kextArray ? 1 : 0, kextArray ? (int)kextArray->getCount() : -1);
+ 	if (!kextArray) {
+ 		OSKextLog(/* kext */ NULL, kOSKextLogErrorLevel | kOSKextLogArchiveFlag,
+ 		    "The given KC has no kext info dictionaries");
+@@ -11113,6 +11120,8 @@
+ 	result = true;
+ 
+ finish:
++	yukino_bootlog_printf("YB addkexts done result=%d count=%d\n",
++	    result ? 1 : 0, (int)infoDict->getCount());
+ 	return result;
+ }
+ 
