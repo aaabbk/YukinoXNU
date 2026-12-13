@@ -24,6 +24,10 @@ int lk_logdisk_arm(void);
 /* Append one line: one 4 KiB block plus a header commit. Returns 0 on success,
  * -1 when not armed or the window is full, negative when the write failed. */
 int lk_logdisk_line(const char *text);
+
+/* 把一段文本写到 Log 窗口最后一个 4 KiB 块：给"上次死前快照"留一条不会被
+ * 下一次启动覆盖的通道（窗口写满前，那块没人碰）。 */
+int lk_logdisk_tail_text(const char *text, lk_u32 bytes);
 /* Same one-line append with "<tag>=<decimal>" / "<tag>=0x<16 hex digits>".
  *
  * Only the loader build links the writer. Host-side consumers of the same

@@ -110,6 +110,25 @@ int lk_logdisk_hex(const char *tag, lk_u64 value)
     return lk_logdisk_line(line);
 }
 
+/* 把"上一版内核死前留在粘性槽第 30 页里的整页记录"写到 Log 窗口的**最后
+ * 一个 4 KiB 块**。
+ *
+ * 为什么要单独找一块地方：内核从窗口开头往下写，下一次启动会把 LK 写的行
+ * 全部盖掉；而这一块只有日志写满 32 MiB 才会被碰到，正常启动永远到不了。
+ * 读取端按固定块号（header 块 + 窗口块数 - 1）dd 出来就能看到上一次死在哪
+ * 一步——即使那次连一行都没来得及落盘。
+ */
+int lk_logdisk_tail_text(const char *text, lk_u32 bytes)
+{
+    if (!log_armed || !text || !bytes) return -1;
+    if (log_capacity < 2 * BOOTLOG_BLOCK) return -1;
+    if (bytes > BOOTLOG_BLOCK) bytes = BOOTLOG_BLOCK;
+    memset(log_block, 0, sizeof(log_block));
+    for (lk_u32 i = 0; i < bytes; ++i) log_block[i] = (unsigned char)text[i];
+    return lk_platform_log_write((lk_u64)(log_capacity - BOOTLOG_BLOCK),
+                                 log_block, BOOTLOG_BLOCK);
+}
+
 int lk_logdisk_line(const char *text)
 {
     if (!log_armed || log_full) return -1;

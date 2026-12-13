@@ -20,6 +20,7 @@
 #include <lk/memory_map.h>
 #include <lk/endian.h>
 #include <lk/boot.h>
+#include <lk/platform.h>
 #include <lk/log.h>
 
 #define COLLECTION_VERSION 1U
@@ -78,6 +79,47 @@ static void kc_log_word(const char *tag)
     lk_logdisk_line(line);
 }
 
+/* 上一次启动死前留下的粘性槽记录，抄进 Log 窗口最后一块。
+ *
+ * 四个读取器早就在（platform/mediatek/MT6989/boot/early.c），菜单也在用它们，
+ * 但只有在屏幕前的人能看见。这里把它们写成文字落到盘上：内核下一次启动只从
+ * 窗口开头写，走不到最后一块，所以这份"死前快照"能一直留着。
+ */
+static void kc_prev_boot_page(void)
+{
+    static char text[3800];
+    lk_u32 at = 0;
+    at = kc_put(at, text, sizeof(text), "== prev boot page (from sticky slot 30) ==\n");
+    const char *stages = lk_platform_previous_stages_all();
+    if (stages) {
+        at = kc_put(at, text, sizeof(text), "stages ");
+        at = kc_put(at, text, sizeof(text), stages);
+        at = kc_put(at, text, sizeof(text), "\n");
+    }
+    const char *status = lk_platform_previous_status();
+    if (status) {
+        at = kc_put(at, text, sizeof(text), "status ");
+        at = kc_put(at, text, sizeof(text), status);
+        at = kc_put(at, text, sizeof(text), "\n");
+    }
+    const char *panic = lk_platform_previous_panic();
+    if (panic) {
+        at = kc_put(at, text, sizeof(text), "panic ");
+        at = kc_put(at, text, sizeof(text), panic);
+        at = kc_put(at, text, sizeof(text), "\n");
+    }
+    const char *trace = lk_platform_previous_trace();
+    if (trace) {
+        at = kc_put(at, text, sizeof(text), "trace\n");
+        at = kc_put(at, text, sizeof(text), trace);
+        at = kc_put(at, text, sizeof(text), "\n");
+    }
+    if (at) {
+        at = kc_put(at, text, sizeof(text), "== end ==\n");
+        (void)lk_logdisk_tail_text(text, at);
+    }
+}
+
 /* The collection has exactly one source now: the boot image's own tail.
  *
  * The `xnu` partition path that read the same 80 MB back through the inherited
@@ -106,6 +148,8 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
     /* Arm the persistent loader log first: if the inflate kills the loader,
      * "begin" is the line that proves it got this far. */
     (void)lk_logdisk_arm();
+    /* 先把上一次的死前记录钉到窗口最后一块，再开始写这次的日志。 */
+    kc_prev_boot_page();
     kc_log_word("begin");
     struct lk_embedded_collection embedded;
     if (lk_embedded_collection_find(&embedded)) {
