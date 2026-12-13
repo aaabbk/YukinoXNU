@@ -1016,6 +1016,10 @@ void yukino_storage_early_probe(void)
         extern void yukino_stage(unsigned stage);
         yukino_stage(0xb8);
     }
+    /* 探针最后一次性把环里攒的轨迹行写掉（v97 就是在这个位置之后才写盘的，
+     * 那个版本走得过这一段）。中间不在存储序列里插块写。 */
+    if(yukino_bootlog_ready()) (void)yukino_bootlog_flush();
+    yukino_trace_log("D6 flushed after probe\n");
 }
 
 void yukino_storage_probe(void)

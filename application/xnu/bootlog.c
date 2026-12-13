@@ -66,8 +66,8 @@ static void ring_append(const char *text, unsigned length)
  *
  * 这里补两件事：
  *   1. 窗口还没 arm 时先把行攒起来（2 KiB 够几十行），arm 的那一刻补进环；
- *   2. arm 之后每行都进环并立刻落盘。轨迹行一共几十行，一次 flush 是一个
- *      4 KiB 块写，代价可以忽略；换来的是"盘上最后一行轨迹 = 死点"。
+ *   2. arm 之后每行只进环；落盘交给安全点的显式 yukino_bootlog_flush()
+ *      （探针末尾/画屏后/各 bootstrap 检查点）。
  *
  * 重入：flush 路径自己会发轨迹行（B hdr write fail / B verify）。那些行只
  * 进环、不再触发落盘，否则会在正在写的 flush 里再开一次块写。 */
@@ -98,9 +98,15 @@ int yukino_bootlog_trace(const char *text, unsigned length)
         trace_early_len += length;
         return EAGAIN;
     }
+    /* 只进环，不落盘。
+     *
+     * v98 曾经在这里"每行都 flush"，结果内核在早期存储探针里停在 S11 之后：
+     * 那一行是 flush 成功写下的，下一行的 flush 就再也没回来。v97（没有这个
+     * flush）在同一个位置是活的，所以拿 UFS 的块写去打断探针自己的写序列
+     * 就是嫌疑。落盘改由调用方在**安全点**显式做（探针末尾、画屏后、
+     * kernel_bootstrap 的检查点），一次 flush 会把环里攒的多行一起写掉。 */
     ring_append(text, length);
-    if (flush_busy) return EBUSY;
-    return yukino_bootlog_flush();
+    return 0;
 }
 
 static void trace_early_replay(void)
