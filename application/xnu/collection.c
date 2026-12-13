@@ -43,11 +43,12 @@
  * progress lines, `kc: read 8 … 80`, `kc: ok`). Fewer commands is the lever
  * that is actually attached to something. */
 #define COLLECTION_CHUNK (1024ULL * 1024)
-/* The read is tens of megabytes with no frame submission behind it, so the
- * menu's 20 s hung-boot window can expire inside a slow area of the device.
- * enter.c restores the short window right before the jump: LENGTH is a TOPRGU
- * register the kernel inherits, and it only ever reloads the counter. */
-#define LK_XNU_READ_WDT_SECONDS 180U
+/* LENGTH is a TOPRGU register the kernel inherits and only ever reloads, so a
+ * long window here has to be *exactly* representable. 180 s is not: it set
+ * bits above the implemented field, and every image that wrote it died ~75 s
+ * into the read while the same read completed on v85, which never touched the
+ * register. Do not reintroduce a value wider than ~63 s (4095 units) without
+ * reading back what the hardware kept. */
 /* Reported sizes are decimal MB, the same unit the docs use. */
 #define MB (1000ULL * 1000ULL)
 
@@ -232,6 +233,9 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
         return (struct lk_memory_range){0};
     }
     unsigned char *stage = (unsigned char *)(lk_uptr)base;
+    /* Split the boot's timeline: everything before this point is the UFS probe
+     * and the menu, and it is not free (the probe runs at the same 0.6 MB/s). */
+    kc_log(0, "up_begin", lk_boot_uptime_ms());
     /* The absolute window, not just its size: if the read keeps dying at a
      * moving offset (0, 32, 45 MB), the question is whether the *address* is
      * the same one every time. A base that moves with it points at the
@@ -257,12 +261,16 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
     const lk_u64 read_start = lk_cpu_ticks();
     lk_u64 reported = 0;
     const lk_u64 total_mb = (bytes + MB - 1) / MB;
-    /* The window the menu armed is a hung-boot budget, not a read budget. */
-    (void)lk_platform_watchdog_arm_seconds(LK_XNU_READ_WDT_SECONDS);
+    /* v85 read the whole collection with the menu's 20 s window and a pet per
+     * chunk; every version since v86 also wrote LENGTH = 180 s first, and every
+     * one of those died ~75 s into the read. LENGTH is a small field: 180 s
+     * sets bits above it, and clearing the enable bit (v90/v93) did not stop
+     * the reset, which is what a dirty configuration word would look like.
+     * Put the window back to a value the field really holds and let the pets
+     * keep it alive; a chunk that stalls for 20 s now hands the log back to the
+     * next boot instead of hanging. */
+    (void)lk_platform_watchdog_arm();
     {
-        /* Record what the hardware actually holds, not what was asked for:
-         * LENGTH is a small field, so 180 s silently becomes a shorter window
-         * and the reset lands inside the read with no readfail line. */
         lk_u32 raw = 0;
         if (!lk_platform_watchdog_length(&raw)) {
             kc_log(0, "wdt", (lk_u64)raw);
@@ -285,14 +293,6 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
             int flush_mode = lk_platform_log_flush_mode();
             if (flush_mode >= 0) kc_log(0, "flush", (lk_u64)flush_mode);
         }
-        /* Two runs (v88, v89) died at the same ~76 s into this read, with the
-         * counter armed for 180 s and petted on every chunk, and the reset was
-         * immediate rather than a hang. Either the pets do nothing or the
-         * reset is not this counter. Stop it for the read: surviving past 76 s
-         * proves the loader was resetting itself, dying anyway proves another
-         * timer owns it. enter.c arms the short window again before the jump,
-         * so the kernel still inherits a live watchdog. */
-        kc_log(0, "wdt_off", (lk_u64)(lk_platform_watchdog_disarm() ? 0 : 1));
     }
     lk_u64 logged_mb = 0;
     /* Split the per-MiB cost in two: the read calls and the log line. Without
