@@ -1,11 +1,14 @@
 #include <lk/memu.h>
 
-/* 菜单上的诊断块（状态行 + 轨迹 + 开机计数）默认关闭：从 v56 起内核把每个
- * 检查点都写进 `xnu` 分区的持久化日志，复位后读盘即可，菜单不需要再画。
- * 需要现场看的时候用 -DLK_MENU_DIAG=1 重新打开。
+/* 菜单上的诊断块（状态行 + 轨迹 + 开机计数）默认打开：v87 起不能再假设
+ * `xnu` 分区的持久化日志一定完整——底层写把 SYNCHRONIZE CACHE 的错误也返回，
+ * 一次 flush 失败就让 header 冻在上一行，盘上只剩 `kc: begin`，屏幕却照常前进。
+ * 轨迹行读的是上一轮内核写进槽页 30 的 TRC1 正文，所以这一块能回答一个
+ * 只有它回答得了的问题：这是内核死在 kext 加载阶段，还是 LK 根本没交棒。
+ * 想临时关掉用 -DLK_MENU_DIAG=0。
  * panic 那一行始终保留：panic 不进持久化日志，它是唯一还依赖屏幕的证据。 */
 #ifndef LK_MENU_DIAG
-#define LK_MENU_DIAG 0
+#define LK_MENU_DIAG 1
 #endif
 #include <lk/log.h>
 #include <lk/platform.h>
