@@ -216,7 +216,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 index 6799ecf..62606ab 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -566,9 +566,91 @@ native_mobile_graphics_load_probe(void)
+@@ -566,9 +566,115 @@
  }
  #endif
  
@@ -303,6 +303,30 @@ index 6799ecf..62606ab 100644
 +		    kmod_sect ? (unsigned long)(uintptr_t)kmod_sect : 0UL,
 +		    kmod_sect ? (unsigned long)kmod_sect->size : 0UL);
 +		(void)yukino_bootlog_printf("image boot-args=%s\n", PE_boot_args());
++
++/* v106 诊断：kext 集合到底有没有被内核登记。三个值各自独立地能推翻一个猜测：
++ *   exts = record_startup_extensions_function（libsa/KLD bootstrap 的静态构造有没有跑）
++ *   hdr  = PE_get_kc_header(KCKindPrimary)（arm_init 有没有把 fileset 头设进来）
++ *   info = KC 头里 __PRELINK_INFO/__info 的大小（>0 才走 readPrelinkedExtensions）
++ * 三个都对而仍然没有 kext，问题就在 XML 解析或 kext 启动策略，不在这条链路上。 */
++		{
++			extern int PE_get_primary_kc_format(kc_format_t *);
++			extern void *PE_get_kc_header(kc_kind_t);
++			extern void (*record_startup_extensions_function)(void);
++			extern kernel_section_t *getsectbynamefromheader(kernel_mach_header_t *, const char *, const char *);
++			kc_format_t fmt = (kc_format_t)0;
++			int fmt_ok = PE_get_primary_kc_format(&fmt);
++			kernel_mach_header_t *kc = (kernel_mach_header_t *)PE_get_kc_header(KCKindPrimary);
++			unsigned long info = 0;
++			if (kc) {
++				kernel_section_t *sect = getsectbynamefromheader(kc, "__PRELINK_INFO", "__info");
++				if (sect) info = (unsigned long)sect->size;
++			}
++			(void)yukino_bootlog_printf("kc fmt=%d ok=%d hdr=%#lx info=%lu exts=%#lx\n",
++			    (int)fmt, fmt_ok, (unsigned long)(uintptr_t)kc, info,
++			    (unsigned long)(uintptr_t)record_startup_extensions_function);
++			(void)yukino_bootlog_flush();
++		}
 +	}
 +#endif
  	struct uthread *ut;
