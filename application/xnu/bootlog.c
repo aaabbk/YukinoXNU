@@ -71,7 +71,7 @@ static void ring_append(const char *text, unsigned length)
  *
  * 重入：flush 路径自己会发轨迹行（B hdr write fail / B verify）。那些行只
  * 进环、不再触发落盘，否则会在正在写的 flush 里再开一次块写。 */
-static char trace_early[2048];
+static char trace_early[4096];
 static unsigned trace_early_len;
 static int flush_busy;
 
@@ -79,8 +79,20 @@ int yukino_bootlog_trace(const char *text, unsigned length)
 {
     if (!text || !length) return -1;
     if (!log_started) {
-        unsigned room = sizeof(trace_early) - trace_early_len;
-        if (length > room) length = room;
+        /* 满了丢最旧的半页，和对面的粘性页同一套规矩：arm 之前最先写的
+         * 是 PMAP_STEAL/KMEM/ZALLOC 那几百条 sN 轨迹，真正想留的 U0/U1、
+         * S1..S6 反而在最末尾；"满了丢新行"会把它们整段挤掉（v98 就是这样
+         * 丢了 U0/U1）。进程退出前的最后几行才是要看的。 */
+        if (length > sizeof(trace_early)) length = sizeof(trace_early);
+        if (trace_early_len + length > sizeof(trace_early)) {
+            const unsigned keep = sizeof(trace_early) / 2;
+            const unsigned drop = trace_early_len > keep ? trace_early_len - keep : 0;
+            for (unsigned i = 0; i + drop < trace_early_len; ++i)
+                trace_early[i] = trace_early[drop + i];
+            trace_early_len -= drop;
+            if (length > sizeof(trace_early) - trace_early_len)
+                length = sizeof(trace_early) - trace_early_len;
+        }
         for (unsigned i = 0; i < length; ++i)
             trace_early[trace_early_len + i] = text[i];
         trace_early_len += length;

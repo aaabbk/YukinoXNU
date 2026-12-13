@@ -961,13 +961,16 @@ void yukino_storage_early_probe(void)
                 yukino_storage_log_wb_on(), yukino_storage_log_unit_st(),
                 yukino_storage_log_unit_v());
             yukino_status_note_text(st);
+            yukino_trace_log("S12 note=%s\n",st);
         }
         printf("YukinoXNU: early storage probe logflush=%d log_bytes=%u\n",ferr,
             yukino_storage_log_bytes());
+        yukino_trace_log("S13 printf done\n");
     }
     /* 之后 bsd_init 里的存储探测会再调 initialize()，那里可以安全地建刷盘
      * 线程；把开关还回去，否则 start_flusher() 会一直被它挡住。 */
     yukino_bootlog_allow_thread=1;
+    yukino_trace_log("S14 allow thread\n");
     /* 画屏没有删，只是挪到这里：日志已经落盘，画死也不耽误取证。
      * 0xaa 画之前 / 0xab 画完 / 0xac 提交返回；画完再刷一次盘，把这几步
      * 之后的 printf 也钉在 Log 窗口里。 */
@@ -975,17 +978,27 @@ void yukino_storage_early_probe(void)
         extern void yukino_stage(unsigned stage);
         extern void yukino_stage_dump(const char *tag);
         extern int yukino_console_present(void);
-        int draw=1;
+        /* 默认不画（v99）。v98 的日志在 S11 之后断掉，而这一段唯一没被
+         * 路标覆盖的就是画屏；项目里它本来就是"最可疑卡点"。要再看屏幕
+         * 就带 boot-arg `yukino-vc-dump=1`，日志不会因此少一行。 */
+        int draw=0;
         PE_parse_boot_argn("yukino-vc-dump",&draw,sizeof(draw));
+        yukino_trace_log("D1 draw=%d\n",draw);
         if(draw){
             yukino_stage(0xaa);
             yukino_stage_dump("boot");
+            yukino_trace_log("D2 dump done\n");
             yukino_stage(0xab);
+            yukino_trace_log("D3 present in\n");
             (void)yukino_console_present();
             yukino_stage(0xac);
+            yukino_trace_log("D4 present out\n");
             printf("YukinoXNU: console dump after probe done\n");
             if(yukino_bootlog_ready()) yukino_bootlog_flush();
+        } else {
+            yukino_trace_log("D2 skipped\n");
         }
+        yukino_trace_log("D5 probe end\n");
     }
 }
 
