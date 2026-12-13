@@ -32,6 +32,8 @@ void lk_decode_window_on(unsigned blocks);
  * and a destination far above it (0x60000000, the RAM window the kernel's
  * physmap covers), and mapping everything between them would also map the
  * reserved/secure blocks at 0x48080000 and 0x50000000. */
+/* `low_blocks` keeps the single-range limit; `high_blocks` is bounded by the
+ * table (512 x 2 MiB = the whole 1 GiB region). */
 void lk_decode_window_on_two(unsigned low_blocks, lk_u64 high_base, unsigned high_blocks);
 
 /* Clean the whole mapped window to the point of coherency (not only the

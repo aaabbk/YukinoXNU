@@ -99,8 +99,11 @@ void __attribute__((noinline)) lk_decode_window_on_two(unsigned low_blocks,
 {
     if (!low_blocks || low_blocks > LK_DECODE_WINDOW_MAX_BLOCKS) low_blocks = 1;
     const lk_u64 region = LK_DECODE_WINDOW_BASE;
-    if (high_base < region || (high_base - region) + (lk_u64)high_blocks * 0x200000ULL >
-        (lk_u64)LK_DECODE_WINDOW_MAX_BLOCKS * 0x200000ULL)
+    /* The table covers the whole 1 GiB region (512 blocks), not just the 96
+     * blocks the single-range API reaches: the output buffer sits at
+     * 0x60000000, index 256, far beyond that. */
+    if (high_base < region || !high_blocks || high_blocks > 512U ||
+        ((high_base - region) >> 21) + high_blocks > 512U)
         return lk_decode_window_on(low_blocks);
     window_blocks = low_blocks;
     window_high_base = high_base;

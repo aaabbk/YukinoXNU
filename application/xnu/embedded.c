@@ -70,10 +70,12 @@ int lk_embedded_collection_inflate(const struct lk_embedded_collection *payload,
                                payload->compressed;
     const unsigned low_blocks = (unsigned)((trailer_end - LK_DECODE_WINDOW_BASE + 0x1fffff) >> 21);
     unsigned high_blocks = (unsigned)((payload->raw + 0x1fffff) >> 21);
+    /* The decode tables cover a whole 1 GiB region (512 x 2 MiB); the output
+     * buffer at 0x60000000 is index 256, well past the single-range limit. */
     if (!low_blocks || low_blocks > LK_DECODE_WINDOW_MAX_BLOCKS ||
-        !high_blocks || high_blocks > LK_DECODE_WINDOW_MAX_BLOCKS ||
+        !high_blocks || high_blocks > 512U ||
         base < LK_DECODE_WINDOW_BASE ||
-        ((base - LK_DECODE_WINDOW_BASE) >> 21) + high_blocks > LK_DECODE_WINDOW_MAX_BLOCKS)
+        ((base - LK_DECODE_WINDOW_BASE) >> 21) + high_blocks > 512U)
         return -4;
     lk_platform_watchdog_pet();
     lk_decode_window_on_two(low_blocks, base, high_blocks);
