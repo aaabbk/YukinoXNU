@@ -27,6 +27,20 @@
 #define BOOTLOG_MIN_BYTES    (256 * 1024)
 #define BOOTLOG_MAGIC        "YXNBLOG1"
 
+/* v2：每个块自带 magic/序号/长度/CRC，写端不再依赖"header 里再提交一次 cursor"。
+ * 读端按块扫描就能重建日志：正文自己证明自己，最后一块坏了最多丢一块。
+ *   +0  "YXBLK1\0\0"   magic（8 B）
+ *   +8  u32 seq        本窗口内单调序号
+ *   +12 u16 text_len   本块真实文本长度
+ *   +14 u16 crc16      text_len 字节的 CRC-16/CCITT
+ *   +16 文本
+ * v1 的纯文本块仍然可能出现在窗口里（LK 写的那段、上一次启动的旧格式），
+ * 读端在没有 v2 块时回落到旧解析。 */
+#define BOOTLOG_FRAME_MAGIC  "YXBLK1"
+#define BOOTLOG_FRAME_HEAD   16U
+#define BOOTLOG_FRAME_TEXT   (BOOTLOG_BLOCK - BOOTLOG_FRAME_HEAD)
+static unsigned log_frame_seq;
+
 /* bsd/libkern/libkern.h 的声明在本构建顺序里未必先被看到，显式再声明一次 */
 extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
 extern void yukino_trace_log(const char *fmt, ...);
@@ -137,13 +151,25 @@ int yukino_bootlog_vprintf(const char *fmt, va_list ap)
     return length;
 }
 
+static unsigned bootlog_crc16(const unsigned char *data, unsigned length)
+{
+    unsigned crc = 0xffff;
+    for (unsigned i = 0; i < length; ++i) {
+        crc ^= (unsigned)data[i] << 8;
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+        crc &= 0xffff;
+    }
+    return crc;
+}
+
 static int write_header(void)
 {
     unsigned char header[BOOTLOG_HEADER_BYTES];
     unsigned i;
     memset(header, 0, sizeof(header));
     for (i = 0; i < 8; ++i) header[i] = (unsigned char)BOOTLOG_MAGIC[i];
-    header[8] = 1;                                   /* version */
+    header[8] = 2;                                   /* version: 块自带帧头 */
     for (i = 0; i < 8; ++i) {                        /* cursor = 真实文本字节 */
         header[16 + i] = (unsigned char)(log_text_written >> (i * 8));
     }
@@ -164,7 +190,7 @@ static int flush_pending_unlocked(int force)
         tail = ring_tail;
         head = ring_head;
         pending = head - tail;
-        if (pending == 0 || (!force && pending < BOOTLOG_BLOCK)) {
+        if (pending == 0 || (!force && pending < BOOTLOG_FRAME_TEXT)) {
             __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
             return 0;
         }
@@ -173,22 +199,33 @@ static int flush_pending_unlocked(int force)
             __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
             return ENOSPC;
         }
+        const unsigned text = pending < BOOTLOG_FRAME_TEXT ? pending : BOOTLOG_FRAME_TEXT;
         memset(staging, 0, sizeof(staging));
-        for (unsigned i = 0; i < BOOTLOG_BLOCK; ++i) {
-            if (i >= pending) { staging[i] = '\n'; continue; }
-            staging[i] = (unsigned char)ring[(tail + i) % BOOTLOG_RING_BYTES];
-        }
+        for (unsigned i = 0; i < sizeof(BOOTLOG_FRAME_MAGIC) - 1 && i < BOOTLOG_FRAME_HEAD; ++i)
+            staging[i] = (unsigned char)BOOTLOG_FRAME_MAGIC[i];
+        staging[8]  = (unsigned char)(log_frame_seq);
+        staging[9]  = (unsigned char)(log_frame_seq >> 8);
+        staging[10] = (unsigned char)(log_frame_seq >> 16);
+        staging[11] = (unsigned char)(log_frame_seq >> 24);
+        staging[12] = (unsigned char)(text & 0xff);
+        staging[13] = (unsigned char)(text >> 8);
+        for (unsigned i = 0; i < text; ++i)
+            staging[BOOTLOG_FRAME_HEAD + i] = (unsigned char)ring[(tail + i) % BOOTLOG_RING_BYTES];
+        const unsigned crc = bootlog_crc16(staging + BOOTLOG_FRAME_HEAD, text);
+        staging[14] = (unsigned char)(crc & 0xff);
+        staging[15] = (unsigned char)(crc >> 8);
         __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
         if (yukino_storage_log_write(BOOTLOG_HEADER_BYTES + log_cursor,
                                      staging, BOOTLOG_BLOCK))
             return EIO;
-        /* 物理位置按整块前进，但 header 里的 cursor 只记真实文本：
-         * 读端按 cursor 截断，填充的换行永远不会被读到，日志文件就是紧凑的。 */
-        log_text_written += (pending < BOOTLOG_BLOCK) ? pending : BOOTLOG_BLOCK;
+        /* header 里的 cursor 仍按"真实文本字节"更新，但它只是提示：
+         * 读端按块扫描，正文 + seq + crc 已经足以重建。 */
+        log_text_written += text;
         log_cursor += BOOTLOG_BLOCK;
-        tail = (pending < BOOTLOG_BLOCK) ? head : tail + BOOTLOG_BLOCK;
+        tail += text;
         __atomic_store_n(&ring_tail, tail, __ATOMIC_RELEASE);
-        write_header();                              /* 每块提交一次 cursor */
+        ++log_frame_seq;
+        write_header();                              /* 兼容旧读端的提示性提交 */
     }
 }
 
@@ -240,6 +277,8 @@ int yukino_bootlog_start(void)
     log_text_capacity &= ~(unsigned)(BOOTLOG_BLOCK - 1);
     log_cursor = 0;
     log_text_written = 0;
+    log_cursor = 0;
+    log_frame_seq = 1;
     log_full = 0;
     log_started = 1;
     /* arm 之前攒下的轨迹行最先落进文本区：它们就是这次启动最早的那几行。 */
