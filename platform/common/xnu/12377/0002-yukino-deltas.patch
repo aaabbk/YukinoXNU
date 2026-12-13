@@ -216,7 +216,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 index 6799ecf..62606ab 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -566,9 +566,138 @@
+@@ -566,9 +566,139 @@
  }
  #endif
  
@@ -285,6 +285,7 @@ index 6799ecf..62606ab 100644
 +		extern kernel_section_t *getsectbynamefromheader(kernel_mach_header_t *, const char *, const char *);
 +		extern char *PE_boot_args(void);
 +		extern int yukino_bootlog_printf(const char *, ...);
++		extern int yukino_bootlog_flush(void);
 +		unsigned long pl_size = 0, nd_size = 0;
 +		void *pl = getsegdatafromheader(&_mh_execute_header, "__PRELINK_INFO", &pl_size);
 +		void *nd = getsegdatafromheader(&_mh_execute_header, "__PRELINK_TEXT", &nd_size);
