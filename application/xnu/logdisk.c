@@ -36,6 +36,13 @@ __attribute__((weak)) const char *lk_platform_log_note(void)
     return 0;
 }
 
+/* Platforms that do not say keep the historical behaviour: every block is
+ * followed by SYNCHRONIZE CACHE. */
+__attribute__((weak)) int lk_platform_log_flush_mode(void)
+{
+    return 1;
+}
+
 static void fill_header(void)
 {
     memset(log_header, 0, sizeof(log_header));

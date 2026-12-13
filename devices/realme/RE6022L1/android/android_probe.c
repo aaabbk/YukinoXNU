@@ -706,6 +706,12 @@ int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
 #endif
 
 static int log_armed;
+/* 1 = the device still needs an explicit SYNCHRONIZE CACHE after every block;
+ * 0 = its write cache is off, so a completed WRITE is already on the medium
+ * (SCSI WCE=0) and the flush only costs latency. The read is competing with
+ * these writes, so the difference is not academic: one line per MiB means one
+ * flush per MiB for the whole 80 MB read. */
+static int log_flush;
 
 int lk_platform_log_arm(void)
 {
@@ -718,10 +724,19 @@ int lk_platform_log_arm(void)
     if (!blocks) return 0;
     if (lk_ufs_device_enable_writes(&device, &disk, first, blocks)) return 0;
     int wb_on = -1;
-    (void)lk_ufs_device_wb_disable(&device, &wb_on);
-    (void)lk_ufs_device_disable_cache(&device);
+    int wb = lk_ufs_device_wb_disable(&device, &wb_on);
+    int cache = lk_ufs_device_disable_cache(&device);
+    /* Keep the flush whenever either step could not be confirmed. With both
+     * clean, WCE=0 is the platform's promise that the data is persistent, and
+     * the per-block flush becomes pure latency in the middle of the read. */
+    log_flush = (cache != 0) || (wb != 0);
     log_armed = 1;
     return (int)(blocks * disk.size);
+}
+
+int lk_platform_log_flush_mode(void)
+{
+    return log_armed ? log_flush : -1;
 }
 
 int lk_platform_log_write(lk_u64 offset, const void *data, lk_u32 bytes)
@@ -731,7 +746,7 @@ int lk_platform_log_write(lk_u64 offset, const void *data, lk_u32 bytes)
     if (offset > LK_XNU_LOG_BYTES || bytes > LK_XNU_LOG_BYTES - offset) return -2;
     lk_u64 at = xnu_part_first * disk.size + LK_XNU_LOG_OFFSET + offset;
     int error = lk_block_write_bytes(&disk, at, bytes, data, scratch, sizeof(scratch));
-    if (!error && disk.flush) error = disk.flush(disk.context);
+    if (!error && disk.flush && log_flush) error = disk.flush(disk.context);
     return error;
 }
 

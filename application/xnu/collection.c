@@ -34,11 +34,13 @@
  * LK_UFS_DMA_BYTES (about 1 MiB), so a larger request would bounce through it
  * anyway, only without bounds.
  *
- * 256 KiB rather than 1 MiB (2026-12-13): a single chunk that stalls holds the
- * watchdog budget on its own, and the reset lands between two progress lines
- * with nothing on disk to say which read died. Smaller chunks put a pet and a
- * chance to log between them. */
-#define COLLECTION_CHUNK (256ULL * 1024)
+ * Back to 1 MiB (2026-12-13, v89). v86 cut this to 256 KiB to put a pet
+ * between two reads, but the per-command cost dominates: the v88 record shows
+ * 1.66 s per MiB in 256 KiB pieces, i.e. four commands, and the 80 MB read
+ * dies around 45 MB. v85 read the whole thing in 1 MiB commands (8 MiB
+ * progress lines, `kc: read 8 … 80`, `kc: ok`). Fewer commands is the lever
+ * that is actually attached to something. */
+#define COLLECTION_CHUNK (1024ULL * 1024)
 /* The read is tens of megabytes with no frame submission behind it, so the
  * menu's 20 s hung-boot window can expire inside a slow area of the device.
  * enter.c restores the short window right before the jump: LENGTH is a TOPRGU
@@ -162,6 +164,13 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
         return (struct lk_memory_range){0};
     }
     unsigned char *stage = (unsigned char *)(lk_uptr)base;
+    /* The absolute window, not just its size: if the read keeps dying at a
+     * moving offset (0, 32, 45 MB), the question is whether the *address* is
+     * the same one every time. A base that moves with it points at the
+     * allocator; a fixed absolute address points at a region the SoC refuses
+     * to have written and resets the chip for. */
+    (void)lk_logdisk_hex("kc: base", base);
+    (void)lk_logdisk_hex("kc: claim", claim);
     const lk_u64 read_start = lk_cpu_ticks();
     lk_u64 reported = 0;
     const lk_u64 total_mb = (bytes + MB - 1) / MB;
@@ -186,8 +195,20 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
             line[at] = 0;
             lk_logdisk_line(line);
         }
+        /* 1 = the writer flushes after every block, 0 = the device cache is
+         * off and the write alone is durable. It decides whether a slow MiB is
+         * the read or the log, so it belongs in the record. */
+        {
+            int flush_mode = lk_platform_log_flush_mode();
+            if (flush_mode >= 0) kc_log(0, "flush", (lk_u64)flush_mode);
+        }
     }
     lk_u64 logged_mb = 0;
+    /* Split the per-MiB cost in two: the read calls and the log line. Without
+     * the split, "1.66 s per MiB" is consistent with both a slow link and a
+     * SYNCHRONIZE CACHE per line, and the two have opposite fixes. */
+    lk_u64 bucket_read_us = 0, bucket_log_us = 0;
+    const lk_u32 ticks_hz = lk_cpu_counter_frequency();
     for (lk_u64 at = 0; at < bytes; ) {
         lk_u32 chunk = (lk_u32)((bytes - at) > COLLECTION_CHUNK
                                 ? COLLECTION_CHUNK : (bytes - at));
@@ -199,23 +220,32 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
          * watchdog expiring at a fixed time, or one read never completing at a
          * fixed address. */
         if (at / MB >= logged_mb) {
-            char line[64];
+            char line[96];
+            lk_u64 log_start = lk_cpu_ticks();
             logged_mb = at / MB + 1;
             lk_u32 n = kc_put(0, line, sizeof(line), "kc: read ");
             n = kc_put_dec(n, line, sizeof(line), at / MB);
             n = kc_put(n, line, sizeof(line), " t ");
             n = kc_put_dec(n, line, sizeof(line),
-                lk_cpu_ticks_to_us(lk_cpu_ticks() - read_start,
-                                   lk_cpu_counter_frequency()) / 1000U);
+                lk_cpu_ticks_to_us(lk_cpu_ticks() - read_start, ticks_hz) / 1000U);
+            /* r/l describe the MiB that just finished, not this one. */
+            n = kc_put(n, line, sizeof(line), " r ");
+            n = kc_put_dec(n, line, sizeof(line), bucket_read_us / 1000U);
+            n = kc_put(n, line, sizeof(line), " l ");
+            n = kc_put_dec(n, line, sizeof(line), bucket_log_us / 1000U);
             line[n] = 0;
             lk_logdisk_line(line);
+            bucket_read_us = 0;
+            bucket_log_us = lk_cpu_ticks_to_us(lk_cpu_ticks() - log_start, ticks_hz);
         }
         /* Reload before the read as well as after it: the panel is not pushed
          * while this loop runs, so a chunk that starts late must not spend the
          * remainder of the previous chunk's budget. */
+        lk_u64 read_begin = lk_cpu_ticks();
         lk_platform_watchdog_pet();
         int error = lk_platform_xnu_collection_read(COLLECTION_HEADER + at,
             stage + at, chunk);
+        bucket_read_us += lk_cpu_ticks_to_us(lk_cpu_ticks() - read_begin, ticks_hz);
         if (error) {
             lk_xnu_collection_status = 7;
             kc_log(0, "readfail", at / MB);
