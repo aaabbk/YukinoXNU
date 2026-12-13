@@ -26,6 +26,14 @@
  * pick it so every address they touch lands inside the window. */
 void lk_decode_window_on(unsigned blocks);
 
+/* Same window, two disjoint 2 MiB-block ranges inside the same 1 GiB region:
+ * [LK_DECODE_WINDOW_BASE, + low_blocks) and [high_base, + high_blocks). The
+ * embedded-collection inflate needs the loader's own image (code and stack)
+ * and a destination far above it (0x60000000, the RAM window the kernel's
+ * physmap covers), and mapping everything between them would also map the
+ * reserved/secure blocks at 0x48080000 and 0x50000000. */
+void lk_decode_window_on_two(unsigned low_blocks, lk_u64 high_base, unsigned high_blocks);
+
 /* Clean the whole mapped window to the point of coherency (not only the
  * payload: the decoder's locals and the stack are cached here too, and the
  * MMU-off reader that resumes must see their values in DRAM), then return to

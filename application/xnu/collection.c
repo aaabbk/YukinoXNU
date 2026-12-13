@@ -18,6 +18,7 @@
 #include <lk/xnu_payload.h>
 #include <lk/xnu_logdisk.h>
 #include <lk/bootconfig.h>
+#include <lk/xnu_embedded.h>
 #include <lk/boot.h>
 #include <lk/memory_map.h>
 #include <lk/endian.h>
@@ -183,6 +184,39 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * loader, "begin" is the one line that proves it got this far. */
     (void)lk_logdisk_arm();
     kc_log_word("begin");
+    /* Embedded collection first. The boot image carries the prelink container
+     * (LZMA, ~16 MB) behind the loader's own image, so it is inflated from RAM
+     * instead of read from the xnu partition at 0.6 MB/s. The storage path
+     * below stays as the fallback for images built without the trailer. */
+    {
+        struct lk_embedded_collection embedded;
+        if (!lk_embedded_collection_find(&embedded)) {
+            struct lk_memory_range range;
+            const int status = lk_embedded_collection_inflate(&embedded, map, &range);
+            kc_log(0, "emb_raw", embedded.raw);
+            kc_log(0, "emb_gz", embedded.compressed);
+            kc_log(0, "emb_st", (lk_u64)(status < 0 ? -status : 0));
+            if (!status) {
+                const unsigned char *head = (const unsigned char *)(lk_uptr)range.base;
+                const lk_u32 magic = lk_read_le32(head);
+                const lk_u64 bytes = lk_read_le64(head + 8);
+                if ((magic == COLLECTION_MAGIC_RAW || magic == COLLECTION_MAGIC_GZIP) &&
+                    lk_read_le32(head + 4) == COLLECTION_VERSION && bytes == range.size) {
+                    lk_xnu_collection_status = 0;
+                    kc_log(0, "emb", range.base);
+                    kc_log(0, "ok", bytes);
+                    lk_puts("YukinoXNU: embedded collection ");
+                    lk_putdec(bytes / MB);
+                    lk_puts(" MB at ");
+                    lk_puthex(range.base);
+                    lk_puts("\n");
+                    return range;
+                }
+                kc_log(0, "emb_bad", magic);
+            }
+            lk_puts("YukinoXNU: embedded collection unusable; falling back to storage\n");
+        }
+    }
     {
         /* Link gear and partition geometry belong to the same record: an
          * 80 MB read that ends in seconds has to name the gear it ran at. */

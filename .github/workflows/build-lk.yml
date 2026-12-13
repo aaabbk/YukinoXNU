@@ -244,5 +244,6 @@ jobs:
             out/RE6022L1-lk-boot-v4-xnu.img.xz
             out/RE6022L1-lk-boot-v4-xnu.json
             out/RE6022L1-boot-image.sha256
+            out/RE6022L1/*/lk.bin
           if-no-files-found: error
           retention-days: 30
