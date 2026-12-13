@@ -25,6 +25,7 @@
 #include <lk/log.h>
 #include <lk/platform.h>
 #include <lk/cpu.h>
+#include <lk/probe.h>
 
 #define COLLECTION_MAGIC_GZIP 0x434b4b59U /* "YKKC", little endian */
 #define COLLECTION_MAGIC_RAW 0x554b4b59U  /* "YKKU", little endian */
@@ -84,6 +85,72 @@ static lk_u32 kc_put_dec(lk_u32 at, char *line, lk_u32 size, lk_u64 value)
     while (value && n < sizeof(digits)) { digits[n++] = (char)('0' + value % 10); value /= 10; }
     while (n && at + 1 < size) line[at++] = digits[--n];
     return at;
+}
+
+/* Boot-image presence probe, bounded to the window the live device tree says
+ * the loader uses for the ramdisks. v91 swept 0x40000000..0x60000000 and reset
+ * the SoC inside BL31-reserved (0x48800000): an access to secure memory is
+ * routed to EL3, where the probe fault handler cannot take it. The reserved
+ * map in the captured live.dts puts normal loader DRAM at
+ * 0x52000000..0x70000000 (wifi-reserved ends at 0x51b00000, tee-reserved
+ * starts at 0x70000000), so only that span is probed.
+ *
+ * The image is accepted only when the tail marker pack_v4 writes 4 KiB before
+ * the end of the partition is also there; a stale copy from a previous boot
+ * would carry the header but not this build's marker. */
+#define BOOT_IMAGE_MARKER_OFF 0x03fff000ULL
+#define BOOT_IMAGE_SCAN_STEP  0x10000ULL
+#define BOOT_IMAGE_LOW        0x52000000ULL
+#define BOOT_IMAGE_HIGH       0x70000000ULL
+
+static int image_magic32(lk_u64 address, lk_u32 lo, lk_u32 hi)
+{
+    lk_u32 a = 0, b = 0;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)address, &a)) return -1;
+    if (lk_probe_read32((const volatile lk_u32 *)(lk_uptr)(address + 4), &b)) return -1;
+    return a == lo && b == hi;
+}
+
+/* Returns the image address (0 = not found); *tail is set when the marker
+ * matched at +0x3fff000. */
+static lk_u64 boot_image_probe(lk_u64 initrd_start, lk_u64 initrd_end, int *tail)
+{
+    const lk_u32 tag_lo = 'A' | ('N' << 8) | ('D' << 16) | ('R' << 24);
+    const lk_u32 tag_hi = 'O' | ('I' << 8) | ('D' << 16) | ('!' << 24);
+    const lk_u32 mark_lo = 'Y' | ('K' << 8) | ('B' << 16) | ('O' << 24);
+    const lk_u32 mark_hi = 'O' | ('T' << 8) | ('0' << 16) | ('1' << 24);
+    lk_u64 windows[2][2];
+    lk_u32 count = 0;
+    /* Everything below the ramdisks, down to the end of wifi-reserved: the
+     * loader's own buffers live in this span and nothing reserved sits in it. */
+    if (initrd_start > BOOT_IMAGE_LOW) {
+        windows[count][0] = BOOT_IMAGE_LOW;
+        windows[count][1] = initrd_start;
+        ++count;
+    }
+    if (initrd_end && initrd_end < BOOT_IMAGE_HIGH) {
+        windows[count][0] = initrd_end;
+        windows[count][1] = BOOT_IMAGE_HIGH;
+        ++count;
+    }
+    lk_u64 first = 0;
+    for (lk_u32 w = 0; w < count; ++w) {
+        lk_u64 at = windows[w][0] & ~(BOOT_IMAGE_SCAN_STEP - 1);
+        if (at < BOOT_IMAGE_LOW) at = BOOT_IMAGE_LOW;
+        for (; at + 8 < windows[w][1] && at < BOOT_IMAGE_HIGH; at += BOOT_IMAGE_SCAN_STEP) {
+            if (image_magic32(at, tag_lo, tag_hi) != 1) continue;
+            if (!first) first = at;
+            /* The tail must lie inside the same non-secure span, or the check
+             * itself would read into tee-reserved. */
+            if (at + BOOT_IMAGE_MARKER_OFF + 8 > BOOT_IMAGE_HIGH) continue;
+            if (image_magic32(at + BOOT_IMAGE_MARKER_OFF, mark_lo, mark_hi) == 1) {
+                *tail = 1;
+                return at;
+            }
+        }
+    }
+    *tail = 0;
+    return first;
 }
 
 /* "kc <tag> <number>" into the persistent loader log. */
@@ -172,6 +239,16 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
      * to have written and resets the chip for. */
     (void)lk_logdisk_hex("kc: base", base);
     (void)lk_logdisk_hex("kc: claim", claim);
+    (void)lk_logdisk_hex("kc: fdt", lk_boot_status.args[0]);
+    (void)lk_logdisk_hex("kc: initrd", lk_boot_status.initrd_start);
+    (void)lk_logdisk_hex("kc: initrd_end", lk_boot_status.initrd_end);
+    {
+        int tail = 0;
+        lk_u64 image = boot_image_probe(lk_boot_status.initrd_start,
+                                        lk_boot_status.initrd_end, &tail);
+        (void)lk_logdisk_hex("kc: img", image);
+        kc_log(0, "img_tail", (lk_u64)tail);
+    }
     /* Where the read sits on the boot's timeline: a reset at a fixed point in
      * the read and a reset at a fixed point in the boot look the same from the
      * read's own timestamps alone. */
