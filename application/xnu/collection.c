@@ -31,8 +31,18 @@
 #define COLLECTION_MAX (160ULL * 1024 * 1024)
 /* One DMA window per hook call: the UFS host's staging buffer is bounded by
  * LK_UFS_DMA_BYTES (about 1 MiB), so a larger request would bounce through it
- * anyway, only without bounds. */
-#define COLLECTION_CHUNK (1024ULL * 1024)
+ * anyway, only without bounds.
+ *
+ * 256 KiB rather than 1 MiB (2026-12-13): a single chunk that stalls holds the
+ * watchdog budget on its own, and the reset lands between two progress lines
+ * with nothing on disk to say which read died. Smaller chunks put a pet and a
+ * chance to log between them. */
+#define COLLECTION_CHUNK (256ULL * 1024)
+/* The read is tens of megabytes with no frame submission behind it, so the
+ * menu's 20 s hung-boot window can expire inside a slow area of the device.
+ * enter.c restores the short window right before the jump: LENGTH is a TOPRGU
+ * register the kernel inherits, and it only ever reloads the counter. */
+#define LK_XNU_READ_WDT_SECONDS 180U
 /* Reported sizes are decimal MB, the same unit the docs use. */
 #define MB (1000ULL * 1000ULL)
 
@@ -154,23 +164,34 @@ struct lk_memory_range lk_xnu_collection_payload(struct lk_memory_map *map)
     const lk_u64 read_start = lk_cpu_ticks();
     lk_u64 reported = 0;
     const lk_u64 total_mb = (bytes + MB - 1) / MB;
+    /* The window the menu armed is a hung-boot budget, not a read budget. */
+    (void)lk_platform_watchdog_arm_seconds(LK_XNU_READ_WDT_SECONDS);
     for (lk_u64 at = 0; at < bytes; ) {
         lk_u32 chunk = (lk_u32)((bytes - at) > COLLECTION_CHUNK
                                 ? COLLECTION_CHUNK : (bytes - at));
-        if (lk_platform_xnu_collection_read(COLLECTION_HEADER + at, stage + at, chunk)) {
+        /* Reload before the read as well as after it: the panel is not pushed
+         * while this loop runs, so a chunk that starts late must not spend the
+         * remainder of the previous chunk's budget. */
+        lk_platform_watchdog_pet();
+        int error = lk_platform_xnu_collection_read(COLLECTION_HEADER + at,
+            stage + at, chunk);
+        if (error) {
             lk_xnu_collection_status = 7;
             kc_log(0, "readfail", at / MB);
+            /* The status separates "the device answered with an error" from
+             * "the command never completed"; after a reset wiped the screen the
+             * number is the only thing that still tells them apart. */
+            kc_log(0, "readerr", (lk_u64)(lk_u32)(error < 0 ? -error : error));
             lk_puts("YukinoXNU: kernel collection read failed at ");
-            lk_putdec(at);
-            lk_puts("\n");
+            lk_putdec(at / MB);
+            lk_puts(" MB\n");
             return (struct lk_memory_range){0};
         }
         at += chunk;
-        /* Reload the watchdog counter per chunk: the panel stops being pushed
-         * while this loop runs, so a long read would otherwise be cut off with
-         * no line, no panic and no record. */
         lk_platform_watchdog_pet();
-        if (at - reported >= 8ULL * MB || at == bytes) {
+        /* One line per 16 MiB: every line is a 4 KiB write plus SYNCHRONIZE
+         * CACHE, and those interleave with the read stream. */
+        if (at - reported >= 16ULL * MB || at == bytes) {
             reported = at;
             kc_log(0, "read", at / MB);
             lk_puts("YukinoXNU: kernel collection ");

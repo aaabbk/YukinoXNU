@@ -24,3 +24,4 @@ int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size);
  * to a kernel, so a handoff that never comes back still resets the SoC and
  * leaves the persistent log behind. */
 int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size);
+int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seconds);

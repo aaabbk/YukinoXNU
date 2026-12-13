@@ -64,6 +64,12 @@ _Noreturn void lk_xnu_enter(void *context)
         lk_puts("YukinoXNU: XNU handoff refused\n");
         for (;;) __asm__ volatile("wfe");
     }
+    /* The collection read armed a long window. Put the hung-kernel budget back
+     * before anything else: XNU only reloads the counter (WDT_RESTART) and
+     * never writes LENGTH, so this value decides how long a stopped kernel (or
+     * a refused handoff spinning in wfe) takes to hand the record to the next
+     * boot. */
+    (void)lk_platform_watchdog_arm();
     lk_boot_status.stage = LK_STAGE_XNU;
     /* The retained screen capsule must not touch an unmapped pstore window. */
     if (lk_read_le64((const unsigned char *)(lk_uptr)boot->args + LK_XNU_TRACE_OFFSET) == LK_XNU_TRACE_MAGIC) {

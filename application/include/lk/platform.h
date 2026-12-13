@@ -54,6 +54,8 @@ int lk_platform_watchdog_disarm(void);
 /* Put the counter back before a handoff, so a kernel that never comes back (or
  * a refused boot that spins) still resets into a readable log. */
 int lk_platform_watchdog_arm(void);
+/* Arm the same counter with an explicit window (seconds); 0 keeps the default. */
+int lk_platform_watchdog_arm_seconds(unsigned seconds);
 /* Result of the last frame submission: 0 accepted, negative refused or never
  * attempted. Lets the menu decide whether the panel is really under its
  * control before it disarms the watchdog. */

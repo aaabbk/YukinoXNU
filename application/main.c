@@ -688,6 +688,13 @@ __attribute__((weak)) int lk_platform_watchdog_arm(void)
     return -1;
 }
 
+/* Platforms without a programmable window keep the compiled-in one. */
+__attribute__((weak)) int lk_platform_watchdog_arm_seconds(unsigned seconds)
+{
+    (void)seconds;
+    return lk_platform_watchdog_arm();
+}
+
 __attribute__((weak)) int lk_platform_display_last_present(void)
 {
     return -1;

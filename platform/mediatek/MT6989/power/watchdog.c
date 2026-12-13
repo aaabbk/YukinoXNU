@@ -78,8 +78,13 @@ int mt6989_watchdog_pet(volatile void *mapping, lk_u64 size)
     return lk_probe_write32((volatile lk_u32 *)((lk_uptr)mapping + 0x08), 0x1971U);
 }
 
-int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size)
+/* Arm with an explicit window. The collection read needs a long one, while the
+ * handoff wants the short hung-kernel budget back: the window lives in TOPRGU's
+ * LENGTH register and the kernel only reloads the counter (WDT_RESTART), so
+ * whatever is programmed here is what XNU inherits. */
+int mt6989_watchdog_arm_seconds(volatile void *mapping, lk_u64 size, lk_u32 seconds)
 {
+    if (!seconds) seconds = WDT_ARM_SECONDS;
     if (!mapping || ((lk_uptr)mapping & 3) || size < 0x0c) return -1;
     volatile lk_u32 *mode = mapping;
     lk_u32 value = 0;
@@ -97,12 +102,17 @@ int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size)
         lk_puts("YukinoXNU: wdt length="); lk_puthex(before);
         lk_puts(" was_s=");
         lk_putdec((unsigned)((before >> 5) / 64U));
-        if (!lk_probe_write32(length, WDT_SECONDS(WDT_ARM_SECONDS))) {
-            lk_puts(" now_s="); lk_putdec(WDT_ARM_SECONDS);
+        if (!lk_probe_write32(length, WDT_SECONDS(seconds))) {
+            lk_puts(" now_s="); lk_putdec(seconds);
         } else {
             lk_puts(" now_s=refused");
         }
         lk_puts("\n");
     }
     return mt6989_watchdog_pet(mapping, size);
+}
+
+int mt6989_watchdog_arm(volatile void *mapping, lk_u64 size)
+{
+    return mt6989_watchdog_arm_seconds(mapping, size, WDT_ARM_SECONDS);
 }

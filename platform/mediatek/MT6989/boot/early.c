@@ -171,6 +171,16 @@ int lk_platform_watchdog_arm(void)
     return status;
 }
 
+/* Same, with an explicit window: the collection read arms a long one and the
+ * handoff restores the short one, because the kernel inherits LENGTH. */
+int lk_platform_watchdog_arm_seconds(unsigned seconds)
+{
+    if (!wdt_block) return -1;
+    int status = mt6989_watchdog_arm_seconds(wdt_block, wdt_block_size, (lk_u32)seconds);
+    wdt_stop_status = status ? 0xfffffffeU : 0;
+    return status;
+}
+
 /* Stage numbers the previous boot's kernel published. The slot is below
  * gPhysBase, so XNU cannot reach it through its own physmap; arm_vm_init maps
  * this one page into the kernel's tables and stamps the magic last, which is
