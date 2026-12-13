@@ -660,35 +660,6 @@ void re6022l1_android_probe_run(void)
     }
 }
 
-/* XNU kernel-collection window inside the iOS root partition.
- *
- * A prelinked collection is tens of megabytes, so it cannot ride in the boot
- * image front (which has to end before the stock vbmeta). The root image puts
- * it at the first megabyte of `xnu` (build-userdata.py writes a "YKKC" header
- * followed by the gzip stream), and this reader pulls it back through the same
- * inherited UFS stack the probe just proved.
- *
- * Codes are the caller's, not the block layer's: -1 means the hook is not
- * compiled in or the probe never opened the disk, -2 a window larger than one
- * DMA bounce buffer, -3 a disk without the carved partition. Compiling without
- * LK_XNU_COLLECTION_OFFSET leaves the weak default in place, so an ordinary
- * image never touches the controller on the XNU path.
- */
-#ifndef LK_XNU_COLLECTION_OFFSET
-#define LK_XNU_COLLECTION_OFFSET 0ULL
-#endif
-
-int lk_platform_xnu_collection_read(lk_u64 offset, void *out, lk_u32 bytes)
-{
-    if (!LK_XNU_COLLECTION_OFFSET) return -1;
-    if (!probed) re6022l1_android_probe_run();
-    if (ufs_init_error < 0 || !disk.read || !disk.size) return -1;
-    if (!xnu_part_first) return -3;
-    if (!bytes || bytes > LK_UFS_DMA_BYTES) return -2;
-    lk_u64 at = xnu_part_first * disk.size + LK_XNU_COLLECTION_OFFSET + offset;
-    return lk_block_read_bytes(&disk, at, bytes, out, scratch, sizeof(scratch));
-}
-
 /* Loader log inside the root partition's Log window.
  *
  * The window sits at a fixed offset in the carved partition (the root image

@@ -935,10 +935,11 @@ static _Noreturn void reboot_device(void *context)
 
 /* Read the payload, derive the boot arguments and prepare XNU.
  *
- * This is the part that touches storage: the collection sits at the first
- * megabyte of the root partition, so the UFS controller is started here and
- * only here. Runs from the iOS menu entry, after the choice was made, which
- * keeps the Android path exactly as the stock loader left it. */
+ * The collection is not read from storage any more: it rides in the boot
+ * image's own tail and is inflated from DRAM. The only reason the UFS
+ * controller is started here is the persistent loader log, which is written to
+ * the `xnu` partition. Runs from the iOS menu entry, after the choice was
+ * made, which keeps the Android path exactly as the stock loader left it. */
 static void xnu_prepare_now(void)
 {
     lk_boot_status.stage = LK_STAGE_PREPARING_XNU;
@@ -949,11 +950,13 @@ static void xnu_prepare_now(void)
         struct lk_memory_range initrd = {lk_boot_status.initrd_start,
             lk_boot_status.initrd_end - lk_boot_status.initrd_start};
         /* Order matters: a prelinked collection never fits an image front, so
-         * it travels in the boot partition's spare tail and is tried FIRST.
-         * The embedded payload is the fallback (today's kernel), then the
-         * stock initrd. The old order asked for the collection only when no
-         * payload was embedded, which is never true for a --xnu-bundle image,
-         * so the collection was never read at all. */
+         * it travels in the boot slot's tail and is tried FIRST. When its
+         * trailer is absent the chain falls back to the embedded kernel and
+         * then to the stock initrd - neither can start the prelinked BSD, but
+         * both fail with the loader's own name for it instead of an
+         * unbounded storage wait. The old order asked for the collection only
+         * when no payload was embedded, which is never true for a --xnu-bundle
+         * image, so the collection was never read at all. */
         struct lk_memory_range source = lk_xnu_collection_payload(&memory_map);
         int embedded = 0;
         if (source.size) {

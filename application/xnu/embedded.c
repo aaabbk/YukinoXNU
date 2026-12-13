@@ -13,9 +13,10 @@ extern char __image_end[] __attribute__((visibility("hidden")));
 
 #define COLLECTION_MAGIC "YKCOL001"
 #define COLLECTION_HEADER 32U
-/* The inflate destination is the same RAM window the storage path claims: it
- * has to sit inside the physmap the kernel receives, and the loader's own
- * low image is below gPhysBase. */
+/* The inflate destination has to sit inside the physmap the kernel receives,
+ * and the loader's own low image is below gPhysBase. 0x60000000 is where the
+ * removed storage reader used to claim its window, so the same RAM range is
+ * known good (v85 read all 80 MB into it and reached BSD). */
 #define COLLECTION_WINDOW_MIN 0x60000000ULL
 #define COLLECTION_WINDOW_MAX 0xc0000000ULL
 

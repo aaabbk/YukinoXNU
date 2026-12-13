@@ -6,7 +6,7 @@
  *
  * The stock bootloader loads the whole kernel slot (our raw Image) to
  * kernel_addr at its own speed, and nothing else in the boot path reads
- * storage. `build/augment-image.py` appends, right after the linked image:
+ * storage. `build/augment-payload.py` appends, right after the linked image:
  *
  *   +0  "YKCOL001" (8)
  *   +8  u32 format (1 = LZMA1 alone)
@@ -16,8 +16,9 @@
  *   +32 the stream
  *
  * so the loader can inflate the prelink collection from memory instead of
- * reading 80 MB over UFS at 0.6 MB/s. An image without the trailer reports
- * "absent" and the storage path stays the fallback. */
+ * reading 80 MB over UFS at 0.6 MB/s. This is the collection's only source: an
+ * image without the trailer reports "absent" and there is no storage path
+ * behind it (see collection.c). */
 struct lk_embedded_collection {
     const unsigned char *stream;
     lk_u64 compressed;
