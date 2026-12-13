@@ -216,7 +216,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 index 6799ecf..62606ab 100644
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -566,9 +566,115 @@
+@@ -566,9 +566,138 @@
  }
  #endif
  
@@ -304,27 +304,50 @@ index 6799ecf..62606ab 100644
 +		    kmod_sect ? (unsigned long)kmod_sect->size : 0UL);
 +		(void)yukino_bootlog_printf("image boot-args=%s\n", PE_boot_args());
 +
-+/* v106 诊断：kext 集合到底有没有被内核登记。三个值各自独立地能推翻一个猜测：
-+ *   exts = record_startup_extensions_function（libsa/KLD bootstrap 的静态构造有没有跑）
-+ *   hdr  = PE_get_kc_header(KCKindPrimary)（arm_init 有没有把 fileset 头设进来）
-+ *   info = KC 头里 __PRELINK_INFO/__info 的大小（>0 才走 readPrelinkedExtensions）
-+ * 三个都对而仍然没有 kext，问题就在 XML 解析或 kext 启动策略，不在这条链路上。 */
++/* v107 诊断：kext 集合这一条链上每一环都打出来，任一环为空都能直接定罪。
++ * 链路（XNU 12377）：
++ *   InitIOKit -> record_startup_extensions_function（libsa/KLD bootstrap 的静态构造设置）
++ *   -> readStartupExtensions -> fileset 时 PE_get_kc_header(KCKindPrimary)
++ *   -> __PRELINK_INFO/__info size>0 -> readPrelinkedExtensions -> addKextsFromKextCollection
++ * 这里打印：内核成员头/标志、fileset 判定、KC 头与格式、__info 大小与首字节、
++ * PRELINK_TEXT/KLDDATA/BOOTDATA/__TEXT_BOOT_EXEC 各段大小、两个 bootstrap 函数指针。
++ * 三个数一眼分开三种死法：exts=0 构造没跑；hdr=0 头没设；info=0 头不对。 */
 +		{
-+			extern int PE_get_primary_kc_format(kc_format_t *);
++			extern bool PE_get_primary_kc_format(kc_format_t *);
 +			extern void *PE_get_kc_header(kc_kind_t);
 +			extern void (*record_startup_extensions_function)(void);
++			extern void (*load_security_extensions_function)(void);
 +			extern kernel_section_t *getsectbynamefromheader(kernel_mach_header_t *, const char *, const char *);
++			extern void *getsegdatafromheader(kernel_mach_header_t *, const char *, unsigned long *);
 +			kc_format_t fmt = (kc_format_t)0;
-+			int fmt_ok = PE_get_primary_kc_format(&fmt);
++			bool fmt_ok = PE_get_primary_kc_format(&fmt);
++			kernel_mach_header_t *kmh = &_mh_execute_header;
 +			kernel_mach_header_t *kc = (kernel_mach_header_t *)PE_get_kc_header(KCKindPrimary);
-+			unsigned long info = 0;
++			kernel_mach_header_t *kca = (kernel_mach_header_t *)PE_get_kc_header(KCKindAuxiliary);
++			unsigned long info = 0, ptext = 0, kld = 0, bdata = 0, bexec = 0;
++			unsigned long info_addr = 0;
++			kernel_section_t *sect = 0;
 +			if (kc) {
-+				kernel_section_t *sect = getsectbynamefromheader(kc, "__PRELINK_INFO", "__info");
-+				if (sect) info = (unsigned long)sect->size;
++				sect = getsectbynamefromheader(kc, "__PRELINK_INFO", "__info");
++				if (sect) { info = (unsigned long)sect->size; info_addr = (unsigned long)sect->addr; }
++				(void)getsegdatafromheader(kc, "__PRELINK_TEXT", &ptext);
++				(void)getsegdatafromheader(kc, "__KLDDATA", &kld);
++				(void)getsegdatafromheader(kc, "__BOOTDATA", &bdata);
++				(void)getsegdatafromheader(kc, "__TEXT_BOOT_EXEC", &bexec);
 +			}
-+			(void)yukino_bootlog_printf("kc fmt=%d ok=%d hdr=%#lx info=%lu exts=%#lx\n",
-+			    (int)fmt, fmt_ok, (unsigned long)(uintptr_t)kc, info,
-+			    (unsigned long)(uintptr_t)record_startup_extensions_function);
++			(void)yukino_bootlog_printf(			    "kc kmh=%#lx ft=%u fl=%#x infs=%d fmt=%d ok=%d hdr=%#lx hft=%u aux=%#lx\n",
++			    (unsigned long)(uintptr_t)kmh, (unsigned)kmh->filetype, (unsigned)kmh->flags,
++			    (kmh->flags & 0x80000000U) ? 1 : 0, (int)fmt, fmt_ok ? 1 : 0,
++			    (unsigned long)(uintptr_t)kc, kc ? (unsigned)kc->filetype : 0U,
++			    (unsigned long)(uintptr_t)kca);
++			(void)yukino_bootlog_printf(			    "kc info=%#lx/%lu ptext=%lu kld=%lu bootdata=%lu bootexec=%lu\n",
++			    info_addr, info, ptext, kld, bdata, bexec);
++			if (info_addr) {
++				(void)yukino_bootlog_printf("kc info_head=%.44s\n", (const char *)(uintptr_t)info_addr);
++			}
++			(void)yukino_bootlog_printf("kc exts=%#lx sec_exts=%#lx\n",
++			    (unsigned long)(uintptr_t)record_startup_extensions_function,
++			    (unsigned long)(uintptr_t)load_security_extensions_function);
 +			(void)yukino_bootlog_flush();
 +		}
 +	}
