@@ -1,0 +1,30 @@
+{
+  "inputs": {
+    "kernelcache_sha256": "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3",
+    "entry": "com.apple.kernel"
+  },
+  "sites": [
+    {
+      "site": "0xfffffe0008445110",
+      "native_symbol": "_mach_absolute_time",
+      "evidence": "corecrypto __DATA_CONST+0x4038, the auth slot behind __auth_stubs 0xab12e30. The stock kernelcache resolves it to 0xfffffe000ad5fe40, which reads CNTVCT_EL0 (mrs s3_4_c15_c10_6), retries while the per-CPU [tpidr_el1+440]->[+88] generation changes, and returns counter+offset: XNU's mach_absolute_time. Runtime (v123 log) hit it as YU unmapped from sites 0xfffffff00aaa67ec / 0xaaa6810 / 0xaaa698c."
+    },
+    {
+      "site": "0xfffffe0008445180",
+      "native_symbol": "_snprintf",
+      "evidence": "corecrypto __DATA_CONST+0x40a8, the auth slot behind __auth_stubs 0xab12f10. Stock target 0xfffffe000b13b114 builds a va_list from its arguments, pacia's a putc-like callback that writes w0 to [x1] and decrements [x1+8], then calls the formatting core with (x0=fmt, x1=va, x2=putc, x3=&buf, w4=10): snprintf. Runtime hit it from sites 0xfffffff00aaea958 / 0xaaea974 / 0xaaea990 / 0xaaeaa90 with sizes 0x10 / 0x8 / 0x18 / 0x100."
+    },
+    {
+      "site": "0xfffffe00084450c8",
+      "native_symbol": "_bzero",
+      "evidence": "corecrypto __DATA_CONST+0x3ff0, the auth slot behind __auth_stubs 0xab12da0. Stock target 0xfffffe000b43f280 zeroes with stp x1,x1 over 0x80-byte chunks after `eor x1,x1,x1`: bzero. Runtime hit it from site 0xfffffff00aadd994."
+    },
+    {
+      "site": "0xfffffe0008445120",
+      "native_symbol": "_memmove",
+      "evidence": "corecrypto __DATA_CONST+0x4048, the auth slot behind __auth_stubs 0xab12e50. Stock target 0xfffffe000b43f0d0 first compares (dst-src) against the length and branches before copying 32-byte chunks: memmove's overlap direction check. Runtime hit it from site 0xfffffff00aaddf9c."
+    }
+  ],
+  "functions": [],
+  "data": []
+}
