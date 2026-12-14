@@ -1,0 +1,66 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8282,13 +8282,31 @@
+ 
+ 	kext_map = kext_get_vm_map(kmod_info);
+ 	depth = (kernel_map == kext_map) ? 1 : 2;
++#if YUKINO_NATIVE_PAC_STRIP
++	{
++		/* Strip unconditionally: kmod_info->start/stop hold authenticated
++		 * pointers on this build no matter what isInFileset() decides, and
++		 * xpaci() is a no-op for canonical kernel addresses. The log line is
++		 * here to make a future mismatch (strip not running, format not
++		 * fileset) visible in one boot instead of another guessing round. */
++		extern int yukino_bootlog_printf(const char *, ...);
++		kc_format_t diag_format = KCFormatUnknown;
++		bool diag_format_ok = PE_get_primary_kc_format(&diag_format);
++		uintptr_t diag_raw = (uintptr_t)address;
++		uintptr_t diag_stripped = yukino_pac_strip_function(diag_raw);
++
++		yukino_bootlog_printf("YV validate %s %s infs=%d fmt=%d/%d raw=%#lx strip=%#lx\n",
++		    getIdentifierCString(), startFlag ? "start" : "stop",
++		    isInFileset() ? 1 : 0, (int)diag_format, diag_format_ok ? 1 : 0,
++		    (unsigned long)diag_raw, (unsigned long)diag_stripped);
++
++		address = (mach_vm_address_t)diag_stripped;
++	}
++#elif defined(HAS_APPLE_PAC)
+ 	if (isInFileset()) {
+-#if defined(HAS_APPLE_PAC)
+ 		address = (mach_vm_address_t)ptrauth_auth_data((void*)address, ptrauth_key_function_pointer, 0);
+-#elif YUKINO_NATIVE_PAC_STRIP
+-		address = (mach_vm_address_t)yukino_pac_strip_function((uintptr_t)address);
+-#endif /* defined(HAS_APPLE_PAC) */
+ 	}
++#endif /* YUKINO_NATIVE_PAC_STRIP */
+ 
+ 	/* Verify that the start/stop function lies within the kext's address range.
+ 	 */
+--- a/osfmk/kern/startup.c
++++ b/osfmk/kern/startup.c
+@@ -92,6 +92,9 @@
+ #endif
+ #include <kern/smr.h>
+ #include <kern/startup.h>
++
++/* YUKINO: bump this on every image that needs to be identified in a boot log. */
++#define YUKINO_IMAGE_TAG "v114 (33fb93b+pac-start-fix2)"
+ #include <kern/task.h>
+ #include <kern/thread.h>
+ #include <kern/timer.h>
+@@ -633,6 +636,15 @@
+ 
+ 	printf("%s\n", version); /* log kernel version */
+ 
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	{
++		extern int yukino_bootlog_printf(const char *, ...);
++		extern int yukino_bootlog_flush(void);
++		(void)yukino_bootlog_printf("YV image=%s\n", YUKINO_IMAGE_TAG);
++		(void)yukino_bootlog_flush();
++	}
++#endif
++
+ #if HAS_UPSI_FAILURE_INJECTION
+ 	check_for_failure_injection(XNU_STAGE_BOOTSTRAP_START);
+ #endif
