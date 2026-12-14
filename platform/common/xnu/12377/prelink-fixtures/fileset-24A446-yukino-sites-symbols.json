@@ -63,6 +63,11 @@
       "site": "0xfffffe0008445128",
       "native_symbol": "_memmove",
       "evidence": "corecrypto __DATA_CONST+0x4030, the auth slot behind __auth_stubs 0xab12e60. Its stock fixup target is 0xfffffe000b43f0d0 - the very same function slot 0xfffffe0008445120 already binds as memmove - so corecrypto imports the copy primitive twice under two names (memmove and its alias). The v129 log shows every hit arriving through the local thunk 0xaaf4998, which rewrites (x0=count, x1=dst, x2=src) into (dst, src, count*8) and tail-branches (`b`, so LR is preserved and the site reported is the original caller) to the stub for this slot: 24 of the 27 distinct sites in that log come from here, e.g. 0xaae7888 100 times with the same two buffer pointers."
+    },
+    {
+      "site": "0xfffffe0008445178",
+      "native_symbol": "_register_crypto_functions",
+      "evidence": "corecrypto __DATA_CONST+0x40a0, the auth slot behind __auth_stubs 0xab12f00. Stock target 0xfffffe000b2bdd04 loads a global, returns -1 if it is already set, otherwise stores its argument there, sets a flag byte and returns 0 - and our native _register_crypto_functions (0xfffffff0077722e4) is that sequence instruction for instruction (same cbz/mov w0,#-1/ret, same store-then-flag tail). The v130 log calls it once from site 0xfffffff00ab03b6c with x0 = the static dispatch table corecrypto had just filled at 0xfffffff008444dd8 (function pointers signed with pacia at +0x60..+0x158), i.e. the provider registration, and the boot dies immediately afterwards: without the registration the table is never installed, so whatever dispatches through the kernel's crypto wrappers has no provider."
     }
   ],
   "functions": [],
