@@ -53,6 +53,12 @@
 #define BOOTLOG_FRAME_HEAD   16U
 #define BOOTLOG_FRAME_TEXT   (BOOTLOG_BLOCK - BOOTLOG_FRAME_HEAD)
 static unsigned log_frame_seq;
+/* v120：帧 seq 的高 16 位是本次启动的 boot tag（cntpct 低位混出来）。
+ * 读端看到 seq 不再 +1 就停 —— 上一次启动留在窗口里的旧帧 seq 高 16 位
+ * 不同，不会再被拼进本次日志（v119 就是这么误读的）。 */
+static unsigned log_boot_tag;
+static unsigned log_frame_count;
+#define BOOTLOG_SEQ(tag, count) ((((tag) & 0xffffu) << 16) | ((count) & 0xffffu))
 
 /* bsd/libkern/libkern.h 的声明在本构建顺序里未必先被看到，显式再声明一次 */
 extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
@@ -281,10 +287,11 @@ static int flush_pending_unlocked(int force)
         memset(staging, 0, sizeof(staging));
         for (unsigned i = 0; i < sizeof(BOOTLOG_FRAME_MAGIC) - 1 && i < BOOTLOG_FRAME_HEAD; ++i)
             staging[i] = (unsigned char)BOOTLOG_FRAME_MAGIC[i];
-        staging[8]  = (unsigned char)(log_frame_seq);
-        staging[9]  = (unsigned char)(log_frame_seq >> 8);
-        staging[10] = (unsigned char)(log_frame_seq >> 16);
-        staging[11] = (unsigned char)(log_frame_seq >> 24);
+        const unsigned frame_seq = BOOTLOG_SEQ(log_boot_tag, log_frame_count);
+        staging[8]  = (unsigned char)(frame_seq);
+        staging[9]  = (unsigned char)(frame_seq >> 8);
+        staging[10] = (unsigned char)(frame_seq >> 16);
+        staging[11] = (unsigned char)(frame_seq >> 24);
         staging[12] = (unsigned char)(text & 0xff);
         staging[13] = (unsigned char)(text >> 8);
         for (unsigned i = 0; i < text; ++i)
@@ -304,7 +311,7 @@ static int flush_pending_unlocked(int force)
         log_cursor += BOOTLOG_BLOCK;
         tail += text;
         __atomic_store_n(&ring_tail, tail, __ATOMIC_RELEASE);
-        ++log_frame_seq;
+        ++log_frame_count;
         header_dirty = 1;
     }
     /* v117：header 一次 flush 只提交一次，不再每写一块就多写一个 4 KiB 块
@@ -408,6 +415,12 @@ int yukino_bootlog_start(void)
     log_cursor = 0;
     log_text_written = 0;
     log_frame_seq = 1;
+    log_frame_count = 1;
+    {
+        uint64_t boot_ticks = 0;
+        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(boot_ticks));
+        log_boot_tag = (unsigned)((boot_ticks ^ (boot_ticks >> 16) ^ (boot_ticks >> 32)) & 0xffffu);
+    }
     log_full = 0;
     ring_drop_lines = 0;
     ring_drop_bytes = 0;
@@ -415,13 +428,17 @@ int yukino_bootlog_start(void)
     /* 先证明环两端真的可读写：kmem_alloc 的页是刚拿到的，静态兜底则只有
      * 32 KiB。写读首尾一次，日志打 rw=1 就说明环可用，rw=0 要查分配/映射。 */
     {
+        /* 只碰环中间和末尾：v119 的日志第一行被这里的 0x5a 覆盖成 "Zb:"，
+         * 说明自检写 ring[0] 会和第一行正文打架；中间这一页 arm 时还是空的。 */
         volatile char *edge = ring;
+        const unsigned probe_at = ring_bytes / 2;
         unsigned char rw_ok;
-        edge[0] = 0x5a;
+        edge[probe_at] = 0x5a;
         edge[ring_bytes - 1] = 0x5a;
-        rw_ok = (unsigned char)(edge[0] == 0x5a && edge[ring_bytes - 1] == 0x5a);
+        rw_ok = (unsigned char)(edge[probe_at] == 0x5a && edge[ring_bytes - 1] == 0x5a);
+        edge[probe_at] = 0;
         edge[ring_bytes - 1] = 0;
-        yukino_trace_log("B ringrw=%u\n", (unsigned)rw_ok);
+        yukino_trace_log("B ringrw=%u tag=%#x\n", (unsigned)rw_ok, log_boot_tag);
     }
     /* arm 之前攒下的轨迹行最先落进文本区：它们就是这次启动最早的那几行。 */
     trace_early_replay();

@@ -1,0 +1,42 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8626,6 +8626,39 @@
+ 		}
+ 	}
+ 
++#if YUKINO_NATIVE_PAC_STRIP
++	{
++		extern int yukino_bootlog_printf(const char *, ...);
++		extern int yukino_bootlog_flush(void);
++		static int yk_nocall = -1;
++		kernel_mach_header_t *yk_mh = (kernel_mach_header_t *)kmod_info->address;
++		unsigned yk_nseg = 0;
++
++		if (yk_nocall < 0) {
++			int yk_value = 0;
++			PE_parse_boot_argn("yukino-kext-nocall", &yk_value, sizeof(yk_value));
++			yk_nocall = yk_value ? 1 : 0;
++		}
++		yukino_bootlog_printf("YV call %s raw=%#lx strip=%#lx addr=%#lx size=%#lx slide=%#lx nocall=%d\n",
++		    getIdentifierCString(), (unsigned long)(uintptr_t)kmod_info->start,
++		    (unsigned long)(uintptr_t)startfunc, (unsigned long)(uintptr_t)kmod_info->address,
++		    (unsigned long)kmod_info->size, (unsigned long)vm_kernel_slide, yk_nocall);
++		for (kernel_segment_command_t *yk_seg = firstsegfromheader(yk_mh);
++		    yk_seg != NULL && yk_nseg < 8;
++		    yk_seg = nextsegfromheader(yk_mh, yk_seg), ++yk_nseg) {
++			yukino_bootlog_printf("YV seg %.16s vm=%#lx sz=%#lx\n", yk_seg->segname,
++			    (unsigned long)yk_seg->vmaddr, (unsigned long)yk_seg->vmsize);
++		}
++		/* 先落盘再调用：v119 这些行还在环里就跳进了坏地址，重启后一行没留。 */
++		(void)yukino_bootlog_flush();
++		if (yk_nocall) {
++			yukino_trace_log("YV nocall keep going\n");
++			(void)yukino_bootlog_flush();
++			return kOSReturnSuccess;
++		}
++	}
++#endif
++
+ 	OSKextLog(this,
+ 	    kOSKextLogDetailLevel |
+ 	    kOSKextLogLoadFlag,
