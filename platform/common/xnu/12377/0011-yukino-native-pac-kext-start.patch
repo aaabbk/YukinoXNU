@@ -1,0 +1,59 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -124,6 +124,24 @@
+ 	return result;
+ }
+ 
++#if defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC
++/* Native-PAC builds (pexpert/arm64/VMAPPLE.h) sign chained-fixup pointers with
++ * the PACIA/PACIB helpers in mach/dyld_kernel_fixups.h instead of Apple
++ * compiler builtins, so kmod_info's start/stop fields hold authenticated
++ * pointers. OSKext only strips them under HAS_APPLE_PAC, so on this build the
++ * range check in validateKextMapping() compares a signed pointer against plain
++ * segment addresses and fails with kOSKextReturnBadData (0xdc008007).
++ * xpaci() returns the canonical VA and is a no-op for unsigned canonical
++ * kernel addresses (bit 55 sign-extends back to 0xff). */
++static inline uintptr_t
++yukino_pac_strip_function(uintptr_t value)
++{
++	register uintptr_t x0 __asm("x0") = value;
++	__asm__ volatile("xpaci %0" : "+r"(x0));
++	return x0;
++}
++#endif /* defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC */
++
+ extern "C" {
+ /* YukinoXNU: persistent boot log ring (bsd/dev/yukino_bootlog.c); used by the
+  * early kext-collection path below. */
+@@ -8263,6 +8281,8 @@
+ 	if (isInFileset()) {
+ #if defined(HAS_APPLE_PAC)
+ 		address = (mach_vm_address_t)ptrauth_auth_data((void*)address, ptrauth_key_function_pointer, 0);
++#elif defined(HAS_NATIVE_PAC)
++		address = (mach_vm_address_t)yukino_pac_strip_function((uintptr_t)address);
+ #endif /* defined(HAS_APPLE_PAC) */
+ 	}
+ 
+@@ -8499,6 +8519,11 @@
+ 	}
+ 
+ 	startfunc = kmod_info->start;
++#if defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC
++	/* Plain blr cannot consume a signed pointer: drop the PAC before the call. */
++	startfunc = (kern_return_t (*)(kmod_info_t *, void *))
++	    yukino_pac_strip_function((uintptr_t)startfunc);
++#endif
+ 
+ 	count = getNumDependencies();
+ 	for (i = 0; i < count; i++) {
+@@ -8732,6 +8757,10 @@
+ 	}
+ 
+ 	stopfunc = kmod_info->stop;
++#if defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC
++	stopfunc = (kern_return_t (*)(kmod_info_t *, void *))
++	    yukino_pac_strip_function((uintptr_t)stopfunc);
++#endif
+ 	if (stopfunc) {
+ 		OSKextLog(this,
+ 		    kOSKextLogDetailLevel |
