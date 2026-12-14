@@ -1,0 +1,108 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8534,6 +8534,22 @@
+ 		    getIdentifierCString());
+ 	}
+ #endif
++#if YUKINO_NATIVE_PAC_STRIP
++	/* v122: the criterion round. v121 proved start() is entered and that the
++	 * stripped startfunc points inside this kext's __TEXT_EXEC, but the ring
++	 * holds no line after "YV call", so the reset is somewhere between that
++	 * print and the kext's own first instruction. These points bracket
++	 * OSKextLogKextInfo(), OSRuntimeInitializeCPP() and startfunc itself, and
++	 * every one of them is flushed before the next statement runs: the last
++	 * line on disk is the last line that executed.
++	 *
++	 * Only the first few starts that actually get this far are traced - the
++	 * diagnostic is here to explain the first kext, and a per-line flush costs
++	 * a block write each time. The budget is taken further down, after the
++	 * early returns, so a kext that is already started cannot spend it. */
++	static int yk_diag_budget = 3;
++	int yk_diag = 0;
++#endif
+ 	OSReturn                            result = kOSReturnError;
+ 	kern_return_t                       (* startfunc)(kmod_info_t *, void *);
+ 	unsigned int                        i, count;
+@@ -8659,6 +8675,21 @@
+ 	}
+ #endif
+ 
++#if YUKINO_NATIVE_PAC_STRIP
++	/* The remaining statements before OSRuntimeInitializeCPP() are a printf-image
++	 * OSKextLog, a flag store and OSKextLogKextInfo() (which copies the text UUID
++	 * and builds an os_log payload). If "YV log in" is the last line, the reset is
++	 * in there and not in the CPP runtime at all. */
++	if (yk_diag_budget > 0) {
++		--yk_diag_budget;
++		yk_diag = 1;
++	}
++	if (yk_diag) {
++		yukino_bootlog_printf("YV log in %s\n", getIdentifierCString());
++		(void)yukino_bootlog_flush();
++	}
++#endif
++
+ 	OSKextLog(this,
+ 	    kOSKextLogDetailLevel |
+ 	    kOSKextLogLoadFlag,
+@@ -8669,8 +8700,47 @@
+ 
+ 	// Drop a log message so logd can grab the needed information to decode this kext
+ 	OSKextLogKextInfo(this, kmod_info->address, kmod_info->size, firehose_tracepoint_code_load);
++#if YUKINO_NATIVE_PAC_STRIP
++	if (yk_diag) {
++		kernel_mach_header_t *yk_mh = (kernel_mach_header_t *)kmod_info->address;
++		const uint32_t *yk_insn = (const uint32_t *)(uintptr_t)startfunc;
++
++		yukino_bootlog_printf("YV cpp in %s\n", getIdentifierCString());
++		yukino_bootlog_printf("YV hdr=%#lx magic=%#x ncmds=%u cmdsz=%u\n",
++		    (unsigned long)(uintptr_t)yk_mh, (unsigned)yk_mh->magic,
++		    (unsigned)yk_mh->ncmds, (unsigned)yk_mh->sizeofcmds);
++		yukino_bootlog_printf("YV probe func=%#lx\n", (unsigned long)(uintptr_t)startfunc);
++		(void)yukino_bootlog_flush();
++		/* Reading four instructions is the cheapest way to ask whether the kext
++		 * text is mapped at all: "YV probe" without "YV insn" means the fault is
++		 * this read (unmapped/execute-only text), not anything inside the kext. */
++		yukino_bootlog_printf("YV insn %08x %08x %08x %08x\n",
++		    yk_insn[0], yk_insn[1], yk_insn[2], yk_insn[3]);
++		(void)yukino_bootlog_flush();
++	}
++#endif
+ 	result = OSRuntimeInitializeCPP(this);
++#if YUKINO_NATIVE_PAC_STRIP
++	if (yk_diag) {
++		yukino_bootlog_printf("YV cpp ret=%d\n", result);
++		(void)yukino_bootlog_flush();
++	}
++#endif
+ 	if (result == KERN_SUCCESS) {
++#if YUKINO_NATIVE_PAC_STRIP
++		if (yk_diag) {
++			int yk_cc14 = 0;
++#if defined(XNU_SOURCE_CORECRYPTO14)
++			yk_cc14 = (kmod_info == source_corecrypto14_original()) ? 1 : 0;
++#endif
++			/* cc14=1 means the prelinked corecrypto14 path below is taken and
++			 * startfunc is never called from here. */
++			yukino_bootlog_printf("YV start in func=%#lx data=%#lx cc14=%d\n",
++			    (unsigned long)(uintptr_t)startfunc,
++			    (unsigned long)(uintptr_t)kmodStartData, yk_cc14);
++			(void)yukino_bootlog_flush();
++		}
++#endif
+ #if defined(XNU_SOURCE_CORECRYPTO14)
+ 		if (kmod_info == source_corecrypto14_original()) {
+ 			/* The kernel already started the original corecrypto; share that one result. */
+@@ -8678,6 +8748,12 @@
+ 		} else
+ #endif
+ 		result = startfunc(kmod_info, kmodStartData);
++#if YUKINO_NATIVE_PAC_STRIP
++		if (yk_diag) {
++			yukino_bootlog_printf("YV start ret=%d\n", result);
++			(void)yukino_bootlog_flush();
++		}
++#endif
+ 	}
+ 
+ 	/* A boot collection component whose start leaves its security policy unregistered names its
