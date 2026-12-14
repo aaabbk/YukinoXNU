@@ -31,7 +31,7 @@
  
  /* YUKINO: bump this on every image that needs to be identified in a boot log. */
 -#define YUKINO_IMAGE_TAG "v116 (4ff989b+skip-validate)"
-+#define YUKINO_IMAGE_TAG "v123 (a960ab8+panic-stub-soft-roots34)"
++#define YUKINO_IMAGE_TAG "v125 (v124+uncategorized-diag)"
  #include <kern/task.h>
  #include <kern/thread.h>
  #include <kern/timer.h>
