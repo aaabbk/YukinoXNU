@@ -1,0 +1,30 @@
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -1250,6 +1250,27 @@
+ 			(void) ml_set_interrupts_enabled(interrupt_state);
+ 			return;
+ 		} else {
++			/* YUKINO: an uncategorized kernel exception has two very different
++			 * causes, and the panic below cannot tell them apart. Either the
++			 * instruction is genuinely unallocated, or the core reported a
++			 * pointer-authentication failure as "unknown" instead of
++			 * ESR_EC_PAC_FAIL (the arm64e call sequence around a bad
++			 * signature looks exactly like this). Print the syndrome and the
++			 * registers that sequence uses, and commit it, because this panic
++			 * is the last thing the machine ever says. */
++			if (is_saved_state64(state)) {
++				extern int yukino_bootlog_printf(const char *, ...);
++				extern int yukino_bootlog_flush(void);
++				(void)yukino_bootlog_printf(
++				    "YU unk pc=%p instr=%x esr=%llx far=%p x8=%llx x16=%llx x17=%llx x22=%llx lr=%llx\n",
++				    (void *)get_saved_state_pc(state), instr,
++				    saved_state64(state)->esr,
++				    (void *)(uintptr_t)saved_state64(state)->far,
++				    saved_state64(state)->x[8], saved_state64(state)->x[16],
++				    saved_state64(state)->x[17], saved_state64(state)->x[22],
++				    saved_state64(state)->lr);
++				(void)yukino_bootlog_flush();
++			}
+ 			panic("Undefined kernel instruction: pc=%p instr=%x", (void*)get_saved_state_pc(state), instr);
+ 		}
+ 	}

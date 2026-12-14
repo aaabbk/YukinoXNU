@@ -1,0 +1,33 @@
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -269,7 +269,29 @@
+ 		 * (as the HIB segment does on x86).
+ 		 */
+ 		const void *collection_base_pointers[KCNumKinds] = {[0] = kc_mh, };
+-		kernel_collection_slide((struct mach_header_64 *)kc_mh, collection_base_pointers);
++		{
++			/* YUKINO: the return value has never been looked at, and it
++			 * matters. kernel_collection_slide() stops at the first segment
++			 * it cannot walk ("Invalid cache level", unknown pointer
++			 * format, a chain that runs off its page) and leaves every
++			 * later slot encoded - a partially applied collection loads
++			 * kexts whose pointer slots still hold fixup words, and the
++			 * first auth branch through one of them faults far away from
++			 * here. Record the result, plus the PAC state the kexts will
++			 * authenticate against, before anything else runs. */
++			extern int yukino_bootlog_printf(const char *, ...);
++			extern int yukino_bootlog_flush(void);
++			int yk_fix = kernel_collection_slide((struct mach_header_64 *)kc_mh,
++			    collection_base_pointers);
++			uint64_t yk_sctlr, yk_isar1;
++			__asm__ volatile ("mrs %0, SCTLR_EL1" : "=r"(yk_sctlr));
++			__asm__ volatile ("mrs %0, ID_AA64ISAR1_EL1" : "=r"(yk_isar1));
++			(void)yukino_bootlog_printf(
++			    "YU kc fixups=%d sctlr=%llx(EnIA=%d) isar1=%llx(APA=%d API=%d)\n",
++			    yk_fix, yk_sctlr, (int)((yk_sctlr >> 31) & 1), yk_isar1,
++			    (int)((yk_isar1 >> 4) & 0xf), (int)((yk_isar1 >> 8) & 0xf));
++			(void)yukino_bootlog_flush();
++		}
+ 
+ 		PE_set_kc_header(KCKindPrimary, kc_mh, slide);
+ 
