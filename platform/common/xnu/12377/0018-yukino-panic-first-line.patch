@@ -1,0 +1,61 @@
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1278,8 +1278,16 @@
+ 			 * 那时横幅已经上屏，慢写不会把文字藏起来。 */
+ 			{
+ 				extern int yukino_bootlog_printf(const char *, ...);
++				extern int yukino_bootlog_flush(void);
+ 				(void)yukino_bootlog_printf("PANIC(cpu? caller %lx): %s\n",
+ 				    panic_caller, yukino_panic_text);
++				/* v123: commit the line here, not later. paniclog_flush()
++				 * only runs once the banner is up, and a panic whose own
++				 * path faults (bad stack, nested exception) never gets
++				 * there - the ring then dies with the machine and every
++				 * kext-stage death looks silent. One block write buys the
++				 * reason for this one. */
++				(void)yukino_bootlog_flush();
+ 			}
+ 		}
+ 		va_end(yukino_panic_args);
+@@ -2610,17 +2618,32 @@
+ /*
+  * Target of original kext calls into kernel functions this kernel does not have (fileset emission
+  * redirects them here). The return address is the call site in the original component.
++ *
++ * v123: the panic text alone is not enough here. A kext that calls an unmapped
++ * kernel function dies before any console exists, and on this platform the
++ * panic log is only committed later in the panic path - if the panic itself
++ * dies (bad stack, nested fault) nothing survives. Write the site and the two
++ * argument registers to the boot ring first and commit them, then decide
++ * whether to panic. "yukino-stub-soft=1" returns success instead, which lets a
++ * component with a single missing import keep booting so the rest of its start
++ * path can be observed; the line stays in the log either way.
+  */
+-__attribute__((noinline, noreturn, used))
+-void
++__attribute__((noinline, used))
++uint64_t
+ unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
+ {
+-#if defined(HAS_APPLE_PAC) && __has_builtin(__builtin_ptrauth_strip)
+-	panic("fileset: original component called an unmapped kernel function from %p (x0 0x%llx x1 0x%llx)",
+-	    __builtin_ptrauth_strip(__builtin_return_address(0), 0), arg0, arg1);
+-#else
+-	/* Upstream clang has no ptrauth builtins; the address is still useful. */
++	extern int yukino_bootlog_printf(const char *, ...);
++	extern int yukino_bootlog_flush(void);
++	uint64_t site = (uint64_t)(uintptr_t)__builtin_return_address(0);
++	int soft = 0;
++
++	PE_parse_boot_argn("yukino-stub-soft", &soft, sizeof(soft));
++	(void)yukino_bootlog_printf("YU unmapped site=%#llx x0=%#llx x1=%#llx soft=%d\n",
++	    site, arg0, arg1, soft);
++	(void)yukino_bootlog_flush();
++	if (soft) {
++		return 0;
++	}
+ 	panic("fileset: original component called an unmapped kernel function from %p (x0 0x%llx x1 0x%llx)",
+-	    __builtin_return_address(0), arg0, arg1);
+-#endif
++	    (void *)(uintptr_t)site, arg0, arg1);
+ }

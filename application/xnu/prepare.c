@@ -93,13 +93,27 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
                                              LK_XNU_RANDOM_SEED_SIZE))) return -1;
     if(ios_mode(command)){
         lk_u32 scale=3;
+        lk_u32 security_domain=1, platform_code_only=1;
+        lk_u32 production=0, security=1;
         if(lk_adt_property(&w,"boot-manifest-hash",lk_ios_boot_manifest,sizeof(lk_ios_boot_manifest)) ||
            lk_adt_string(&w,"crypto-hash-method","sha2-384") ||
            lk_adt_string(&w,"system-firmware-version","YukinoXNU") ||
            lk_adt_string(&w,"yukino-hardware-platform",profile->compatible) ||
            lk_adt_property(&w,"chip-id",&lk_ios_chip_id,4) ||
            lk_adt_property(&w,"unique-chip-id",&lk_ios_development_id,8) ||
-           lk_adt_property(&w,"display-scale",&scale,sizeof(scale)))return -1;
+           lk_adt_property(&w,"display-scale",&scale,sizeof(scale)) ||
+           /* Identity/policy facts a full collection needs (fuxi
+            * os-profiles ios-27.0.1-24A446-v57ap profile.toml): AMFI and
+            * AppleImage4 read these out of /chosen, and without
+            * osenvironment=main the platform is treated as "recovery", which
+            * changes which kexts and which root policy are acceptable. */
+           lk_adt_string(&w,"osenvironment","main") ||
+           lk_adt_property(&w,"security-domain",&security_domain,4) ||
+           lk_adt_property(&w,"amfi-only-platform-code",&platform_code_only,4) ||
+           lk_adt_property(&w,"certificate-production-status",&production,4) ||
+           lk_adt_property(&w,"effective-production-status-ap",&production,4) ||
+           lk_adt_property(&w,"certificate-security-mode",&security,4) ||
+           lk_adt_property(&w,"effective-security-mode-sep",&security,4))return -1;
     }
     /* Explicit local development desktop profile, matching ios-sweet's
      * native development-device path. No authenticated production identity. */
