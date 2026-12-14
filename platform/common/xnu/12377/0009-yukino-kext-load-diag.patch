@@ -1,0 +1,48 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1011,6 +1011,23 @@
+ 	{
+ 		extern kern_return_t OSKextLoadKextWithIdentifier(const char *);
+ 		extern int yukino_bootlog_printf(const char *, ...);
++		/* v110: load every dependency of APFS on its own line first, so a
++		 * DependencyLoadError on APFS points at a named kext and its own
++		 * return code (StartStopError, Validation, ...), not just "0x15". */
++		static const char *const apfs_deps[] = {
++			"com.apple.iokit.IOStorageFamily",
++			"com.apple.kec.corecrypto",
++			"com.apple.security.Image4",
++			"com.apple.driver.AppleEffaceableStorage",
++			"com.apple.driver.AppleARMWatchdogTimer",
++			"com.apple.iokit.CoreAnalyticsFamily",
++		};
++		for (unsigned i = 0; i < sizeof(apfs_deps) / sizeof(apfs_deps[0]); i++) {
++			kern_return_t dep_status = OSKextLoadKextWithIdentifier(apfs_deps[i]);
++			yukino_bootlog_printf("YL dep %s load=%d\n",
++			    apfs_deps[i], (int)dep_status);
++		}
++
+ 		kern_return_t load_status = OSKextLoadKextWithIdentifier("com.apple.filesystems.apfs");
+ 		int registered = 0;
+ 		uintptr_t vfsops = 0;
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -15529,6 +15529,19 @@
+ 		logForUser = logSpecMatch(msgLogSpec, sUserSpaceKextLogFilter);
+ 	}
+ 
++	/* YUKINO: kext logging has been silently producing nothing even with
++	 * kextlog=0xfff; show the match inputs for the first few messages so a
++	 * filter problem and a dead printf path can be told apart. */
++	{
++		static unsigned yukino_vlog_reports;
++		if (yukino_vlog_reports < 40) {
++			yukino_vlog_reports++;
++			yukino_bootlog_printf("YK vlog spec=%#x filter=%#x kern=%d user=%d fmt=%.48s\n",
++			    (unsigned)msgLogSpec, (unsigned)sKernelLogFilter,
++			    logForKernel ? 1 : 0, logForUser ? 1 : 0, format);
++		}
++	}
++
+ 	if (!(logForKernel || logForUser)) {
+ 		goto finish;
+ 	}
