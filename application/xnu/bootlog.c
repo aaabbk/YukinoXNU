@@ -17,7 +17,8 @@
 #include <kern/sched_prim.h>
 #include <kern/clock.h>
 #include <kern/locks.h>
-#include <vm/vm_kern.h>       /* kmem_alloc / kernel_map：日志环运行时分配 */
+#include <mach/vm_statistics.h> /* VM_KERN_MEMORY_LOG：kmem_alloc 的 VM tag */
+#include <vm/vm_kern_xnu.h>   /* 内核版 kmem_alloc(KMA_*) / kernel_map：日志环运行时分配 */
 #include <libkern/libkern.h>
 #include <lk/xnu_bootlog.h>
 #include <lk/xnu_storage.h>
@@ -353,7 +354,8 @@ int yukino_bootlog_grow(unsigned bytes)
     {
         vm_offset_t addr = 0;
         while (want >= BOOTLOG_RING_FLOOR) {
-            if (kmem_alloc(kernel_map, &addr, (vm_size_t)want) == KERN_SUCCESS && addr) break;
+            if (kmem_alloc(kernel_map, &addr, (vm_size_t)want,
+                           KMA_ZERO, VM_KERN_MEMORY_LOG) == KERN_SUCCESS && addr) break;
             addr = 0;
             want >>= 1;
         }
