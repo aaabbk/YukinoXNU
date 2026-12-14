@@ -43,6 +43,11 @@
       "site": "0xfffffe0008445198",
       "native_symbol": "_strncmp",
       "evidence": "corecrypto __DATA_CONST+0x40c0, auth slot behind __auth_stubs 0xab12f40. Stock target 0xfffffe000ab4a390 takes (x0,x1,x2), byte-compares, stops on NUL (ccmp w4,#0,...) or length (cbz x2): strncmp. v126 log site 0xfffffff00aaa8528 x0/x1 cstrings."
+    },
+    {
+      "site": "0xfffffe0008445118",
+      "native_symbol": "_memcmp",
+      "evidence": "corecrypto __DATA_CONST+0x4040, auth slot behind __auth_stubs 0xab12e40. Stock target 0xfffffe000ad12b10 is a byte compare with a length in x2 (cbz x2, subs x2,#1) and no NUL stop: memcmp. v127 log hit it from 16 sites (17 calls) with two pointers + length."
     }
   ],
   "functions": [],
