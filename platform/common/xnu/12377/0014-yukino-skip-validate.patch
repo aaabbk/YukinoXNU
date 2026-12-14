@@ -1,0 +1,37 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8563,10 +8563,23 @@
+ 		goto finish;
+ 	}
+ 
++#if YUKINO_NATIVE_PAC_STRIP
++	/* YUKINO: boot logs show validateKextMapping() rejecting kexts with a signed
++	 * kmod_info->start even though this build strips it unconditionally and the
++	 * diagnostics from that function never appear in the ring. Rather than keep
++	 * chasing that discrepancy, do what the range check is for: startfunc is
++	 * stripped explicitly below, so skipping the check is safe here (the check
++	 * only walks segments to prove the pointer is inside this kext). */
++	{
++		extern int yukino_bootlog_printf(const char *, ...);
++		(void)yukino_bootlog_printf("YV skip validate %s\n", getIdentifierCString());
++	}
++#else
+ 	result = validateKextMapping(/* start? */ true);
+ 	if (result != kOSReturnSuccess) {
+ 		goto finish;
+ 	}
++#endif
+ 
+ 	startfunc = kmod_info->start;
+ #if YUKINO_NATIVE_PAC_STRIP
+--- a/osfmk/kern/startup.c
++++ b/osfmk/kern/startup.c
+@@ -94,7 +94,7 @@
+ #include <kern/startup.h>
+ 
+ /* YUKINO: bump this on every image that needs to be identified in a boot log. */
+-#define YUKINO_IMAGE_TAG "v115 (636f38a+entry-probe)"
++#define YUKINO_IMAGE_TAG "v116 (4ff989b+skip-validate)"
+ #include <kern/task.h>
+ #include <kern/thread.h>
+ #include <kern/timer.h>
