@@ -1,0 +1,37 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -841,6 +841,7 @@
+ 		extern int yukino_storage_log_verify(void);
+ 		extern int yukino_storage_log_sync_error(void);
+ 		extern unsigned yukino_bootlog_cursor(void);
++		extern unsigned yukino_bootlog_drops(void);
+ 		extern unsigned yukino_storage_log_retries(void);
+ 		extern int yukino_storage_log_nocache(void);
+ 		extern int yukino_bootlog_ready(void);
+@@ -851,12 +852,13 @@
+ 		int v = yukino_storage_log_verify();
+ 		int se = yukino_storage_log_sync_error();
+ 		unsigned cu = yukino_bootlog_ready() ? yukino_bootlog_cursor() : 0;
++		unsigned dr = yukino_bootlog_ready() ? yukino_bootlog_drops() : 0;
+ 		unsigned rt = yukino_storage_log_retries();
+ 		int nn = yukino_storage_log_nocache();
+ 		int ww = yukino_storage_log_wb_on();
+ 		char status[96];
+-		yukino_trace_log("BLOG v=%d s=%d c=%u r=%u n=%d w=%d\n",
+-		    v, se, cu, rt, nn, ww);
++		yukino_trace_log("BLOG v=%d s=%d c=%u r=%u n=%d w=%d d=%u\n",
++		    v, se, cu, rt, nn, ww, dr);
+ 		/* 同一份结论再写进固定状态行：trace 会被后面的 B 路标挤掉，
+ 		 * 状态行不会。 */
+ 		snprintf(status, sizeof(status), "v=%d s=%d c=%u r=%u n=%d w=%d u=%d q=%d",
+--- a/osfmk/kern/startup.c
++++ b/osfmk/kern/startup.c
+@@ -94,7 +94,7 @@
+ #include <kern/startup.h>
+ 
+ /* YUKINO: bump this on every image that needs to be identified in a boot log. */
+-#define YUKINO_IMAGE_TAG "v116 (4ff989b+skip-validate)"
++#define YUKINO_IMAGE_TAG "v117 (5d2eb00+log-ring-1m)"
+ #include <kern/task.h>
+ #include <kern/thread.h>
+ #include <kern/timer.h>

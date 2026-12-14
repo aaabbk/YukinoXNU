@@ -21,7 +21,8 @@
 #include <lk/xnu_bootlog.h>
 #include <lk/xnu_storage.h>
 
-#define BOOTLOG_RING_BYTES   (128 * 1024)
+#define BOOTLOG_RING_BYTES   (1024 * 1024)   /* 2 的幂，掩码用 */
+#define BOOTLOG_RING_MASK    (BOOTLOG_RING_BYTES - 1)
 #define BOOTLOG_BLOCK        4096
 #define BOOTLOG_HEADER_BYTES 4096
 #define BOOTLOG_MIN_BYTES    (256 * 1024)
@@ -45,11 +46,71 @@ static unsigned log_frame_seq;
 extern int vsnprintf(char *buf, size_t length, const char *fmt, va_list ap);
 extern void yukino_trace_log(const char *fmt, ...);
 
+/* 前向：printf 镜像/检查点路径丢行时会补一次落盘再重试（定义在下面）。 */
+static int flush_pending(int force);
+
 static char ring[BOOTLOG_RING_BYTES];
 static volatile unsigned ring_head, ring_tail;      /* 单调计数，模 RING 取位置 */
 static volatile int ring_busy;
 static unsigned char staging[BOOTLOG_BLOCK];
+/* v117：环容量从 128 KiB 提到 1 MiB，并且**不再默默丢行**。
+ *
+ * v115 的日志里 `YV image` 在、同一函数里的报错在，偏偏 `YV enter start` /
+ * `YV enter validate` / `YV validate` 三行一个字都没有 —— 那三行是
+ * `yukino_bootlog_printf()` 在 kext 启动路径里打的，和报错行只隔几十微秒。
+ * 旧 ring_append() 用一次 exchange 抢锁，抢不到**整行丢掉**；kext 阶段
+ * printf 镜像（vprintf 钩子）和显式检查点打印会并发进环，抢不到锁的行就
+ * 这样消失了，而且环满时还会截半行。现在：
+ *   1) 环 1 MiB（kext 阶段两三次落盘之间的量远小于此）；
+ *   2) 抢锁先自旋（临界区只是一次 ≤512 B 拷贝），拿不到才记账丢行；
+ *   3) 放不下就整行丢（绝不写半行），丢了多少记进 ring_drop_*，写进 header；
+ *   4) 显式打印路径丢行时会先 flush 再重试一次（见 yukino_bootlog_printf）。 */
+static volatile unsigned ring_drop_lines, ring_drop_bytes;
 
+static int ring_lock(void)
+{
+    /* 20000 次 yield 大致是几百微秒到 1 ms：真正的持锁者只在做一次小块
+     * 拷贝（或落盘前把环拷进 staging），正常一两次就能拿到。这里必须有
+     * 上界：中断上下文也会进环，若抢锁者恰好在同一个 CPU 上被打断，无限
+     * 自旋会把整机挂死。 */
+    for (unsigned i = 0; i < 20000; ++i) {
+        if (!__atomic_exchange_n(&ring_busy, 1, __ATOMIC_ACQ_REL)) return 0;
+        __asm__ volatile("yield");
+    }
+    return -1;
+}
+
+static void ring_unlock(void)
+{
+    __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
+}
+
+static void ring_count_drop(unsigned length)
+{
+    __atomic_fetch_add(&ring_drop_lines, 1, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&ring_drop_bytes, length, __ATOMIC_RELAXED);
+}
+
+/* 返回 0 = 整行进环；-1 = 这一行丢了（已记账，调用方可以 flush 后重试）。 */
+static int ring_append(const char *text, unsigned length)
+{
+    unsigned head, room, i;
+    if (!text || !length) return 0;
+    if (ring_lock()) { ring_count_drop(length); return -1; }
+    head = ring_head;
+    room = BOOTLOG_RING_BYTES - (head - ring_tail);
+    if (length > room) {
+        /* 整行丢。只写 room 个字节会把这一行和下一行粘在一起，读日志时
+         * 看起来像内核打错了字，比缺一行更难判。 */
+        ring_unlock();
+        ring_count_drop(length);
+        return -1;
+    }
+    for (i = 0; i < length; ++i) ring[(head + i) & BOOTLOG_RING_MASK] = text[i];
+    __atomic_store_n(&ring_head, head + length, __ATOMIC_RELEASE);
+    ring_unlock();
+    return 0;
+}
 static int log_started, log_full;
 static unsigned log_bytes;                          /* Log 窗口总字节 */
 static unsigned log_text_capacity;                  /* 文本区容量 */
@@ -58,19 +119,6 @@ static unsigned long long log_text_written;         /* 真实文本字节（写�
 static thread_t log_thread;
 /* 早期探测阶段（还没有内核线程可建）先关掉自动建线程 */
 int yukino_bootlog_allow_thread = 1;
-
-static void ring_append(const char *text, unsigned length)
-{
-    unsigned head, room, i;
-    if (!text || !length) return;
-    if (__atomic_exchange_n(&ring_busy, 1, __ATOMIC_ACQ_REL)) return;   /* 并发就丢，不阻塞 */
-    head = ring_head;
-    room = BOOTLOG_RING_BYTES - (head - ring_tail);
-    if (length > room) length = room;
-    for (i = 0; i < length; ++i) ring[(head + i) % BOOTLOG_RING_BYTES] = text[i];
-    __atomic_store_n(&ring_head, head + length, __ATOMIC_RELEASE);
-    __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
-}
 
 /* ---- 可读轨迹行（yukino_trace_log）也进分区日志 ----
  *
@@ -147,7 +195,12 @@ int yukino_bootlog_vprintf(const char *fmt, va_list ap)
     va_end(copy);
     if (length < 0) return length;
     if ((unsigned)length >= sizeof(line)) length = sizeof(line) - 1;
-    ring_append(line, (unsigned)length);
+    if (ring_append(line, (unsigned)length) && log_started) {
+        /* 丢行时补一次落盘再重试：这条是 printf 镜像路径（所有内核打印都
+         * 从这里进环），kext 阶段的报错行不能因为抢锁失败就消失。 */
+        (void)flush_pending(1);
+        (void)ring_append(line, (unsigned)length);
+    }
     return length;
 }
 
@@ -179,25 +232,35 @@ static int write_header(void)
     for (i = 0; i < 4; ++i) {                        /* 标志 */
         header[28 + i] = (unsigned char)(log_full ? 1 : 0);
     }
+    for (i = 0; i < 4; ++i) {                        /* 丢行计数（v117） */
+        header[36 + i] = (unsigned char)(ring_drop_lines >> (i * 8));
+    }
+    for (i = 0; i < 4; ++i) {                        /* 丢掉的字节数（v117） */
+        header[40 + i] = (unsigned char)(ring_drop_bytes >> (i * 8));
+    }
     return yukino_storage_log_write(0, header, BOOTLOG_HEADER_BYTES);
 }
 
 static int flush_pending_unlocked(int force)
 {
     unsigned tail, head, pending;
+    int result = 0;
+    int header_dirty = 0;
     for (;;) {
-        if (__atomic_exchange_n(&ring_busy, 1, __ATOMIC_ACQ_REL)) return EBUSY;
+        if (ring_lock()) return EBUSY;
         tail = ring_tail;
         head = ring_head;
         pending = head - tail;
         if (pending == 0 || (!force && pending < BOOTLOG_FRAME_TEXT)) {
-            __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
-            return 0;
+            ring_unlock();
+            break;
         }
         if (log_cursor + BOOTLOG_BLOCK > log_text_capacity) {
             log_full = 1;
-            __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
-            return ENOSPC;
+            ring_unlock();
+            header_dirty = 1;
+            result = ENOSPC;
+            break;
         }
         const unsigned text = pending < BOOTLOG_FRAME_TEXT ? pending : BOOTLOG_FRAME_TEXT;
         memset(staging, 0, sizeof(staging));
@@ -210,14 +273,16 @@ static int flush_pending_unlocked(int force)
         staging[12] = (unsigned char)(text & 0xff);
         staging[13] = (unsigned char)(text >> 8);
         for (unsigned i = 0; i < text; ++i)
-            staging[BOOTLOG_FRAME_HEAD + i] = (unsigned char)ring[(tail + i) % BOOTLOG_RING_BYTES];
+            staging[BOOTLOG_FRAME_HEAD + i] = (unsigned char)ring[(tail + i) & BOOTLOG_RING_MASK];
         const unsigned crc = bootlog_crc16(staging + BOOTLOG_FRAME_HEAD, text);
         staging[14] = (unsigned char)(crc & 0xff);
         staging[15] = (unsigned char)(crc >> 8);
-        __atomic_store_n(&ring_busy, 0, __ATOMIC_RELEASE);
+        ring_unlock();
         if (yukino_storage_log_write(BOOTLOG_HEADER_BYTES + log_cursor,
-                                     staging, BOOTLOG_BLOCK))
-            return EIO;
+                                     staging, BOOTLOG_BLOCK)) {
+            result = EIO;
+            break;
+        }
         /* header 里的 cursor 仍按"真实文本字节"更新，但它只是提示：
          * 读端按块扫描，正文 + seq + crc 已经足以重建。 */
         log_text_written += text;
@@ -225,8 +290,13 @@ static int flush_pending_unlocked(int force)
         tail += text;
         __atomic_store_n(&ring_tail, tail, __ATOMIC_RELEASE);
         ++log_frame_seq;
-        write_header();                              /* 兼容旧读端的提示性提交 */
+        header_dirty = 1;
     }
+    /* v117：header 一次 flush 只提交一次，不再每写一块就多写一个 4 KiB 块
+     * （每块写要 preflush + 写 + 回读校验，成本是正文块的两倍）。读端本来
+     * 就按帧扫描，header 只是提示，最后提交一次就够。 */
+    if (header_dirty) write_header();
+    return result;
 }
 
 /* 落盘是块设备写 + header 提交，不能有两个执行者同时进。
@@ -254,10 +324,11 @@ static void log_worker(void *parameter, wait_result_t result)
         /* 日志区写满之后仍然每 10 秒试一次（新 boot 会重置 cursor）。
          * 线程不退出：BSD 侧看不到 thread_terminate 的私有声明。
          *
-         * 500 ms 而不是 2 s：落盘是"保留头、丢尾巴"的线性追加，卡死时
+         * 200 ms 而不是 2 s：落盘是"保留头、丢尾巴"的线性追加，卡死时
          * 最后一段还在内存环里就永远出不来了。周期越短，落盘的末尾离
-         * 卡死点越近；代价只是慢速刷屏时多耗几块 4 KiB 的换行补白。 */
-        assert_wait_timeout((event_t)&ring, THREAD_UNINT, log_full ? 10000 : 500,
+         * 卡死点越近；v117 把 header 提交从每块一次改成每次 flush 一次，
+         * 单次 flush 的成本降了一半，周期缩短不再明显拖慢启动。 */
+        assert_wait_timeout((event_t)&ring, THREAD_UNINT, log_full ? 10000 : 200,
                             1000 * NSEC_PER_USEC);
         thread_block(THREAD_CONTINUE_NULL);
     }
@@ -277,14 +348,29 @@ int yukino_bootlog_start(void)
     log_text_capacity &= ~(unsigned)(BOOTLOG_BLOCK - 1);
     log_cursor = 0;
     log_text_written = 0;
-    log_cursor = 0;
     log_frame_seq = 1;
     log_full = 0;
+    ring_drop_lines = 0;
+    ring_drop_bytes = 0;
     log_started = 1;
+    /* v117：环从 128 KiB 长到 1 MiB，落在 __bss 里。先证明环尾那一页真的
+     * 可读写：这段 BSS 是这次新长出来的地址区间，如果 loader 只映射了文件
+     * 里有的字节，第一次写环尾就会炸在这里而不是 kext 阶段才炸。 */
+    {
+        volatile char *edge = ring;
+        unsigned char rw_ok;
+        edge[0] = 0x5a;
+        edge[BOOTLOG_RING_BYTES - 1] = 0x5a;
+        rw_ok = (unsigned char)(edge[0] == 0x5a &&
+            edge[BOOTLOG_RING_BYTES - 1] == 0x5a);
+        edge[BOOTLOG_RING_BYTES - 1] = 0;
+        yukino_trace_log("B ring=%u rw=%u\n", (unsigned)BOOTLOG_RING_BYTES,
+            (unsigned)rw_ok);
+    }
     /* arm 之前攒下的轨迹行最先落进文本区：它们就是这次启动最早的那几行。 */
     trace_early_replay();
     if (write_header()) { log_started = 0; yukino_trace_log("B hdr write fail\n"); return EIO; }
-    yukino_trace_log("B armed cap=%u\n", capacity);
+    yukino_trace_log("B armed cap=%u ring=%u\n", capacity, (unsigned)BOOTLOG_RING_BYTES);
     {
         extern int yukino_storage_log_verify(void);
         /* 立刻读回 header 块：0 = magic 对上了，-1 没 arm，-2 读失败，
@@ -336,7 +422,12 @@ int yukino_bootlog_ready(void)
 }
 
 /* 给内核各阶段的检查点用：把一行格式化文本写进日志环。
- * 调用方负责在需要时 flush（我们每步都 flush，所以盘上最后一行就是卡死点）。 */
+ * 调用方负责在需要时 flush（我们每步都 flush，所以盘上最后一行就是卡死点）。
+ *
+ * v117：进环失败（抢锁超时/环满）时先落盘再重试一次。kext 启动路径里的
+ * 诊断（YB/YK/YV 系列）和 vprintf 镜像会并发进环，以前抢不到锁就整行丢，
+ * v115 的三行 YV 就是这样消失的；重试一次后，只要存储还能写，行就一定
+ * 落在盘上，丢行数仍然记账（header + BLOG d=）。 */
 int yukino_bootlog_printf(const char *fmt, ...)
 {
     char line[200];
@@ -348,11 +439,25 @@ int yukino_bootlog_printf(const char *fmt, ...)
     va_end(ap);
     if (n <= 0) return n;
     if ((unsigned)n >= sizeof(line)) n = (int)sizeof(line) - 1;
-    ring_append(line, (unsigned)n);
+    if (ring_append(line, (unsigned)n) && log_started) {
+        (void)flush_pending(1);
+        (void)ring_append(line, (unsigned)n);
+    }
     return n;
 }
 
 unsigned yukino_bootlog_cursor(void)
 {
     return log_cursor;
+}
+
+/* 读侧用 / 诊断用：这次启动到现在因为抢锁超时或环满丢了多少行。 */
+unsigned yukino_bootlog_drops(void)
+{
+    return __atomic_load_n(&ring_drop_lines, __ATOMIC_ACQUIRE);
+}
+
+unsigned yukino_bootlog_drop_bytes(void)
+{
+    return __atomic_load_n(&ring_drop_bytes, __ATOMIC_ACQUIRE);
 }

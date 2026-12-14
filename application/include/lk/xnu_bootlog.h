@@ -36,6 +36,11 @@ int yukino_bootlog_flush_throttled(void);
 /* 是否已经落过盘（诊断用） */
 int yukino_bootlog_ready(void);
 
+/* v117：这次启动到现在进环失败（抢锁超时/环满）被丢掉了多少行/字节。
+ * 正常应当一直是 0；非 0 说明日志缺行，header 里 +36/+40 也有同一份值。 */
+unsigned yukino_bootlog_drops(void);
+unsigned yukino_bootlog_drop_bytes(void);
+
 /* 线程可延迟启动：早期探测时先关，等 BSD 起来再开 */
 int yukino_bootlog_start_flusher(void);
 extern int yukino_bootlog_allow_thread;
