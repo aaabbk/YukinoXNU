@@ -1,13 +1,20 @@
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
-@@ -8626,6 +8626,39 @@
+@@ -150,6 +150,7 @@
+ /* YukinoXNU: persistent boot log ring (bsd/dev/yukino_bootlog.c); used by the
+  * early kext-collection path below. */
+ extern int yukino_bootlog_printf(const char *, ...);
++extern int yukino_bootlog_flush(void);
+ extern int  IODTGetLoaderInfo(const char * key, void ** infoAddr, int * infoSize);
+ extern void IODTFreeLoaderInfo(const char * key, void * infoAddr, int infoSize);
+ 
+@@ -8626,6 +8627,38 @@
  		}
  	}
  
 +#if YUKINO_NATIVE_PAC_STRIP
 +	{
 +		extern int yukino_bootlog_printf(const char *, ...);
-+		extern int yukino_bootlog_flush(void);
 +		static int yk_nocall = -1;
 +		kernel_mach_header_t *yk_mh = (kernel_mach_header_t *)kmod_info->address;
 +		unsigned yk_nseg = 0;
