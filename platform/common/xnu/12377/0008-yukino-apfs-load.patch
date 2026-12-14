@@ -1,0 +1,36 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1002,6 +1002,33 @@
+ 	yukino_bsd_step(0xc6, "Bt vfsinit");
+ #endif
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* YUKINO: load APFS from the kext collection and report whether it
++	 * registers itself with VFS. The stock tree only does this behind
++	 * DEVELOPMENT || DEBUG (native_apfs_load_probe), which a RELEASE build
++	 * compiles out - so a collection that parsed fine still ends up with
++	 * devfs/bindfs/routefs only at mountroot. Loading the kext runs its
++	 * module start, which is where a filesystem registers vfs_fsadd(). */
++	{
++		extern kern_return_t OSKextLoadKextWithIdentifier(const char *);
++		extern int yukino_bootlog_printf(const char *, ...);
++		kern_return_t load_status = OSKextLoadKextWithIdentifier("com.apple.filesystems.apfs");
++		int registered = 0;
++		uintptr_t vfsops = 0;
++
++		mount_list_lock();
++		for (struct vfstable *entry = vfsconf; entry; entry = entry->vfc_next) {
++			if (!strncmp(entry->vfc_name, "apfs", MFSNAMELEN)) {
++				registered = 1;
++				vfsops = (uintptr_t)entry->vfc_vfsops;
++				break;
++			}
++		}
++		mount_list_unlock();
++		yukino_bootlog_printf("YL apfs load=%d registered=%d vfsops=%#lx\n",
++		    (int)load_status, registered, (unsigned long)vfsops);
++	}
++#endif
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
+ 	extern void yukino_amfi_policy_register(void);
+ 	yukino_amfi_policy_register();
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
