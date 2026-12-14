@@ -30,7 +30,7 @@
 +		/* 先落盘再调用：v119 这些行还在环里就跳进了坏地址，重启后一行没留。 */
 +		(void)yukino_bootlog_flush();
 +		if (yk_nocall) {
-+			yukino_trace_log("YV nocall keep going\n");
++			yukino_bootlog_printf("YV nocall keep going\n");
 +			(void)yukino_bootlog_flush();
 +			return kOSReturnSuccess;
 +		}
