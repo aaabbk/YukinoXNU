@@ -58,6 +58,11 @@
       "site": "0xfffffe0008445090",
       "native_symbol": "_IOFree",
       "evidence": "corecrypto __DATA_CONST+0x3ff8, the auth slot behind __auth_stubs 0xab12d30 - the free half of the pair above, called by the sibling function 0xaab1c60 with (pointer, size). Stock target 0xfffffe000b2d43b8 starts with `bti c; cbz x0` and then calls `kheap_free(0xfffffe0007ef8c10, ptr, size)` on the same heap the allocator uses; our native _IOFree (0xfffffff007792a88) has the identical shape and the identical heap. Binding it keeps allocation and free on one heap, which is the only way the pair stays safe."
+    },
+    {
+      "site": "0xfffffe0008445128",
+      "native_symbol": "_memmove",
+      "evidence": "corecrypto __DATA_CONST+0x4030, the auth slot behind __auth_stubs 0xab12e60. Its stock fixup target is 0xfffffe000b43f0d0 - the very same function slot 0xfffffe0008445120 already binds as memmove - so corecrypto imports the copy primitive twice under two names (memmove and its alias). The v129 log shows every hit arriving through the local thunk 0xaaf4998, which rewrites (x0=count, x1=dst, x2=src) into (dst, src, count*8) and tail-branches (`b`, so LR is preserved and the site reported is the original caller) to the stub for this slot: 24 of the 27 distinct sites in that log come from here, e.g. 0xaae7888 100 times with the same two buffer pointers."
     }
   ],
   "functions": [],
