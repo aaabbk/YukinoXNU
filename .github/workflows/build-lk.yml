@@ -128,6 +128,12 @@ jobs:
 
       - name: Install native build dependencies
         run: |
+          # The hosted image ships third-party sources (packages.microsoft.com
+          # among them) whose indexes now answer 403, and apt-get update fails
+          # the whole step on that alone. Drop the foreign sources: nothing
+          # here needs them, and the Ubuntu archives are enough.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \
+            \( -name '*microsoft*' -o -name '*azure*' -o -name '*google*' \) -delete || true
           sudo apt-get update
           # uuid-dev: xnu's SETUP/config links with -luuid. The reference
           # host is a full Ubuntu install; a bare runner is not.
