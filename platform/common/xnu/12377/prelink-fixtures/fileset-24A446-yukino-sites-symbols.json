@@ -48,6 +48,16 @@
       "site": "0xfffffe0008445118",
       "native_symbol": "_memcmp",
       "evidence": "corecrypto __DATA_CONST+0x4040, auth slot behind __auth_stubs 0xab12e40. Stock target 0xfffffe000ad12b10 is a byte compare with a length in x2 (cbz x2, subs x2,#1) and no NUL stop: memcmp. v127 log hit it from 16 sites (17 calls) with two pointers + length."
+    },
+    {
+      "site": "0xfffffe0008445098",
+      "native_symbol": "_IOMalloc",
+      "evidence": "corecrypto __DATA_CONST+0x4000, the auth slot behind __auth_stubs 0xab12ea0. Stock target 0xfffffe000b2d4288 is `kheap_alloc(0xfffffe0007ef8c10, size, 0x31000)` followed by `ldadd size,[0xfffffe000b7b2480]`; our native _IOMalloc_external (0xfffffff007792a34) is the same sequence instruction for instruction, passing _KHEAP_DEFAULT and the same 0x31000 (Z_VM_TAG_BT_BIT | VM_KERN_MEMORY_IOKIT<<16). The neighbouring stock wrapper 0xfffffe000b2d42d4 differs only by Z_ZERO (0x31004), and the next pair uses another heap - exactly the source order IOMalloc/IOMallocZero/IOMallocData/IOMallocZeroData in iokit/Kernel/IOLib.cpp. v128 log hit it from site 0xfffffff00aab1d20 with the sizes corecrypto's zeroing allocator (0xaab1d08) asked for; while the slot held the soft stub that allocator returned NULL every time and FIPS POST panicked at corecrypto_kext.c:362."
+    },
+    {
+      "site": "0xfffffe0008445090",
+      "native_symbol": "_IOFree",
+      "evidence": "corecrypto __DATA_CONST+0x3ff8, the auth slot behind __auth_stubs 0xab12d30 - the free half of the pair above, called by the sibling function 0xaab1c60 with (pointer, size). Stock target 0xfffffe000b2d43b8 starts with `bti c; cbz x0` and then calls `kheap_free(0xfffffe0007ef8c10, ptr, size)` on the same heap the allocator uses; our native _IOFree (0xfffffff007792a88) has the identical shape and the identical heap. Binding it keeps allocation and free on one heap, which is the only way the pair stays safe."
     }
   ],
   "functions": [],
