@@ -1,18 +1,22 @@
 --- a/libkern/c++/OSKext.cpp
 +++ b/libkern/c++/OSKext.cpp
-@@ -124,6 +124,24 @@
+@@ -124,6 +124,28 @@
  	return result;
  }
  
-+#if defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC
-+/* Native-PAC builds (pexpert/arm64/VMAPPLE.h) sign chained-fixup pointers with
-+ * the PACIA/PACIB helpers in mach/dyld_kernel_fixups.h instead of Apple
-+ * compiler builtins, so kmod_info's start/stop fields hold authenticated
-+ * pointers. OSKext only strips them under HAS_APPLE_PAC, so on this build the
-+ * range check in validateKextMapping() compares a signed pointer against plain
-+ * segment addresses and fails with kOSKextReturnBadData (0xdc008007).
++/* YUKINO: this port signs chained-fixup pointers itself (HAS_NATIVE_PAC, set by
++ * pexpert/arm64/VMAPPLE.h through board_config.h, which OSKext.cpp does not
++ * include). Detect that build directly: kmod_info's start/stop then hold
++ * authenticated pointers, and OSKext only strips them under HAS_APPLE_PAC.
 + * xpaci() returns the canonical VA and is a no-op for unsigned canonical
-+ * kernel addresses (bit 55 sign-extends back to 0xff). */
++ * kernel addresses. */
++#if defined(ARM64_BOARD_CONFIG_VMAPPLE) && !defined(HAS_APPLE_PAC)
++#define YUKINO_NATIVE_PAC_STRIP 1
++#else
++#define YUKINO_NATIVE_PAC_STRIP 0
++#endif
++
++#if YUKINO_NATIVE_PAC_STRIP
 +static inline uintptr_t
 +yukino_pac_strip_function(uintptr_t value)
 +{
@@ -20,25 +24,25 @@
 +	__asm__ volatile("xpaci %0" : "+r"(x0));
 +	return x0;
 +}
-+#endif /* defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC */
++#endif /* YUKINO_NATIVE_PAC_STRIP */
 +
  extern "C" {
  /* YukinoXNU: persistent boot log ring (bsd/dev/yukino_bootlog.c); used by the
   * early kext-collection path below. */
-@@ -8263,6 +8281,8 @@
+@@ -8263,6 +8285,8 @@
  	if (isInFileset()) {
  #if defined(HAS_APPLE_PAC)
  		address = (mach_vm_address_t)ptrauth_auth_data((void*)address, ptrauth_key_function_pointer, 0);
-+#elif defined(HAS_NATIVE_PAC)
++#elif YUKINO_NATIVE_PAC_STRIP
 +		address = (mach_vm_address_t)yukino_pac_strip_function((uintptr_t)address);
  #endif /* defined(HAS_APPLE_PAC) */
  	}
  
-@@ -8499,6 +8519,11 @@
+@@ -8499,6 +8523,11 @@
  	}
  
  	startfunc = kmod_info->start;
-+#if defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC
++#if YUKINO_NATIVE_PAC_STRIP
 +	/* Plain blr cannot consume a signed pointer: drop the PAC before the call. */
 +	startfunc = (kern_return_t (*)(kmod_info_t *, void *))
 +	    yukino_pac_strip_function((uintptr_t)startfunc);
@@ -46,11 +50,11 @@
  
  	count = getNumDependencies();
  	for (i = 0; i < count; i++) {
-@@ -8732,6 +8757,10 @@
+@@ -8732,6 +8761,10 @@
  	}
  
  	stopfunc = kmod_info->stop;
-+#if defined(HAS_NATIVE_PAC) && !HAS_APPLE_PAC
++#if YUKINO_NATIVE_PAC_STRIP
 +	stopfunc = (kern_return_t (*)(kmod_info_t *, void *))
 +	    yukino_pac_strip_function((uintptr_t)stopfunc);
 +#endif
