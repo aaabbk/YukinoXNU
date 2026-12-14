@@ -1,0 +1,67 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8228,6 +8228,23 @@
+ OSReturn
+ OSKext::validateKextMapping(bool startFlag)
+ {
++#if YUKINO_NATIVE_PAC_STRIP
++	/* YUKINO: prove which copy of this function is executing. We have seen
++	 * boot logs where the range error below is printed but the diagnostic
++	 * print does not appear, which is only possible if the executing text is
++	 * not the text in the flashed collection. Print the function's own address
++	 * (a label inside it) and the kernel header it is running as. */
++	{
++		extern int yukino_bootlog_printf(const char *, ...);
++		void *self = &&yukino_validate_entry;
++
++yukino_validate_entry:
++		(void)yukino_bootlog_printf("YV enter validate self=%#lx kmh=%#lx start=%d\n",
++		    (unsigned long)(uintptr_t)self,
++		    (unsigned long)(uintptr_t)&_mh_execute_header,
++		    startFlag ? 1 : 0);
++	}
++#endif
+ 	OSReturn                              result      = kOSReturnError;
+ 	const char                          * whichOp = startFlag ? "start" : "stop";
+ 	kern_return_t                         kern_result = 0;
+@@ -8505,6 +8522,17 @@
+ OSReturn
+ OSKext::start(bool startDependenciesFlag)
+ {
++#if YUKINO_NATIVE_PAC_STRIP
++	{
++		extern int yukino_bootlog_printf(const char *, ...);
++		void *self = &&yukino_start_entry;
++
++yukino_start_entry:
++		(void)yukino_bootlog_printf("YV enter start self=%#lx id=%s\n",
++		    (unsigned long)(uintptr_t)self,
++		    getIdentifierCString());
++	}
++#endif
+ 	OSReturn                            result = kOSReturnError;
+ 	kern_return_t                       (* startfunc)(kmod_info_t *, void *);
+ 	unsigned int                        i, count;
+--- a/osfmk/kern/startup.c
++++ b/osfmk/kern/startup.c
+@@ -94,7 +94,7 @@
+ #include <kern/startup.h>
+ 
+ /* YUKINO: bump this on every image that needs to be identified in a boot log. */
+-#define YUKINO_IMAGE_TAG "v114 (33fb93b+pac-start-fix2)"
++#define YUKINO_IMAGE_TAG "v115 (636f38a+entry-probe)"
+ #include <kern/task.h>
+ #include <kern/thread.h>
+ #include <kern/timer.h>
+@@ -640,7 +640,10 @@
+ 	{
+ 		extern int yukino_bootlog_printf(const char *, ...);
+ 		extern int yukino_bootlog_flush(void);
+-		(void)yukino_bootlog_printf("YV image=%s\n", YUKINO_IMAGE_TAG);
++		uint64_t boot_id = 0;
++		__asm__ volatile("mrs %0, cntpct_el0" : "=r"(boot_id));
++		(void)yukino_bootlog_printf("YV image=%s bootid=%#lx\n",
++		    YUKINO_IMAGE_TAG, (unsigned long)boot_id);
+ 		(void)yukino_bootlog_flush();
+ 	}
+ #endif
