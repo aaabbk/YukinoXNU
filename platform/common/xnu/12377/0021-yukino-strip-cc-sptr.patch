@@ -1,0 +1,50 @@
+--- a/osfmk/prng/prng_random.c
++++ b/osfmk/prng/prng_random.c
+@@ -328,6 +328,32 @@
+ 	read_erandom(buffer, numBytes);
+ }
+ 
++/*
++ * YukinoXNU: strip the pointer-authentication field from a 47-bit arm64e code
++ * pointer.
++ *
++ * This kernel is built with a clang that does not generate ptrauth
++ * instructions (the image is arm64e, the code is not), so CC_SPTR() in
++ * <corecrypto/cc.h> expands to nothing here and every call through a
++ * cckprng_funcs field is a plain blr. The prebuilt corecrypto kext was built
++ * with CC_KERNEL and ptrauth, so the six pointers it hands over carry a
++ * process-independent-code signature: a plain blr branches to the signed value
++ * and faults with an instruction fetch abort at a non-canonical pc (v132:
++ * pc 0x...7ff00aadd8dc, lr in register_and_init_prng). Clearing bits 47..63
++ * leaves the address the signature was computed over. xpaci does the same;
++ * this is arithmetic so it assembles with the toolchain we use.
++ */
++static inline void *
++yukino_strip_pac(void *pointer)
++{
++	uintptr_t value = (uintptr_t)pointer & (((uintptr_t)1 << 47) - 1);
++
++	if (value & ((uintptr_t)1 << 46)) {
++		value |= ~(((uintptr_t)1 << 47) - 1);
++	}
++	return (void *)value;
++}
++
+ void
+ register_and_init_prng(struct cckprng_ctx *ctx, const struct cckprng_funcs *funcs)
+ {
+@@ -338,6 +364,14 @@
+ 
+ 	prng_ctx = ctx;
+ 	prng_funcs = *funcs;
++	/* YukinoXNU: see yukino_strip_pac(); the kext signed these and we call
++	 * them without authentication. */
++	prng_funcs.init = (__typeof__(prng_funcs.init))yukino_strip_pac((void *)prng_funcs.init);
++	prng_funcs.initgen = (__typeof__(prng_funcs.initgen))yukino_strip_pac((void *)prng_funcs.initgen);
++	prng_funcs.reseed = (__typeof__(prng_funcs.reseed))yukino_strip_pac((void *)prng_funcs.reseed);
++	prng_funcs.refresh = (__typeof__(prng_funcs.refresh))yukino_strip_pac((void *)prng_funcs.refresh);
++	prng_funcs.generate = (__typeof__(prng_funcs.generate))yukino_strip_pac((void *)prng_funcs.generate);
++	prng_funcs.init_with_getentropy = (__typeof__(prng_funcs.init_with_getentropy))yukino_strip_pac((void *)prng_funcs.init_with_getentropy);
+ 
+ 	uint64_t nonce = ml_get_timebase();
+ 	prng_funcs.init_with_getentropy(prng_ctx, MAX_CPUS, sizeof(kprngseed), kprngseed, sizeof(nonce), &nonce, entropy_provide, NULL);
