@@ -924,7 +924,14 @@ void yukino_storage_early_probe(void)
          * 正好是 spllo 之后和 bsd_init 之前，各补刷一次，把这段日志钉在盘上。 */
         extern int yukino_bootlog_flush(void);
         extern int yukino_bootlog_ready(void);
-        if(yukino_bootlog_ready())(void)yukino_bootlog_flush();
+        extern int yukino_bootlog_grow(unsigned);
+        if(yukino_bootlog_ready()){
+            /* spllo() 之后才敢分配：第一次 arm 时中断还关着，kmem_alloc
+             * 不能在那里等页。这里把 32 KiB 兜底环换成 1 MiB 环，
+             * PE_init_iokit() 的 kext 启动段就用大环。 */
+            (void)yukino_bootlog_grow(1024U*1024U);
+            (void)yukino_bootlog_flush();
+        }
         yukino_trace_log("U1 already tried\n");return;
     }
     storage.hw_tried=1;
@@ -936,7 +943,7 @@ void yukino_storage_early_probe(void)
     yukino_trace_log("U2 hw st=%d ready=%d arm=%d\n",error,storage.hw_ready,storage.log_armed);
     /* 探针里把 allow_thread 关了（这个点还不敢建内核线程），所以没有刷盘
      * 线程；不主动刷的话，从"日志窗口 armed"往后写的每一行都只留在
-     * 128 KiB 内存环里，重启就没了。yukino_bootlog_flush() 一次就能把
+     * 内存环里（v117 起默认 1 MiB，从 kernel_map 分配），重启就没了。yukino_bootlog_flush() 一次就能把
      * 环排空（内部一直写到 pending 不满 4 KiB 再补最后一个块）。 */
     if(yukino_bootlog_ready()){
         extern unsigned yukino_bootlog_cursor(void);

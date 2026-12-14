@@ -41,6 +41,10 @@ int yukino_bootlog_ready(void);
 unsigned yukino_bootlog_drops(void);
 unsigned yukino_bootlog_drop_bytes(void);
 
+/* v117：把 arm 时的 32 KiB 兜底环换成 kernel_map 分配的大环。
+ * 必须在 spllo() 之后调用（第一遍探针中断还关着，不能等页）。 */
+int yukino_bootlog_grow(unsigned bytes);
+
 /* 线程可延迟启动：早期探测时先关，等 BSD 起来再开 */
 int yukino_bootlog_start_flusher(void);
 extern int yukino_bootlog_allow_thread;

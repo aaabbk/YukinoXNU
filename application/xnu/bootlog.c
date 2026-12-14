@@ -17,12 +17,23 @@
 #include <kern/sched_prim.h>
 #include <kern/clock.h>
 #include <kern/locks.h>
+#include <vm/vm_kern.h>       /* kmem_alloc / kernel_map：日志环运行时分配 */
 #include <libkern/libkern.h>
 #include <lk/xnu_bootlog.h>
 #include <lk/xnu_storage.h>
 
-#define BOOTLOG_RING_BYTES   (1024 * 1024)   /* 2 的幂，掩码用 */
-#define BOOTLOG_RING_MASK    (BOOTLOG_RING_BYTES - 1)
+/* v117/v118：环从 128 KiB 提到 1 MiB，而且**从 kernel_map 动态分配**，不占
+ * __bss。两个原因：
+ *   1) 预链接布局：stock kernelcache 的保留段放在固定虚拟地址，原生内核
+ *      __DATA 的尺寸按 Mach-O 段走；静态 BSS 一长 1 MiB，XnuPrelink 立刻
+ *      报 "Native __DATA overlaps a retained segment"（v117 第一版实测）。
+ *      动态分配不动任何段尺寸，静态只留 32 KiB 兜底。
+ *   2) 第一次 arm 在 spllo() 之前（中断还关着），此时不能做可能等页的
+ *      kmem_alloc；所以 arm 用 32 KiB 静态环，第二次探针（spllo 之后、
+ *      PE_init_iokit 之前）再 yukino_bootlog_grow() 换成 1 MiB 环。 */
+#define BOOTLOG_RING_TARGET  (1024 * 1024)   /* 目标环大小（2 的幂） */
+#define BOOTLOG_RING_FLOOR   (64 * 1024)     /* 分配失败时逐级减半的下限 */
+#define BOOTLOG_RING_STATIC  (32 * 1024)     /* 兜底静态环（进 __bss） */
 #define BOOTLOG_BLOCK        4096
 #define BOOTLOG_HEADER_BYTES 4096
 #define BOOTLOG_MIN_BYTES    (256 * 1024)
@@ -49,7 +60,10 @@ extern void yukino_trace_log(const char *fmt, ...);
 /* 前向：printf 镜像/检查点路径丢行时会补一次落盘再重试（定义在下面）。 */
 static int flush_pending(int force);
 
-static char ring[BOOTLOG_RING_BYTES];
+static char ring_static[BOOTLOG_RING_STATIC];
+static char *ring = ring_static;                    /* 正常指向 kmem_alloc 的 1 MiB */
+static unsigned ring_bytes = BOOTLOG_RING_STATIC;
+static unsigned ring_mask = BOOTLOG_RING_STATIC - 1;
 static volatile unsigned ring_head, ring_tail;      /* 单调计数，模 RING 取位置 */
 static volatile int ring_busy;
 static unsigned char staging[BOOTLOG_BLOCK];
@@ -98,7 +112,7 @@ static int ring_append(const char *text, unsigned length)
     if (!text || !length) return 0;
     if (ring_lock()) { ring_count_drop(length); return -1; }
     head = ring_head;
-    room = BOOTLOG_RING_BYTES - (head - ring_tail);
+    room = ring_bytes - (head - ring_tail);
     if (length > room) {
         /* 整行丢。只写 room 个字节会把这一行和下一行粘在一起，读日志时
          * 看起来像内核打错了字，比缺一行更难判。 */
@@ -106,7 +120,7 @@ static int ring_append(const char *text, unsigned length)
         ring_count_drop(length);
         return -1;
     }
-    for (i = 0; i < length; ++i) ring[(head + i) & BOOTLOG_RING_MASK] = text[i];
+    for (i = 0; i < length; ++i) ring[(head + i) & ring_mask] = text[i];
     __atomic_store_n(&ring_head, head + length, __ATOMIC_RELEASE);
     ring_unlock();
     return 0;
@@ -273,7 +287,7 @@ static int flush_pending_unlocked(int force)
         staging[12] = (unsigned char)(text & 0xff);
         staging[13] = (unsigned char)(text >> 8);
         for (unsigned i = 0; i < text; ++i)
-            staging[BOOTLOG_FRAME_HEAD + i] = (unsigned char)ring[(tail + i) & BOOTLOG_RING_MASK];
+            staging[BOOTLOG_FRAME_HEAD + i] = (unsigned char)ring[(tail + i) & ring_mask];
         const unsigned crc = bootlog_crc16(staging + BOOTLOG_FRAME_HEAD, text);
         staging[14] = (unsigned char)(crc & 0xff);
         staging[15] = (unsigned char)(crc >> 8);
@@ -315,6 +329,49 @@ static int flush_pending(int force)
     return error;
 }
 
+/* 把 32 KiB 兜底静态环换成 kernel_map 里分配的大环（v117/v118）。
+ *
+ * 第一次 arm 在 spllo() 之前（中断关着），那里不能 kmem_alloc：万一分页
+ * 要等，内核会在日志窗口 arm 之前停住，连证据都没了。第二次探针
+ * （spllo() 之后、PE_init_iokit() 之前）才走到这里，此时中断和线程都正常，
+ * 而 kext 启动（InitIOKit）还在后面，正好赶上真正需要大环的阶段。
+ *
+ * 切换前必须把旧环排空（否则切指针就丢哪一段)；排空后 head==tail，把
+ * 计数器归零即可。分配尺寸按 2 的幂向下取整，逐级减半到 64 KiB 再放弃。 */
+int yukino_bootlog_grow(unsigned bytes)
+{
+    unsigned want = 0;
+    if (!log_started || !bytes) return EINVAL;
+    if (bytes <= ring_bytes) return 0;              /* 已经够大 */
+    if (bytes > BOOTLOG_RING_TARGET) bytes = BOOTLOG_RING_TARGET;
+    for (unsigned v = 1; v <= bytes / 2; v <<= 1) want = v << 1;   /* 向下取 2 的幂 */
+    if (!want) return EINVAL;
+    if (flush_pending(1) || ring_head != ring_tail) {
+        yukino_trace_log("B grow fail pending\n");
+        return EBUSY;
+    }
+    {
+        vm_offset_t addr = 0;
+        while (want >= BOOTLOG_RING_FLOOR) {
+            if (kmem_alloc(kernel_map, &addr, (vm_size_t)want) == KERN_SUCCESS && addr) break;
+            addr = 0;
+            want >>= 1;
+        }
+        if (!addr) {
+            yukino_trace_log("B grow fail alloc\n");
+            return ENOMEM;
+        }
+        ring = (char *)addr;
+        ring_bytes = want;
+        ring_mask = ring_bytes - 1;
+        ring_head = 0;
+        ring_tail = 0;
+        ring_busy = 0;
+    }
+    yukino_trace_log("B ring=%u alloc=1\n", ring_bytes);
+    return 0;
+}
+
 static void log_worker(void *parameter, wait_result_t result)
 {
     (void)parameter;
@@ -353,24 +410,21 @@ int yukino_bootlog_start(void)
     ring_drop_lines = 0;
     ring_drop_bytes = 0;
     log_started = 1;
-    /* v117：环从 128 KiB 长到 1 MiB，落在 __bss 里。先证明环尾那一页真的
-     * 可读写：这段 BSS 是这次新长出来的地址区间，如果 loader 只映射了文件
-     * 里有的字节，第一次写环尾就会炸在这里而不是 kext 阶段才炸。 */
+    /* 先证明环两端真的可读写：kmem_alloc 的页是刚拿到的，静态兜底则只有
+     * 32 KiB。写读首尾一次，日志打 rw=1 就说明环可用，rw=0 要查分配/映射。 */
     {
         volatile char *edge = ring;
         unsigned char rw_ok;
         edge[0] = 0x5a;
-        edge[BOOTLOG_RING_BYTES - 1] = 0x5a;
-        rw_ok = (unsigned char)(edge[0] == 0x5a &&
-            edge[BOOTLOG_RING_BYTES - 1] == 0x5a);
-        edge[BOOTLOG_RING_BYTES - 1] = 0;
-        yukino_trace_log("B ring=%u rw=%u\n", (unsigned)BOOTLOG_RING_BYTES,
-            (unsigned)rw_ok);
+        edge[ring_bytes - 1] = 0x5a;
+        rw_ok = (unsigned char)(edge[0] == 0x5a && edge[ring_bytes - 1] == 0x5a);
+        edge[ring_bytes - 1] = 0;
+        yukino_trace_log("B ringrw=%u\n", (unsigned)rw_ok);
     }
     /* arm 之前攒下的轨迹行最先落进文本区：它们就是这次启动最早的那几行。 */
     trace_early_replay();
     if (write_header()) { log_started = 0; yukino_trace_log("B hdr write fail\n"); return EIO; }
-    yukino_trace_log("B armed cap=%u ring=%u\n", capacity, (unsigned)BOOTLOG_RING_BYTES);
+    yukino_trace_log("B armed cap=%u ring=%u\n", capacity, ring_bytes);
     {
         extern int yukino_storage_log_verify(void);
         /* 立刻读回 header 块：0 = magic 对上了，-1 没 arm，-2 读失败，
