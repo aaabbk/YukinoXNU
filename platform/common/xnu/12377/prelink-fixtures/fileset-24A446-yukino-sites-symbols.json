@@ -23,6 +23,26 @@
       "site": "0xfffffe0008445120",
       "native_symbol": "_memmove",
       "evidence": "corecrypto __DATA_CONST+0x4048, the auth slot behind __auth_stubs 0xab12e50. Stock target 0xfffffe000b43f0d0 first compares (dst-src) against the length and branches before copying 32-byte chunks: memmove's overlap direction check. Runtime hit it from site 0xfffffff00aaddf9c."
+    },
+    {
+      "site": "0xfffffe0008445188",
+      "native_symbol": "_strcmp",
+      "evidence": "corecrypto __DATA_CONST+0x40b0, auth slot behind __auth_stubs 0xab12f20. Stock target 0xfffffe000b44c51c compares bytes until NUL and returns the signed difference: strcmp. v126 log hit it 200+ times from sites 0xfffffff00aac0cbc / 0xaac0d50 / 0xaac0e44 / 0xaac0e54 / 0xaac0e64 / 0xaac0d90 with cstring arguments."
+    },
+    {
+      "site": "0xfffffe00084450d0",
+      "native_symbol": "_clock_timebase_info",
+      "evidence": "corecrypto __DATA_CONST+0x3ff8, auth slot behind __auth_stubs 0xab12db0. Stock target 0xfffffe000ad5ff50 loads one 8-byte global into [x0] and returns; the call site at 0xfffffff00aaa69f4 does mach_absolute_time then passes an sp struct whose two 32-bit halves are read back as floats - mach timebase {numer,denom}. Our kernel's equivalent is clock_timebase_info."
+    },
+    {
+      "site": "0xfffffe0008445190",
+      "native_symbol": "_strlen",
+      "evidence": "corecrypto __DATA_CONST+0x40b8, auth slot behind __auth_stubs 0xab12f30. Stock target 0xfffffe000ab4a310 is a vector zero-byte scan (ldr q0 / orr v0 / uminv b1, v0.16b) aligned from the low bits of x0, no length argument: strlen. v126 log site 0xfffffff00aaa8518 x0=cstring x1=0."
+    },
+    {
+      "site": "0xfffffe0008445198",
+      "native_symbol": "_strncmp",
+      "evidence": "corecrypto __DATA_CONST+0x40c0, auth slot behind __auth_stubs 0xab12f40. Stock target 0xfffffe000ab4a390 takes (x0,x1,x2), byte-compares, stops on NUL (ccmp w4,#0,...) or length (cbz x2): strncmp. v126 log site 0xfffffff00aaa8528 x0/x1 cstrings."
     }
   ],
   "functions": [],
