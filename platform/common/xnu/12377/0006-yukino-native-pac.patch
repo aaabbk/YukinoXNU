@@ -1,43 +1,33 @@
-# 原生 PAC（无 Apple 编译器 builtin）：
-# 预链接 collection 的 chained fixup 里有 23043 个 isAuth=1 的指针，模式全是
-# key 0/IA 与 key 2/DA；12377 的 dyld_kernel_fixups.h 在 !HAS_APPLE_PAC 时一
-# 碰到第一个就 `*stop=1` 中止整条 rebase 链，于是 kext 里的函数指针/vtable
-# 槽仍是链式编码（0x80.../0x3ff... 之类的位模式），kext 一取用就非法跳转，
-# 最后是看门狗热复位——屏幕上是"kext 日志滚到一半直接重启"。
-#
-# 本补丁让 native 构建也能装 key 并签名：
-#   * SCTLR_EL1 的 PAC 使能位在 native 下也要置上（否则 pacia 是空操作）；
-#   * pac_asm.h 在 native 下补一份独立的 PAC_INIT_KEY_STATE（与 Apple 路径
-#     同一套 key 存储/推导），start.s 在两处都调用；
-#   * dyld_kernel_fixups.h 用 pacia/pacib/pacda/pacdb 做签名，并按 Apple 编译器
-#     实际展开的形状复现 blend_discriminator（32 位 mix 的低 16 位覆盖在槽地址
-#     的 [63:48]）。
-#
-# 另：kext 日志落盘。kext 启动发生在"早期探针 arm 完 → bsd_init 建刷盘线程"
-# 之间，中间没有线程落盘，所以死在 kext 里盘上一个字都没有。OSKextVLog 每
-# 4 行（或攒满一块）节流刷一次，复位后最多丢 3 行。
-
-diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
---- a/osfmk/arm64/proc_reg.h
-+++ b/osfmk/arm64/proc_reg.h
-@@ -745,9 +745,14 @@
- #define SCTLR_EOS_DEFAULT         (SCTLR_EOS)
- #endif
+diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
+index 0c496d7..1f7b000 100644
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -15472,6 +15472,10 @@ logSpecMatch(
+ }
  
--#if   HAS_APPLE_PAC
-+/*
-+ * Native PAC without Apple's compiler builtins: the keys are programmed by
-+ * start.s and the prelinked kexts authenticate with them, so the enable bits
-+ * have to be part of SCTLR_EL1 even though no kernel C code signs anything.
-+ */
-+#if HAS_APPLE_PAC || HAS_NATIVE_PAC
- #define SCTLR_PAC_KEYS_DEFAULT  SCTLR_PAC_KEYS_ENABLED
--#else /* !HAS_APPLE_PAC */
-+#else /* !HAS_APPLE_PAC && !HAS_NATIVE_PAC */
- #define SCTLR_PAC_KEYS_DEFAULT  0
- #endif
+ extern "C" {
++/* YukinoXNU: throttled flush of the persistent boot log (bsd/dev/yukino_bootlog.c).
++ * Declared here because a linkage specification is not allowed inside a function. */
++int yukino_bootlog_flush_throttled(void);
++
+ void
+ OSKextLog(
+ 	OSKext         * aKext,
+@@ -15568,6 +15572,12 @@ OSKextVLog(
+ 		} else {
+ 			printf("%s\n", buffer);
+ 		}
++		/* The persistent boot log reaches the medium only when something
++		 * flushes it, and during kext startup no flusher thread exists yet:
++		 * the storage probe deliberately runs before one can be created. Push
++		 * the ring here a few lines at a time, so a boot that dies inside a
++		 * kext leaves the last lines on disk instead of losing the whole run. */
++		(void)yukino_bootlog_flush_throttled();
+ 	}
  
+ finish:
 diff --git a/osfmk/arm64/pac_asm.h b/osfmk/arm64/pac_asm.h
+index bf752a2..6d6d49d 100644
 --- a/osfmk/arm64/pac_asm.h
 +++ b/osfmk/arm64/pac_asm.h
 @@ -48,6 +48,69 @@
@@ -110,10 +100,32 @@ diff --git a/osfmk/arm64/pac_asm.h b/osfmk/arm64/pac_asm.h
  #if defined(HAS_APPLE_PAC)
  
  #if HAS_NATIVE_PAC
+diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
+index 330554f..69858bc 100644
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -745,9 +745,14 @@
+ #define SCTLR_EOS_DEFAULT         (SCTLR_EOS)
+ #endif
+ 
+-#if   HAS_APPLE_PAC
++/*
++ * Native PAC without Apple's compiler builtins: the keys are programmed by
++ * start.s and the prelinked kexts authenticate with them, so the enable bits
++ * have to be part of SCTLR_EL1 even though no kernel C code signs anything.
++ */
++#if HAS_APPLE_PAC || HAS_NATIVE_PAC
+ #define SCTLR_PAC_KEYS_DEFAULT  SCTLR_PAC_KEYS_ENABLED
+-#else /* !HAS_APPLE_PAC */
++#else /* !HAS_APPLE_PAC && !HAS_NATIVE_PAC */
+ #define SCTLR_PAC_KEYS_DEFAULT  0
+ #endif
+ 
 diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 2b249e3..89557fd 100644
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -895,9 +895,12 @@
+@@ -895,9 +895,12 @@ common_start:
  1:
  	MSR_VBAR_EL1_X0
  
@@ -129,9 +141,10 @@ diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
  #if defined(YUKINO_EXPERIMENTAL_CLANG)
  	cbnz x21, 90f
 diff --git a/osfmk/mach/dyld_kernel_fixups.h b/osfmk/mach/dyld_kernel_fixups.h
+index 5a99507..ce22ce4 100644
 --- a/osfmk/mach/dyld_kernel_fixups.h
 +++ b/osfmk/mach/dyld_kernel_fixups.h
-@@ -71,6 +71,56 @@
+@@ -71,6 +71,65 @@ union ChainedFixupPointerOnDisk {
  	struct dyld_chained_ptr_64_kernel_cache_rebase fixup64;
  };
  
@@ -153,12 +166,21 @@ diff --git a/osfmk/mach/dyld_kernel_fixups.h b/osfmk/mach/dyld_kernel_fixups.h
 +static inline __attribute__((__always_inline__)) uint64_t
 +yukino_pac_blend(const void *loc, uint64_t diversity)
 +{
-+	uint32_t mixed = (uint32_t)(diversity >> 4);
-+
-+	mixed *= 0x5052acdbU;
-+	mixed ^= __builtin_bswap32(mixed);
++	/* Apple's ptrauth_blend_discriminator() is a plain composition, not a
++	 * hash: the 16-bit discriminator occupies bits [63:48] and the low 48
++	 * bits of the slot address are kept. Measured on the real collection:
++	 * corecrypto __DATA_CONST+0x38c8 carries diversity=0xc7a0 with
++	 * addrDiv=1, and the kext authenticates the pointer it loads from that
++	 * slot with
++	 *     mov  x17, slot ; movk x17, #0xc7a0, lsl #48 ; blraa x8, x17
++	 * The multiplicative mix this used to do (0x5052acdb, byte-swap) turned
++	 * 0xc7a0 into 0x2479, so every authenticated indirect call through an
++	 * addrDiv slot failed and the core reported it as an uncategorized
++	 * exception. The low 48 bits must be masked out of loc first: for a
++	 * kernel address they are already 0xffff, and OR-ing the discriminator
++	 * in would keep that 0xffff instead of the discriminator. */
 +	return (((uint64_t)(uintptr_t)loc) & 0x0000ffffffffffffULL) |
-+	    ((uint64_t)(mixed & 0xffffU) << 48);
++	    (((uint64_t)diversity & 0xffffULL) << 48);
 +}
 +
 +static inline __attribute__((__always_inline__)) uint64_t
@@ -188,7 +210,7 @@ diff --git a/osfmk/mach/dyld_kernel_fixups.h b/osfmk/mach/dyld_kernel_fixups.h
  static inline __attribute__((__always_inline__)) uint64_t __unused
  sign_pointer(struct dyld_chained_ptr_64_kernel_cache_rebase pointer __unused,
      void *loc __unused,
-@@ -95,6 +145,19 @@
+@@ -95,6 +154,19 @@ sign_pointer(struct dyld_chained_ptr_64_kernel_cache_rebase pointer __unused,
  	case 3:         // DB
  		return (uint64_t)__builtin_ptrauth_sign_unauthenticated((void*)target, 3, discriminator);
  	}
@@ -208,7 +230,7 @@ diff --git a/osfmk/mach/dyld_kernel_fixups.h b/osfmk/mach/dyld_kernel_fixups.h
  #endif
  	return target;
  }
-@@ -124,7 +187,7 @@
+@@ -124,7 +196,7 @@ fixup_value(union ChainedFixupPointerOnDisk* fixupLoc __unused,
  			dyldLogFunc("[LOG] kernel-fixups: slidValue %p (base=%p, target=%p)\n", (void*)slidValue,
  			    (const void *)baseAddress, (void *)(uintptr_t)fixupLoc->fixup64.target);
  		}
@@ -217,30 +239,3 @@ diff --git a/osfmk/mach/dyld_kernel_fixups.h b/osfmk/mach/dyld_kernel_fixups.h
  		if (fixupLoc->fixup64.isAuth) {
  			slidValue = sign_pointer(fixupLoc->fixup64, fixupLoc, slidValue);
  		}
-diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
---- a/libkern/c++/OSKext.cpp
-+++ b/libkern/c++/OSKext.cpp
-@@ -15472,6 +15472,10 @@
- }
- 
- extern "C" {
-+/* YukinoXNU: throttled flush of the persistent boot log (bsd/dev/yukino_bootlog.c).
-+ * Declared here because a linkage specification is not allowed inside a function. */
-+int yukino_bootlog_flush_throttled(void);
-+
- void
- OSKextLog(
- 	OSKext         * aKext,
-@@ -15568,6 +15572,12 @@
- 		} else {
- 			printf("%s\n", buffer);
- 		}
-+		/* The persistent boot log reaches the medium only when something
-+		 * flushes it, and during kext startup no flusher thread exists yet:
-+		 * the storage probe deliberately runs before one can be created. Push
-+		 * the ring here a few lines at a time, so a boot that dies inside a
-+		 * kext leaves the last lines on disk instead of losing the whole run. */
-+		(void)yukino_bootlog_flush_throttled();
- 	}
- 
- finish:
