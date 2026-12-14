@@ -1025,10 +1025,21 @@ def main():
             kernel = build_kernel(source, args.jobs)
             if args.stage == "reference":
                 # Symbol-bearing comparison kernel for XnuPrelink: not booted, not
-                # packed, so it keeps symbols and skips the loader inspection.
+                # packed, so it skips the loader inspection.
+                #
+                # build_all writes the image, keeps every symbol in the
+                # ".unstripped" sibling and then strips the shipped copy down to
+                # the globals (1,149 symbols here). XnuPrelink names functions
+                # through the reference's symbol table, so hand it the unstripped
+                # image when the build kept one: with the stripped copy the
+                # matcher reported "reference symbol anchors: 0" and the whole
+                # comparison kernel contributed nothing but 104 order anchors.
+                unstripped = [path for path in sorted(kernel.parent.glob(kernel.name + "*.unstripped"))
+                              if path.is_file()]
+                source_image = unstripped[0] if unstripped else kernel
                 output = OUT / "reference-kernel"
-                shutil.copy2(kernel, output)
-                print(f"reference kernel: {output}")
+                shutil.copy2(source_image, output)
+                print(f"reference kernel: {output} (from {source_image.name})")
             else:
                 finish(kernel, manifest, fingerprint)
 
