@@ -1,0 +1,48 @@
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -107,6 +107,23 @@
+ #endif
+ /*********************************************************************
+ *********************************************************************/
++/* YUKINO: CONFIG_NO_PRINTF_STRINGS (RELEASE configs) rewrites printf() into
++ * _consume_printf_args(), which drops the message and its literal - so every
++ * kext log line, including "Dependency ... failed to load", was silent.
++ * vprintf() is the real function and is never rewritten; route kext logging
++ * through it. */
++static int
++yukino_kext_printf(const char *format, ...)
++{
++	va_list ap;
++	int result;
++
++	va_start(ap, format);
++	result = vprintf(format, ap);
++	va_end(ap);
++	return result;
++}
++
+ extern "C" {
+ /* YukinoXNU: persistent boot log ring (bsd/dev/yukino_bootlog.c); used by the
+  * early kext-collection path below. */
+@@ -15534,7 +15551,7 @@
+ 	 * filter problem and a dead printf path can be told apart. */
+ 	{
+ 		static unsigned yukino_vlog_reports;
+-		if (yukino_vlog_reports < 40) {
++		if (yukino_vlog_reports < 10) {
+ 			yukino_vlog_reports++;
+ 			yukino_bootlog_printf("YK vlog spec=%#x filter=%#x kern=%d user=%d fmt=%.48s\n",
+ 			    (unsigned)msgLogSpec, (unsigned)sKernelLogFilter,
+@@ -15589,10 +15606,10 @@
+ 		if (sBootArgLogFilterFound) {
+ 			const char * color = "";         // do not free
+ 			color = colorForFlags(msgLogSpec);
+-			printf("%s%s%s\n", colorForFlags(msgLogSpec),
++			yukino_kext_printf("%s%s%s\n", colorForFlags(msgLogSpec),
+ 			    buffer, color[0] ? VTRESET : "");
+ 		} else {
+-			printf("%s\n", buffer);
++			yukino_kext_printf("%s\n", buffer);
+ 		}
+ 		/* The persistent boot log reaches the medium only when something
+ 		 * flushes it, and during kext startup no flusher thread exists yet:
