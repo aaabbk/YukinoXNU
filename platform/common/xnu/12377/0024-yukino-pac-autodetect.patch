@@ -26,7 +26,7 @@
 + * diversity 0xcda1) raw. arm_slide_rebase_and_sign_image() therefore scans
 + * every fileset entry before kernel_collection_slide() (see
 + * yukino_pac_autodetect) and, when this kernel has no ptrauth instructions
-+ * but a kext does, clears these four bits. With them clear, AddPAC*/Auth*
++ * but a kext does, clears these four bits. With them clear, AddPAC* and Auth*
 + * are NOPs on both sides: the chained fixups stay unsigned, braa is a plain
 + * branch, and the signed vtable word is a plain pointer. A kernel built
 + * with a matching Apple toolchain has its own pacibsp everywhere and keeps
@@ -62,7 +62,7 @@
 + * instructions only ptrauth code generation emits (function-entry
 + * pacibsp/paciasp, return retaa/retab). The kernel entry having none while a
 + * kext has them is the mismatch; clear the four SCTLR_EL1 key enables so
-+ * AddPAC*/Auth* are NOPs on both sides. A kernel built with a matching Apple
++ * AddPAC* and Auth* are NOPs on both sides. A kernel built with a matching Apple
 + * toolchain has its own pacibsp throughout and keeps the keys enabled.
 + *
 + * The inline-asm pacia/xpaci in this kernel (prng pointers, chained-fixup
