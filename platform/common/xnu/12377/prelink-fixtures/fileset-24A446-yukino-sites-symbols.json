@@ -610,6 +610,21 @@
       "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
     }
   ],
-  "functions": [],
+  "functions": [
+    {
+      "original": "0xfffffe000ad12c04",
+      "original_size": 40,
+      "original_sha256": "8af8e336c9f47462aa6495b0238ecdb9e747287fde579fe65723b2f531389515",
+      "native_symbol": "_strprefix",
+      "evidence": "iBoot/AppleImage4's own import, not a kext slot: the stock kernel function at 0xfffffe000ad12c04 is the two-argument prefix predicate (bti c; ldrb w8,[x1],#1; cbz w8 -> return 1; ldrb w9,[x0],#1; cmp w8,w9; b.eq loop; return 0) and XNU's _strprefix has the same body. v137 log: AppleImage4's __mod_init_func constructor bl's __auth_stubs 0x8fe0f18 (slot 0xfffffe00080d5168) from site 0xfffffff008fc01e8 with x0=0xfffffff00b8cd950 (AppleImage4 __DATA+0x10) and x1=0xfffffff0075226c5 'com.apple.security.'; the soft stub returned 0 instead of 1 and skipped the branch that records the class. Native _strprefix = 0xfffffff007305130."
+    },
+    {
+      "original": "0xfffffe000b2b494c",
+      "original_size": 60,
+      "original_sha256": "e1dd72fb8efeb21be0c5d157ece954a28882f9b73398d78bbec24a5a2300777e",
+      "native_symbol": "_getsectdatafromheader",
+      "evidence": "Stock kernel function 0xfffffe000b2b494c takes (mach_header, segname, sectname, size*) and on a hit stores [x3]=size and returns the section data, else writes 0 to [x3]: XNU's getsectdatafromheader. v137 log: AppleImage4's constructor bl's __auth_stubs 0x8fe0c68 (slot 0xfffffe00080d5010) from sites 0xfffffff008fc0238 and 0xfffffff008fc0254 with x0=0xfffffff007512720 (its own __TEXT), x1=0xfffffff007522733 '__DATA_CONST', x2='__image4_exp', x3=sp+0x38. The soft stub returned 0 without writing the size (left 0xaaaaaaaaaaaaaaaa), so x20=0 and 0xfffffff008fc0264 ldr x26,[x20] data-aborted. Native _getsectdatafromheader = 0xfffffff0077678fc."
+    }
+  ],
   "data": []
 }
