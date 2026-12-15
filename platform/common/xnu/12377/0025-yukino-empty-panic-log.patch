@@ -1,0 +1,18 @@
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1268,8 +1268,14 @@
+ 		char yukino_panic_text[180];
+ 		va_list yukino_panic_args;
+ 		va_copy(yukino_panic_args, *panic_args);
++		/* v140: an empty panic message is a valid message.  AppleImage4's
++		 * panic helper calls _panic("%s", buf) and, when its _vsnprintf
++		 * was still an unbound import, buf stayed empty: vsnprintf
++		 * returns 0, the old `> 0` test dropped the whole PANIC line and
++		 * the boot log ended silently.  Keep the line for 0 as well
++		 * (only a negative vsnprintf error is skipped). */
+ 		if (vsnprintf(yukino_panic_text, sizeof(yukino_panic_text),
+-		    panic_format_str, yukino_panic_args) > 0) {
++		    panic_format_str, yukino_panic_args) >= 0) {
+ 			/* 只写第一次：嵌套 panic 不该覆盖凶手，也不该把轨迹日志挤掉 */
+ 			yukino_panic_note("%s (caller %lx)", yukino_panic_text,
+ 			    panic_caller);
