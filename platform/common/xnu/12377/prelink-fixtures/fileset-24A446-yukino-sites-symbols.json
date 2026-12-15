@@ -1030,6 +1030,34 @@
       "original_sha256": "6ba846eb65a9f553684d73f04512cce1fe9244bc19181b0e799d2615bbd29acd",
       "native_symbol": "_PE_i_can_has_debugger",
       "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 44 bytes / 11 insns; native _PE_i_can_has_debugger at 0xfffffff007859ad0 (11 insns); methods=mnemonic; mnemonic ratio=0.909; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b263e60",
+      "original_size": 228,
+      "original_sha256": "053048da7e30ff1eac92a7773528b5ddd1bf0e25f81745c93b153b3e357517a7",
+      "native_symbol": "_bdevsw_isfree",
+      "evidence": "v146: v145 log (xnu-boot-20261216-055647.log) IOStorageFamily start stops in a loop at site 0xa31c53c/0xa31c598 -> bl 0xa321ac4 -> GOT 0x837b800 -> old 0xfffffe000b263e60. Old body scans the 0x38-stride, 24-slot block device switch table (cmp #0x17, nocdev template 0x7eb28b8) for a free slot = bsd/kern/bsd_stubs.c bdevsw_isfree (neighbour 0xb26459c is _cdevsw_add_with_bdev, 0x70 stride). Native _bdevsw_isfree 0xfffffff007733240 is unique and has the same 0x38 stride / nblkdev."
+    },
+    {
+      "original": "0xfffffe000b263f44",
+      "original_size": 404,
+      "original_sha256": "e6b02c6891f254397bf34d47ac3cc03b31df7fbb1e2da10079923d14e64e1caf",
+      "native_symbol": "_bdevsw_add",
+      "evidence": "v146: v145 log YU site 0xa31c564 -> bl 0xa321ab4 -> GOT 0x837b7f8 -> old 0xfffffe000b263f44. Old body takes the lock, runs the 0x38-stride free-slot scan and copies 0x38 bytes of struct bdevsw = bdevsw_add; native _bdevsw_add 0xfffffff0077332fc is unique (0x38 stride, inlines bdevsw_isfree)."
+    },
+    {
+      "original": "0xfffffe000b2640d8",
+      "original_size": 300,
+      "original_sha256": "4eef3d09cf34b44e02401d1ca99d9ba0160f7a64ff0b1d11cc13c8a528f09204",
+      "native_symbol": "_bdevsw_remove",
+      "evidence": "v146: v145 log YU site 0xa31c590 -> bl 0xa321ad4 -> GOT 0x837b808 -> old 0xfffffe000b2640d8. Old body bounds-checks the index against 24, compares 0x38 bytes with the table entry and writes the nobdev slot = bdevsw_remove; native _bdevsw_remove 0xfffffff007733400 is unique (0x38 stride)."
+    },
+    {
+      "original": "0xfffffe000b2afef8",
+      "original_size": 144,
+      "original_sha256": "f983f11cffe3968ede901fb89eb49d00f3383235bad8953a36eacdd3945aa250",
+      "native_symbol": "_uuid_unparse",
+      "evidence": "v146: v145 log Image4 start YU site 0xa86e67c -> GOT 0x8410848 -> old 0xfffffe000b2afef8. Old body is a single snprintf(out, 0x25, '%02X%02X%02X%02X-%02X%02X-...', uuid bytes) with format string 0x70bf7fc = libkern/uuid/uuid.c uuid_unparse(_upper); native _uuid_unparse 0xfffffff007763a7c and _uuid_unparse_upper 0xfffffff0077639f0 are byte-identical bodies (only the bl displacement differs); anchored to _uuid_unparse."
     }
   ],
   "data": [
