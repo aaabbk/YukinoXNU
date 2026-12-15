@@ -83,6 +83,16 @@
       "site": "0xfffffe0008445108",
       "native_symbol": "_lck_mtx_unlock",
       "evidence": "corecrypto __DATA_CONST+0x4078, the auth slot behind __auth_stubs 0xab12e20, with 9 call sites in corecrypto - the matching release half. Stock target 0xfffffe000abd3f78 is `mrs x1,tpidr_el1; ldr w9,[x1,#1272]; mov x2,x9; casl w2,wzr,[x0+8]; cmp w2,w9; b.ne slow; ret`, exactly the reference LTO kernel's _lck_mtx_unlock (0xfffffff00724b000) minus the lock-debug branch."
+    },
+    {
+      "site": "0xfffffe00084450e0",
+      "native_symbol": "_lck_grp_alloc_init",
+      "evidence": "corecrypto __DATA_CONST+0x4050, auth slot behind __auth_stubs 0xab12dd0. Stock target 0xfffffe000abd3000 is `x8 = <default attr>; x20 = x1 ?: x8; x0 = <lck_grp zone>; w1 = 0; bl zalloc; w8 = [x20]; w2 = w8 | 0x80000000; x1 = x0; tail-call`, which is our native _lck_grp_alloc_init (0xfffffff0072172c8) instruction for instruction (same csel of the default attr, same zalloc, same or-0x80000000, same tail call with the name). v134 log: called three times with x0 = 0xfffffff007dba6c1 / ...a17d / ...a1b4, i.e. strings inside corecrypto __TEXT - the lock group names."
+    },
+    {
+      "site": "0xfffffe00084450e8",
+      "native_symbol": "_lck_mtx_alloc_init",
+      "evidence": "corecrypto __DATA_CONST+0x4058, auth slot behind __auth_stubs 0xab12de0, the second half of the same initializer: it is passed the group the previous slot returned. Stock target 0xfffffe000abd31ac zallocs from a fixed zone and writes the state word `0x22000000 | (w9 & 0xffffff)` plus `str xzr,[x0+8]` - the same zalloc + state-init sequence as our native _lck_mtx_alloc_init (0xfffffff007217814). v134 log: with both slots soft-stubbed the returned pointers were 0, corecrypto stored 0, and the next lck_mtx_lock(0) data-aborted at pc 0xfffffff00ab579a8 = _lck_mtx_lock+0x10 with x0 = 0."
     }
   ],
   "functions": [],
