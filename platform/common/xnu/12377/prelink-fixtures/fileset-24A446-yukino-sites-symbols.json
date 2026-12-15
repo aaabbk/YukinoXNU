@@ -666,6 +666,370 @@
       "original_sha256": "941dd848c967214e45c0fc08b2bf9b5f1b6b5b3a2f18176dd6d8758470b25c7a",
       "native_symbol": "_IOLogv",
       "evidence": "v142 log: AppleImage4's logging helper 0x8fca7f8 hits site 0xfffffff008fca8cc, the branch stub 0x8fe0918 (slot 0xfffffe00080d4e68), with x0=0xfffffff0075251de 'failed to read os environment: %d' and x1=a va_list (the call sits between IOLog('%s:%s') and IOLog('\\n')). The old target 0xfffffe000b2d47c0 is _IOLogv: same 0x160 frame, canary, os_log_with_args (0xfffffe000b2b1080), then the format core with the console_printbuf_putc callback and w4=0x10,w5=1, exactly native _IOLogv (0xfffffff007793c3c). It sits between old _IOLog (0xfffffe000b2d46a8) and _IOCopyLogNameForPID (0xfffffe000b2d49ac), as in the native kernel. Same target is stubbed at 9 kext slots."
+    },
+    {
+      "original": "0xfffffe000ab8c854",
+      "original_size": 28,
+      "original_sha256": "86aece5b988b857afd5f1c7f42ac42b65d18b9462e76be609ac9578779a6958c",
+      "native_symbol": "_panic_active",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 28 bytes / 6 insns; native _panic_active at 0xfffffff0072064fc (6 insns); methods=mnemonic; mnemonic ratio=0.923; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000abcf284",
+      "original_size": 48,
+      "original_sha256": "b63365772283f2f5d66bb17bd5ccb7b70c707b9f62c04fc81218217171c6c993",
+      "native_symbol": "_kern_apfs_reflock_alloc_init",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 48 bytes / 11 insns; native _kern_apfs_reflock_alloc_init at 0xfffffff007213898 (11 insns); methods=mnemonic,neighbour; mnemonic ratio=0.909; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ac053f8",
+      "original_size": 32,
+      "original_sha256": "0427b428bb79e60be5de0546380838ac6cd4c4669651de4e5e75f78a65a44000",
+      "native_symbol": "_smr_hash_init_empty",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 32 bytes / 7 insns; native _smr_hash_init_empty at 0xfffffff00723bb6c (7 insns); methods=mnemonic; mnemonic ratio=0.933; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ac05418",
+      "original_size": 40,
+      "original_sha256": "960db26c940f3b3f68dabb4b801db4cf7add408f46975bfb8074ff50413c7380",
+      "native_symbol": "_smr_hash_is_empty_initialized",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 40 bytes / 9 insns; native _smr_hash_is_empty_initialized at 0xfffffff00723bb88 (9 insns); methods=mnemonic; mnemonic ratio=0.947; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ac05440",
+      "original_size": 168,
+      "original_sha256": "87d5c68f9e81e0e83ac208e60feb70b74056c09bb3f848ae2761c38d77b6bc86",
+      "native_symbol": "_smr_hash_init",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 168 bytes / 39 insns; native _smr_hash_init at 0xfffffff00723bbac (39 insns); methods=mnemonic; mnemonic ratio=0.85; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ac054e8",
+      "original_size": 136,
+      "original_sha256": "ef9a95cb391fc3b136646e2e95eed073f1bd6631f4c766b462b41474a2c94fb2",
+      "native_symbol": "_smr_hash_destroy",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 136 bytes / 33 insns; native _smr_hash_destroy at 0xfffffff00723bc48 (33 insns); methods=mnemonic; mnemonic ratio=0.97; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad12ad4",
+      "original_size": 60,
+      "original_sha256": "901bd2947bb904d68f418b779c17d3bd189ab87bbced3232bfe73d40b461c14a",
+      "native_symbol": "_bcmp",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 60 bytes / 16 insns; native _bcmp at 0xfffffff007304f7c (16 insns); methods=mnemonic; mnemonic ratio=0.839; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad12c70",
+      "original_size": 96,
+      "original_sha256": "f6ccc88eded4f6ed253717fb648f6872e86b9999797cee8916122e595331f726",
+      "native_symbol": "_strncasecmp",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 96 bytes / 21 insns; native _strncasecmp at 0xfffffff00730519c (21 insns); methods=mnemonic; mnemonic ratio=0.889; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad132ec",
+      "original_size": 160,
+      "original_sha256": "edf5054c30fb3648544155953b69b82557460ffcc9948975c775e127e5834872",
+      "native_symbol": "_strnstr",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 160 bytes / 39 insns; native _strnstr at 0xfffffff007305844 (39 insns); methods=mnemonic,neighbour; mnemonic ratio=0.974; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad5169c",
+      "original_size": 36,
+      "original_sha256": "b990d6101c6714f40a3541c1ee31ff37fabf49909e33d40c92d17f38c63f75be",
+      "native_symbol": "_lck_spin_destroy",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 36 bytes / 8 insns; native _lck_spin_destroy at 0xfffffff007335268 (8 insns); methods=mnemonic; mnemonic ratio=0.941; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad5fec4",
+      "original_size": 44,
+      "original_sha256": "c5c59bc1bbc895911216ca14a5dee7e94b57cb95e5fd1834b822017516e61d32",
+      "native_symbol": "_absolutetime_to_microtime",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 44 bytes / 10 insns; native _absolutetime_to_microtime at 0xfffffff007346fcc (10 insns); methods=mnemonic; mnemonic ratio=0.952; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad603a0",
+      "original_size": 64,
+      "original_sha256": "f81328568a6e5a245e5ca0675cf6d9083b2ced7b01fe8ec9c4a558d83d7e7dd1",
+      "native_symbol": "_absolutetime_to_nanoseconds",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 64 bytes / 15 insns; native _absolutetime_to_nanoseconds at 0xfffffff0073473d0 (15 insns); methods=mnemonic; mnemonic ratio=0.968; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad84b20",
+      "original_size": 80,
+      "original_sha256": "94df1e5a852b18ccae2b2418567f9f3005e81154533e0776282671e1da470e66",
+      "native_symbol": "_strsep",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 80 bytes / 20 insns; native _strsep at 0xfffffff007356000 (20 insns); methods=mnemonic; mnemonic ratio=0.95; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad8e5f8",
+      "original_size": 48,
+      "original_sha256": "83b4591395b401a88de577740255ed6a59d64c2821cce82e072e29f9433a1120",
+      "native_symbol": "_buf_reset",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 48 bytes / 11 insns; native _buf_reset at 0xfffffff00735ed0c (11 insns); methods=mnemonic; mnemonic ratio=0.957; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad8e700",
+      "original_size": 52,
+      "original_sha256": "d9e03b0ae855081d4afd3de15b197a2943bc76f434e010f77609244af11af0de",
+      "native_symbol": "_buf_setcallback",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 52 bytes / 12 insns; native _buf_setcallback at 0xfffffff00735edd8 (12 insns); methods=mnemonic; mnemonic ratio=0.96; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ad9ddf8",
+      "original_size": 40,
+      "original_sha256": "728f8c9471191c87a80bed2e726c8bc0c9ae13aff92f4a039fdbf4c4f0df8bc7",
+      "native_symbol": "_cluster_write",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 40 bytes / 9 insns; native _cluster_write at 0xfffffff007369b90 (9 insns); methods=callsig,neighbour; mnemonic ratio=0.0; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ada2d9c",
+      "original_size": 16,
+      "original_sha256": "c3528ec2aed06ac5bd3430566218a9319adfc342b69d69d12548faee98f07225",
+      "native_symbol": "_cluster_read",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 16 bytes / 3 insns; native _cluster_read at 0xfffffff00736bcc8 (3 insns); methods=callsig,neighbour; mnemonic ratio=0.0; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adb929c",
+      "original_size": 32,
+      "original_sha256": "36735443380a13dbf3182e4cc51132d20baf0051b465e55db1d84c8f9b0908cf",
+      "native_symbol": "_vfs_last_completion_time",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 32 bytes / 7 insns; native _vfs_last_completion_time at 0xfffffff00737bc90 (7 insns); methods=mnemonic; mnemonic ratio=0.933; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adb9d18",
+      "original_size": 28,
+      "original_sha256": "e90ea593ea66e6c3877de8a658050f61a5a43d5805f7683adc1c84cc57179790",
+      "native_symbol": "_vnode_create_ext",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 28 bytes / 6 insns; native _vnode_create_ext at 0xfffffff00737d58c (6 insns); methods=mnemonic; mnemonic ratio=0.923; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000add5a88",
+      "original_size": 40,
+      "original_sha256": "ad8eba791539e9df36314dc7c43a0e7ad437e4c75072c238083983d58f820f15",
+      "native_symbol": "_vfs_materialize_file",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 40 bytes / 9 insns; native _vfs_materialize_file at 0xfffffff007393ad4 (9 insns); methods=mnemonic; mnemonic ratio=0.947; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000add5ab0",
+      "original_size": 68,
+      "original_sha256": "e3420f2df1de6efc7d8d24647f27f830510b93794ce93071e60275c6cf1073b5",
+      "native_symbol": "_vfs_materialize_dir",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 68 bytes / 16 insns; native _vfs_materialize_dir at 0xfffffff0073942c4 (16 insns); methods=mnemonic; mnemonic ratio=0.97; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ade0854",
+      "original_size": 92,
+      "original_sha256": "f8e001b232338443c45f01e454237a82c9dbcca7c48768abd0fd3356c96ba16a",
+      "native_symbol": "_vn_rdwr",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 92 bytes / 20 insns; native _vn_rdwr at 0xfffffff00739da6c (20 insns); methods=mnemonic; mnemonic ratio=0.93; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ade6af8",
+      "original_size": 116,
+      "original_sha256": "58cbf156d89dab04615d2edba3196ac4f956ac07ed6ab0a3e2c3a820f096bdca",
+      "native_symbol": "_vfs_ioattr",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 116 bytes / 28 insns; native _vfs_ioattr at 0xfffffff0073a114c (28 insns); methods=mnemonic,neighbour; mnemonic ratio=0.982; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ade7f6c",
+      "original_size": 152,
+      "original_sha256": "7770b66df054dd7987fc0ccb1bdac331c5b01e22d528e17c1f3c84ba97a7b86d",
+      "native_symbol": "_vfs_ctx_skipatime",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 152 bytes / 34 insns; native _vfs_ctx_skipatime at 0xfffffff0073a2154 (34 insns); methods=mnemonic; mnemonic ratio=0.882; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf1d28",
+      "original_size": 144,
+      "original_sha256": "f886452dc6ee88332d9fa4ba5d293bdd57b20f23b95e55098ba3090b0cf915cc",
+      "native_symbol": "_cpx_alloc",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 144 bytes / 31 insns; native _cpx_alloc at 0xfffffff0073a9b94 (31 insns); methods=mnemonic; mnemonic ratio=0.925; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf1db8",
+      "original_size": 84,
+      "original_sha256": "81d2bdea5c1c33cd2c35487d1c362a7f9660adf0d86403689dad08eec47248b6",
+      "native_symbol": "_cpx_alloc_ctx",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 84 bytes / 17 insns; native _cpx_alloc_ctx at 0xfffffff0073a9c10 (17 insns); methods=mnemonic; mnemonic ratio=0.895; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf2028",
+      "original_size": 32,
+      "original_sha256": "ac72132eaf37197d5cbf16dbb2038fba5d81b8d1b99923135037b5c0999d1db2",
+      "native_symbol": "_cpx_set_key_len",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 32 bytes / 7 insns; native _cpx_set_key_len at 0xfffffff0073a9d7c (7 insns); methods=mnemonic; mnemonic ratio=0.933; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf2204",
+      "original_size": 116,
+      "original_sha256": "127dc76a8e404ec3cf25dcff11ca153b3428e420906ba487eb40bdfa3a2ea7da",
+      "native_symbol": "_cpx_copy",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 116 bytes / 27 insns; native _cpx_copy at 0xfffffff0073a9f38 (27 insns); methods=mnemonic; mnemonic ratio=0.833; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf25b8",
+      "original_size": 40,
+      "original_sha256": "b8e2c0497f2512696f954293dca658792fb4b3e78fd754c97050f3a5f8d99a53",
+      "native_symbol": "_cp_is_valid_class",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 40 bytes / 9 insns; native _cp_is_valid_class at 0xfffffff0073aa234 (9 insns); methods=mnemonic; mnemonic ratio=0.947; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf26a0",
+      "original_size": 60,
+      "original_sha256": "d4b1f65cd64679bcd84578a272fb6a12da836827c3b4942cae96173985006def",
+      "native_symbol": "_doc_tombstone_get",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 60 bytes / 15 insns; native _doc_tombstone_get at 0xfffffff0073aa34c (15 insns); methods=mnemonic; mnemonic ratio=0.828; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf2784",
+      "original_size": 172,
+      "original_sha256": "eef3c4504a2ed5d80c90ce919795dbea721060261c9a6e823279d925c25f7eb9",
+      "native_symbol": "_doc_tombstone_should_ignore_name",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 172 bytes / 38 insns; native _doc_tombstone_should_ignore_name at 0xfffffff0073aa434 (38 insns); methods=mnemonic; mnemonic ratio=0.925; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf2830",
+      "original_size": 192,
+      "original_sha256": "8f1e686c9e77e9d56aa633b5c27fa867c4f8388b6250d9de78157e7e4f3858d6",
+      "native_symbol": "_doc_tombstone_should_save",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 192 bytes / 43 insns; native _doc_tombstone_should_save at 0xfffffff0073aa4cc (43 insns); methods=mnemonic; mnemonic ratio=0.933; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000adf7b00",
+      "original_size": 80,
+      "original_sha256": "1401c7d28bd8f3ed5a3727439f6c0110e044f1b2e8e558892c65ab7e69170991",
+      "native_symbol": "_fifo_pathconf",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 80 bytes / 19 insns; native _fifo_pathconf at 0xfffffff0073ae0b8 (19 insns); methods=mnemonic; mnemonic ratio=0.974; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000ae039a0",
+      "original_size": 112,
+      "original_sha256": "fed13b646ff7f7cd02002532715bdf8553bb4779e214fb0713d266987acfe942",
+      "native_symbol": "_decmpfs_lock_compressed_data",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 112 bytes / 30 insns; native _decmpfs_lock_compressed_data at 0xfffffff0073b6cc0 (30 insns); methods=mnemonic; mnemonic ratio=0.842; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b0b4354",
+      "original_size": 124,
+      "original_sha256": "bc48998c9391831e2bd1f5dc4cb3d6ad0869f2f7ea7f9b3f0775685389275040",
+      "native_symbol": "_kauth_filesec_alloc",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 124 bytes / 28 insns; native _kauth_filesec_alloc at 0xfffffff0075e0608 (28 insns); methods=mnemonic; mnemonic ratio=0.949; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b0b9024",
+      "original_size": 36,
+      "original_sha256": "7c62bda701ac21f750f6141fe630cfd4bccb4948eac7d11caf7f4435fb1b4308",
+      "native_symbol": "_cs_entitlement_flags",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 36 bytes / 8 insns; native _cs_entitlement_flags at 0xfffffff0075e3b84 (8 insns); methods=mnemonic; mnemonic ratio=0.875; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b0f455c",
+      "original_size": 28,
+      "original_sha256": "0985a276dd3d175ca7f44e704160ad3c76824a445657006e513ebfadab51ea08",
+      "native_symbol": "_proc_best_name",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 28 bytes / 6 insns; native _proc_best_name at 0xfffffff00760d310 (6 insns); methods=mnemonic; mnemonic ratio=0.923; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b10b774",
+      "original_size": 28,
+      "original_sha256": "46d9be73d1fa739ef6934897c666ecb32db48bcd661179944d98136e7710fa03",
+      "native_symbol": "_uio_isuserspace",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 28 bytes / 6 insns; native _uio_isuserspace at 0xfffffff00761fd98 (6 insns); methods=mnemonic,neighbour; mnemonic ratio=0.923; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b15480c",
+      "original_size": 92,
+      "original_sha256": "6afb7291bbdaa58e65ff4db27564c54caf15e7fd701eccaf10e2c7c9a3165b95",
+      "native_symbol": "_ubc_upl_abort_range",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 92 bytes / 23 insns; native _ubc_upl_abort_range at 0xfffffff007657cac (23 insns); methods=callsig,mnemonic; mnemonic ratio=0.933; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b155738",
+      "original_size": 140,
+      "original_sha256": "54fd4e3a82b0d678dea624f1693b2daed3ad6d4d8e3442639d7996664f5e803b",
+      "native_symbol": "_ubc_upl_commit_range",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 140 bytes / 39 insns; native _ubc_upl_commit_range at 0xfffffff0076586cc (39 insns); methods=callsig,mnemonic; mnemonic ratio=0.73; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2bfc8c",
+      "original_size": 420,
+      "original_sha256": "d62d7f78b7ff7e3264e01965841cf1cdef32951ec6f74aa0fd7d7b2a6d1ac549",
+      "native_symbol": "__Block_object_assign",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 420 bytes / 94 insns; native __Block_object_assign at 0xfffffff00777aa00 (94 insns); methods=mnemonic; mnemonic ratio=0.987; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2d3f9c",
+      "original_size": 8,
+      "original_sha256": "50dc895abebd04bc747b98b2b8431afc32c35cfb23ea023d0f8ad5043ee8000f",
+      "native_symbol": "_IOFreeTypeImpl",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 8 bytes / 1 insns; native _IOFreeTypeImpl at 0xfffffff0077934d8 (1 insns); methods=callsig,neighbour; mnemonic ratio=0.0; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2d9808",
+      "original_size": 176,
+      "original_sha256": "03fe5ab0d83a9cc8f807e3e33d3c6d66ad3a018edcff81e6ddfdbd1ede630771",
+      "native_symbol": "__Z18IODTCompareNubNamePK15IORegistryEntryP8OSStringPS3_",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 176 bytes / 42 insns; native __Z18IODTCompareNubNamePK15IORegistryEntryP8OSStringPS3_ at 0xfffffff007796a20 (42 insns); methods=mnemonic; mnemonic ratio=0.853; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2e50cc",
+      "original_size": 304,
+      "original_sha256": "d235ff058be2aae82bc93bded81a7f7358e5509fb7f1006b0bb33ef3257cfd60",
+      "native_symbol": "__ZN9IOService15errnoFromReturnEi",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 304 bytes / 59 insns; native __ZN9IOService15errnoFromReturnEi at 0xfffffff0077adf58 (59 insns); methods=mnemonic; mnemonic ratio=0.8; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2f03b8",
+      "original_size": 28,
+      "original_sha256": "33b01b0e09bdc4c96323ef26b537f0b4f3236f1640805bf8f9e32696ab057720",
+      "native_symbol": "__ZN9IOService11handleCloseEPS_j",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 28 bytes / 6 insns; native __ZN9IOService11handleCloseEPS_j at 0xfffffff0077a62a4 (6 insns); methods=mnemonic; mnemonic ratio=0.923; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2f08d0",
+      "original_size": 40,
+      "original_sha256": "eb633a9564c6aa414c295768ff304189578a275af6142a9b2e1e1aed2d50c3a0",
+      "native_symbol": "__ZN9IOService4stopEPS_",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 40 bytes / 9 insns; native __ZN9IOService4stopEPS_ at 0xfffffff00779fb74 (9 insns); methods=callsig,mnemonic; mnemonic ratio=0.947; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b2ffafc",
+      "original_size": 44,
+      "original_sha256": "73d3eb741e44c50a85115f120e7eb1f457da06a6b9f509ef09cd2a2f2e02fbc6",
+      "native_symbol": "_IOSetCoreAnalyticsSendEventProc",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 44 bytes / 10 insns; native _IOSetCoreAnalyticsSendEventProc at 0xfffffff00779ef48 (10 insns); methods=mnemonic; mnemonic ratio=0.952; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b32f58c",
+      "original_size": 92,
+      "original_sha256": "10720912c32ec5f10d2778b9b51f33f800f062de806037c5c687c4f0e1d9577a",
+      "native_symbol": "__ZN13IOEventSource9setActionEPFvP8OSObjectzE",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 92 bytes / 20 insns; native __ZN13IOEventSource9setActionEPFvP8OSObjectzE at 0xfffffff0077cb4fc (20 insns); methods=mnemonic; mnemonic ratio=0.93; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b33ea48",
+      "original_size": 12,
+      "original_sha256": "9c3776dc7a8761cbbfa739061a8b76efcaa27ca1baa86ee72ce439cfe0e126db",
+      "native_symbol": "__ZN8IOMapper19copyMapperForDeviceEP9IOService",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 12 bytes / 2 insns; native __ZN8IOMapper19copyMapperForDeviceEP9IOService at 0xfffffff0077d40c8 (2 insns); methods=callsig,neighbour; mnemonic ratio=0.0; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b354594",
+      "original_size": 60,
+      "original_sha256": "22c7292061c85e588df9e05440666f295a9e16d1f6b3c3d43f55c4e05f9230eb",
+      "native_symbol": "_PE_current_console",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 60 bytes / 14 insns; native _PE_current_console at 0xfffffff0078599d0 (14 insns); methods=mnemonic; mnemonic ratio=0.966; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b3ec164",
+      "original_size": 60,
+      "original_sha256": "93c57a3b46956ebf4528eb520a101479d672608a9aa2a2e7592920398d1a626d",
+      "native_symbol": "_SecureDTInitEntryIterator",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 60 bytes / 14 insns; native _SecureDTInitEntryIterator at 0xfffffff007856c44 (14 insns); methods=mnemonic; mnemonic ratio=0.966; calibrated on 200 known pairs (91/92 unique correct)."
+    },
+    {
+      "original": "0xfffffe000b3ee91c",
+      "original_size": 44,
+      "original_sha256": "6ba846eb65a9f553684d73f04512cce1fe9244bc19181b0e799d2615bbd29acd",
+      "native_symbol": "_PE_i_can_has_debugger",
+      "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 44 bytes / 11 insns; native _PE_i_can_has_debugger at 0xfffffff007859ad0 (11 insns); methods=mnemonic; mnemonic ratio=0.909; calibrated on 200 known pairs (91/92 unique correct)."
     }
   ],
   "data": []
