@@ -1032,5 +1032,52 @@
       "evidence": "v144 batch candidate (work/candidates/batch_candidates.py, high_confidence.tsv): old 44 bytes / 11 insns; native _PE_i_can_has_debugger at 0xfffffff007859ad0 (11 insns); methods=mnemonic; mnemonic ratio=0.909; calibrated on 200 known pairs (91/92 unique correct)."
     }
   ],
-  "data": []
+  "data": [
+    {
+      "original": "0xfffffe0007ef7260",
+      "native_symbol": "__ZN9OSBoolean9metaClassE",
+      "evidence": "v145: one of the OSMetaClass pointer table slots (neighbours 0x7ef7278 IOService / 0x7ef7280 OSString / 0x7ef7298 OSArray are reviewed by the fuxi fixture). The old kernel builds the object this slot points at (0xfffffe000b7b0198) in the OSMetaClass constructor call at 0xfffffe000b26b564 with class-name string 'OSBoolean' at 0xfffffe00070ba3d7. Native symbol __ZN9OSBoolean9metaClassE is unique in kernel.macho.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.filesystems.apfs": 1,
+        "com.apple.iokit.IOStorageFamily": 1
+      }
+    },
+    {
+      "original": "0xfffffe0007ef7268",
+      "native_symbol": "__ZN8OSNumber9metaClassE",
+      "evidence": "v145: one of the OSMetaClass pointer table slots (neighbours 0x7ef7278 IOService / 0x7ef7280 OSString / 0x7ef7298 OSArray are reviewed by the fuxi fixture). The old kernel builds the object this slot points at (0xfffffe000b7b0368) in the OSMetaClass constructor call at 0xfffffe000b29b978 with class-name string 'OSNumber' at 0xfffffe00070bf01a. Native symbol __ZN8OSNumber9metaClassE is unique in kernel.macho.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.driver.AppleARMWatchdogTimer": 1,
+        "com.apple.filesystems.apfs": 1,
+        "com.apple.iokit.CoreAnalyticsFamily": 1,
+        "com.apple.iokit.IOReportFamily": 1,
+        "com.apple.iokit.IOStorageFamily": 1
+      }
+    },
+    {
+      "original": "0xfffffe0007ef7290",
+      "native_symbol": "__ZN6OSData9metaClassE",
+      "evidence": "v145: one of the OSMetaClass pointer table slots (neighbours 0x7ef7278 IOService / 0x7ef7280 OSString / 0x7ef7298 OSArray are reviewed by the fuxi fixture). The old kernel builds the object this slot points at (0xfffffe000b7b01e8) in the OSMetaClass constructor call at 0xfffffe000b26e7fc with class-name string 'OSData' at 0xfffffe00070c4698 and size 0x28. Native symbol __ZN6OSData9metaClassE is unique in kernel.macho. AppleImage4's property helper 0x8fc3294 loads this slot through GOT slot 0x80d5248 for OSDynamicCast(OSData); 7 kexts reference it.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.driver.AppleARMWatchdogTimer": 1,
+        "com.apple.filesystems.apfs": 1,
+        "com.apple.iokit.IOCryptoAcceleratorFamily": 1,
+        "com.apple.iokit.IOReportFamily": 1,
+        "com.apple.security.AppleImage4": 1,
+        "com.apple.security.Image4": 1
+      }
+    },
+    {
+      "original": "0xfffffe0007ef72a0",
+      "native_symbol": "__ZN8OSSymbol9metaClassE",
+      "evidence": "v145: one of the OSMetaClass pointer table slots (neighbours 0x7ef7278 IOService / 0x7ef7280 OSString / 0x7ef7298 OSArray are reviewed by the fuxi fixture). The old kernel builds the object this slot points at (0xfffffe000b7b0458) in the OSMetaClass constructor call at 0xfffffe000b2a3dd8 with class-name string 'OSSymbol' at 0xfffffe00070c468f. Native symbol __ZN8OSSymbol9metaClassE is unique in kernel.macho.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.iokit.CoreAnalyticsFamily": 1
+      }
+    }
+  ]
 }
