@@ -42,7 +42,7 @@
  
 --- a/osfmk/arm/arm_init.c
 +++ b/osfmk/arm/arm_init.c
-@@ -234,6 +234,151 @@
+@@ -234,6 +234,157 @@
  extern vm_offset_t segLOWESTAuxKC, segHIGHESTAuxKC, segLOWESTROAuxKC, segHIGHESTROAuxKC;
  extern vm_offset_t segLOWESTRXAuxKC, segHIGHESTRXAuxKC, segHIGHESTNLEAuxKC;
  
@@ -145,13 +145,11 @@
 + * Called before kernel_collection_slide() signs the collection's pointers.
 + */
 +static void
-+yukino_pac_autodetect(const kernel_mach_header_t *kc_mh, uintptr_t slide)
++yukino_pac_autodetect(const kernel_mach_header_t *kc_mh, uintptr_t slide,
++    int *kernel_pac_out, int *kext_pac_out, int *keys_off_out)
 +{
 +	const struct load_command *lc;
 +	int kernel_pac = 0, kext_pac = 0;
-+	extern int yukino_bootlog_printf(const char *, ...);
-+	extern int yukino_bootlog_flush(void);
-+	uint64_t sctlr;
 +
 +	if (kc_mh->filetype != MH_FILESET) {
 +		kernel_pac = yukino_pac_hits_in_mh(kc_mh, slide) >= YUKINO_PAC_SIG_HITS;
@@ -184,17 +182,25 @@
 +		yukino_pac_clear_keys();
 +		yukino_pac_keys_off = 1;
 +	}
-+	__asm__ volatile ("mrs %0, SCTLR_EL1" : "=r"(sctlr));
-+	(void)yukino_bootlog_printf("YU pac kern=%d kext=%d off=%d sctlr=%llx\n",
-+	    kernel_pac, kext_pac, yukino_pac_keys_off, sctlr);
-+	(void)yukino_bootlog_flush();
++	/* Do not log here: the collection's own pointers have not been rebased
++	 * yet, so only plain arithmetic and direct calls are safe before
++	 * kernel_collection_slide(). Callers report these after the slide. */
++	if (kernel_pac_out) {
++		*kernel_pac_out = kernel_pac;
++	}
++	if (kext_pac_out) {
++		*kext_pac_out = kext_pac;
++	}
++	if (keys_off_out) {
++		*keys_off_out = yukino_pac_keys_off;
++	}
 +}
 +#endif /* defined(HAS_APPLE_PAC) || defined(HAS_NATIVE_PAC) */
 +
  static void
  arm_slide_rebase_and_sign_image(void)
  {
-@@ -281,9 +426,16 @@
+@@ -281,15 +432,31 @@
  			 * authenticate against, before anything else runs. */
  			extern int yukino_bootlog_printf(const char *, ...);
  			extern int yukino_bootlog_flush(void);
@@ -202,18 +208,33 @@
 -			    collection_base_pointers);
 +			int yk_fix;
  			uint64_t yk_sctlr, yk_isar1;
++#if defined(HAS_APPLE_PAC) || defined(HAS_NATIVE_PAC)
++			int yk_pac_k = 0, yk_pac_x = 0, yk_pac_off = 0;
++#endif
 +
 +#if defined(HAS_APPLE_PAC) || defined(HAS_NATIVE_PAC)
 +			/* v138: scan for ptrauth code before the collection's
 +			 * pointers are signed; see yukino_pac_autodetect(). */
-+			yukino_pac_autodetect(kc_mh, slide);
++			yukino_pac_autodetect(kc_mh, slide, &yk_pac_k, &yk_pac_x,
++			    &yk_pac_off);
 +#endif
 +			yk_fix = kernel_collection_slide((struct mach_header_64 *)kc_mh,
 +			    collection_base_pointers);
  			__asm__ volatile ("mrs %0, SCTLR_EL1" : "=r"(yk_sctlr));
  			__asm__ volatile ("mrs %0, ID_AA64ISAR1_EL1" : "=r"(yk_isar1));
  			(void)yukino_bootlog_printf(
-@@ -1030,6 +1182,14 @@
+ 			    "YU kc fixups=%d sctlr=%llx(EnIA=%d) isar1=%llx(APA=%d API=%d)\n",
+ 			    yk_fix, yk_sctlr, (int)((yk_sctlr >> 31) & 1), yk_isar1,
+ 			    (int)((yk_isar1 >> 4) & 0xf), (int)((yk_isar1 >> 8) & 0xf));
++#if defined(HAS_APPLE_PAC) || defined(HAS_NATIVE_PAC)
++			/* 0=pacibsp/paciasp/retaa/retab absent, 1=present (threshold 2). */
++			(void)yukino_bootlog_printf("YU pac kern=%d kext=%d off=%d\n",
++			    yk_pac_k, yk_pac_x, yk_pac_off);
++#endif
+ 			(void)yukino_bootlog_flush();
+ 		}
+ 
+@@ -1030,6 +1197,14 @@
  	cpu_data_t      *cpu_data_ptr,
  	uint64_t __unused hib_header_phys)
  {
