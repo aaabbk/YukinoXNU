@@ -638,6 +638,13 @@
       "original_sha256": "481dd361121ca4f3db974e446bb8b24641e94252e539e9902901ff7676832514",
       "native_symbol": "_vsnprintf",
       "evidence": "v138 log: AppleImage4's panic helper at 0x8fdd060 allocates 0x810 bytes, bzero's a 0x800 buffer (bl 0x8fe0ad8 -> stock 0xfffffe000b43f280 _bzero, already bound) and calls vsnprintf from site 0xfffffff008fdd0b4 (bl __auth_stubs 0x8fe1078, slot 0xfffffe00080d5218) with x0=sp+8, x1=0x800, x2=fmt, x3=&va; the log shows x0=0xfffffff746dc32f8 x1=0x800. The stock target 0xfffffe000b13b1a8 is the va_list wrapper (sub sp,#0x20, saves x0/x1, x8=x3, pacia's the putc callback, calls the printf core with w4=10) = _vsnprintf (native 0xfffffff0076443cc). Because it was soft 0 the 0x800 buffer stayed empty, the helper then called _panic('%s', '') and our >0-gated PANIC log line was skipped: the log ends silently after that YU line."
+    },
+    {
+      "original": "0xfffffe000abce3f8",
+      "original_size": 160,
+      "original_sha256": "e75ad145c21621013f82976a2edb463da288996399a50a730b2b9458beb469bc",
+      "native_symbol": "_kalloc_type_impl",
+      "evidence": "v141 log: AppleImage4's constructor calls the __DATA_CONST slot 0xfffffe00080d5030 (branch stub 0x8fe0ca8, return site 0xfffffff008fca344) with x0=0xfffffff0080d4dc0 (a kalloc_type descriptor, AppleImage4 __DATA_CONST+0x2050) and x1=4, then passes the returned pointer as the object to initialise at 0x8fd1244; with the soft stub returning 0 that store data-aborts at 0x8fd1270. The stock target 0xfffffe000abce3f8 is kalloc_type_impl: same 0xD001000 flags constant, same ldr [x0]/[x0+8] and per-CPU [tpidr_el1+432] lookup and flag arithmetic as the reference kernel's _kalloc_type_impl (0xfffffff00724606c); native _kalloc_type_impl is 0xfffffff007212ac4. The same target is stubbed at 8 kext slots: AppleImage4, AppleMobileFileIntegrity, AppleT8150CLPC, pthread, l2tp, ppp, lifs, tmpfs."
     }
   ],
   "data": []
