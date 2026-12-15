@@ -645,6 +645,27 @@
       "original_sha256": "e75ad145c21621013f82976a2edb463da288996399a50a730b2b9458beb469bc",
       "native_symbol": "_kalloc_type_impl",
       "evidence": "v141 log: AppleImage4's constructor calls the __DATA_CONST slot 0xfffffe00080d5030 (branch stub 0x8fe0ca8, return site 0xfffffff008fca344) with x0=0xfffffff0080d4dc0 (a kalloc_type descriptor, AppleImage4 __DATA_CONST+0x2050) and x1=4, then passes the returned pointer as the object to initialise at 0x8fd1244; with the soft stub returning 0 that store data-aborts at 0x8fd1270. The stock target 0xfffffe000abce3f8 is kalloc_type_impl: same 0xD001000 flags constant, same ldr [x0]/[x0+8] and per-CPU [tpidr_el1+432] lookup and flag arithmetic as the reference kernel's _kalloc_type_impl (0xfffffff00724606c); native _kalloc_type_impl is 0xfffffff007212ac4. The same target is stubbed at 8 kext slots: AppleImage4, AppleMobileFileIntegrity, AppleT8150CLPC, pthread, l2tp, ppp, lifs, tmpfs."
+    },
+    {
+      "original": "0xfffffe000ad13224",
+      "original_size": 140,
+      "original_sha256": "9d17da5b41b358e66c503104b16a1af32c00414d71c89c6883d050b0b7a70583",
+      "native_symbol": "_strlcpy",
+      "evidence": "v142 log: AppleImage4's set-name helper 0x8fd12e0 calls the branch stub 0x8fe0ed8 (slot 0xfffffe00080d5148, return site 0xfffffff008fd1328) with x0=name buffer in the object, x1=0xfffffff007525164 '40A0DDD2-77F8-4392-B4A3-1E7304206516:krn.' and x2=0x40, after strlen (slot 0xfffffe00080d5150) returned 0x3c. The old target 0xfffffe000ad13224 is strlcpy: strlen(src), compare size, memmove the name and NUL-terminate, exactly the body of the reference kernel's _strlcpy (0xfffffff0071f4530); native _strlcpy is 0xfffffff007305798. The soft stub skipped the copy (the panic then reported the stale buffer). Same target is stubbed at 56 kext slots."
+    },
+    {
+      "original": "0xfffffe000abdcc20",
+      "original_size": 56,
+      "original_sha256": "75490b418d35b0c96dd87605b467132a85f135fc6482b1df00e756fe8b31fd48",
+      "native_symbol": "_lck_rw_gate_alloc_init",
+      "evidence": "v142 log: AppleImage4 constructor calls the branch stub 0x8fe0d38 (slot 0xfffffe00080d5078, return site 0xfffffff008fca3a0) right after lck_mtx_alloc_init (slot 0xfffffe00080d5068) returned; the result is stored at the constructor's global +8. The old target 0xfffffe000abdcc20 allocates 0x8000 bytes through 0xfffffe000abce8c4 (the kalloc-type helper) from descriptor 0xfffffe0007efa298, zeroes [x0]/[x0+8] and writes 0x70001 at +16: byte-identical to native _lck_rw_gate_alloc_init (0xfffffff00721f44c, which calls kalloc_type_impl_internal). Same target is stubbed at 1 kext slot (AppleImage4)."
+    },
+    {
+      "original": "0xfffffe000b2d47c0",
+      "original_size": 268,
+      "original_sha256": "941dd848c967214e45c0fc08b2bf9b5f1b6b5b3a2f18176dd6d8758470b25c7a",
+      "native_symbol": "_IOLogv",
+      "evidence": "v142 log: AppleImage4's logging helper 0x8fca7f8 hits site 0xfffffff008fca8cc, the branch stub 0x8fe0918 (slot 0xfffffe00080d4e68), with x0=0xfffffff0075251de 'failed to read os environment: %d' and x1=a va_list (the call sits between IOLog('%s:%s') and IOLog('\\n')). The old target 0xfffffe000b2d47c0 is _IOLogv: same 0x160 frame, canary, os_log_with_args (0xfffffe000b2b1080), then the format core with the console_printbuf_putc callback and w4=0x10,w5=1, exactly native _IOLogv (0xfffffff007793c3c). It sits between old _IOLog (0xfffffe000b2d46a8) and _IOCopyLogNameForPID (0xfffffe000b2d49ac), as in the native kernel. Same target is stubbed at 9 kext slots."
     }
   ],
   "data": []
