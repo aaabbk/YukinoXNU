@@ -93,6 +93,521 @@
       "site": "0xfffffe00084450e8",
       "native_symbol": "_lck_mtx_alloc_init",
       "evidence": "corecrypto __DATA_CONST+0x4058, auth slot behind __auth_stubs 0xab12de0, the second half of the same initializer: it is passed the group the previous slot returned. Stock target 0xfffffe000abd31ac zallocs from a fixed zone and writes the state word `0x22000000 | (w9 & 0xffffff)` plus `str xzr,[x0+8]` - the same zalloc + state-init sequence as our native _lck_mtx_alloc_init (0xfffffff007217814). v134 log: with both slots soft-stubbed the returned pointers were 0, corecrypto stored 0, and the next lck_mtx_lock(0) data-aborted at pc 0xfffffff00ab579a8 = _lck_mtx_lock+0x10 with x0 = 0."
+    },
+    {
+      "site": "0xfffffe0007f79d00",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f79d18",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f79d28",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f79d40",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f79d58",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a200",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a258",
+      "native_symbol": "_mach_absolute_time",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _mach_absolute_time (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a260",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a268",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a320",
+      "native_symbol": "_snprintf",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _snprintf (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a330",
+      "native_symbol": "_strcmp",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a340",
+      "native_symbol": "_strlen",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strlen (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7a350",
+      "native_symbol": "_strncmp",
+      "evidence": "com.apple.driver.AppleARMPlatform __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7bd20",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.driver.AppleARMWatchdogTimer __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7bd28",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.driver.AppleARMWatchdogTimer __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7bd30",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.driver.AppleARMWatchdogTimer __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7bec8",
+      "native_symbol": "_clock_timebase_info",
+      "evidence": "com.apple.driver.AppleARMWatchdogTimer __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _clock_timebase_info (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007f7bf20",
+      "native_symbol": "_mach_absolute_time",
+      "evidence": "com.apple.driver.AppleARMWatchdogTimer __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _mach_absolute_time (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007ff6238",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.driver.AppleEffaceableStorage __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007ff6250",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.driver.AppleEffaceableStorage __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007ff6310",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.driver.AppleEffaceableStorage __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007ff6330",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.driver.AppleEffaceableStorage __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0007ff6338",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.driver.AppleEffaceableStorage __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d4f48",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d5060",
+      "native_symbol": "_lck_grp_alloc_init",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_grp_alloc_init (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d5068",
+      "native_symbol": "_lck_mtx_alloc_init",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_alloc_init (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d50a8",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d50b0",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d50d8",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d50e0",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d50e8",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d5138",
+      "native_symbol": "_snprintf",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _snprintf (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d5140",
+      "native_symbol": "_strcmp",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d5150",
+      "native_symbol": "_strlen",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strlen (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00080d5158",
+      "native_symbol": "_strncmp",
+      "evidence": "com.apple.security.AppleImage4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825d890",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825d8a0",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825d8a8",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825da28",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825da40",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825da58",
+      "native_symbol": "_snprintf",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _snprintf (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825da60",
+      "native_symbol": "_strlen",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strlen (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000825da68",
+      "native_symbol": "_strncmp",
+      "evidence": "com.apple.iokit.CoreAnalyticsFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008261de8",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.kext.CoreTrust __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008261ed8",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.kext.CoreTrust __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008261ee0",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.kext.CoreTrust __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00082debe8",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.iokit.IOCryptoAcceleratorFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00082debf0",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.iokit.IOCryptoAcceleratorFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00082debf8",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.iokit.IOCryptoAcceleratorFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00082dec08",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.iokit.IOCryptoAcceleratorFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00082ded08",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.iokit.IOCryptoAcceleratorFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00082ded60",
+      "native_symbol": "_snprintf",
+      "evidence": "com.apple.iokit.IOCryptoAcceleratorFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _snprintf (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000835d9d8",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.iokit.IOReportFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000835d9e8",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.iokit.IOReportFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000835d9f8",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.iokit.IOReportFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000835da00",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.iokit.IOReportFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000835da08",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.iokit.IOReportFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008375d68",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.iokit.IOSlowAdaptiveClockingFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008375d80",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.iokit.IOSlowAdaptiveClockingFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008375e30",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.iokit.IOSlowAdaptiveClockingFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b5b8",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b5d0",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b5e0",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b5f0",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b608",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b880",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b910",
+      "native_symbol": "_mach_absolute_time",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _mach_absolute_time (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b918",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b920",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b930",
+      "native_symbol": "_snprintf",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _snprintf (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b940",
+      "native_symbol": "_strcmp",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b958",
+      "native_symbol": "_strlen",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strlen (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b960",
+      "native_symbol": "_strncmp",
+      "evidence": "com.apple.iokit.IOStorageFamily __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084105e8",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084105f8",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084106b0",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107b0",
+      "native_symbol": "_lck_grp_alloc_init",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_grp_alloc_init (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107b8",
+      "native_symbol": "_lck_mtx_alloc_init",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_alloc_init (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107c0",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107c8",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107d0",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107d8",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084107e0",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008410808",
+      "native_symbol": "_strcmp",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008410818",
+      "native_symbol": "_strlen",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strlen (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008410820",
+      "native_symbol": "_strncmp",
+      "evidence": "com.apple.security.Image4 __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084376e8",
+      "native_symbol": "_IOFree",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOFree (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437708",
+      "native_symbol": "_IOLockAlloc",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOLockAlloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437720",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437738",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437750",
+      "native_symbol": "_IOMalloc",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _IOMalloc (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437b40",
+      "native_symbol": "_bzero",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _bzero (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437f60",
+      "native_symbol": "_lck_grp_alloc_init",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_grp_alloc_init (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437f90",
+      "native_symbol": "_lck_mtx_lock",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_lock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008437fa0",
+      "native_symbol": "_lck_mtx_unlock",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _lck_mtx_unlock (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438068",
+      "native_symbol": "_mach_absolute_time",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _mach_absolute_time (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438088",
+      "native_symbol": "_memcmp",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438090",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438098",
+      "native_symbol": "_memmove",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _memmove (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe00084381e8",
+      "native_symbol": "_snprintf",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _snprintf (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438218",
+      "native_symbol": "_strcmp",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strcmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438230",
+      "native_symbol": "_strlen",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strlen (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe0008438240",
+      "native_symbol": "_strncmp",
+      "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
     }
   ],
   "functions": [],
