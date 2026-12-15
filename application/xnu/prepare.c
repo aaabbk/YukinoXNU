@@ -77,12 +77,16 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
                   lk_u64 dram_base, const char *command, const struct lk_memory_map *map)
 {
     struct lk_adt_writer w;
-    int development=ios_mode(command) && argument(command,"yukino-desktop=1");
+    int ios=ios_mode(command);
+    int development=ios && argument(command,"yukino-desktop=1");
     lk_u32 method=profile->psci_method ? (lk_u32)profile->psci_method:LK_PSCI_SMC;
+    lk_u32 security_domain=1, platform_code_only=1;
+    lk_u32 production=0, security=1;
+    lk_u32 kernel_ctrr=0;
     if (lk_adt_init(&w, (void *)(lk_uptr)boot->adt, LK_ADT_MAX_SIZE) ||
-        lk_adt_begin(&w, "device-tree") || lk_adt_string(&w, "model", ios_mode(command) ? lk_ios_product:profile->model) ||
-        platform_compatible(&w, ios_mode(command) ? lk_ios_board:profile->compatible) ||
-        (ios_mode(command) && lk_adt_string(&w,"target-type",lk_ios_target)) ||
+        lk_adt_begin(&w, "device-tree") || lk_adt_string(&w, "model", ios ? lk_ios_product:profile->model) ||
+        platform_compatible(&w, ios ? lk_ios_board:profile->compatible) ||
+        (ios && lk_adt_string(&w,"target-type",lk_ios_target)) ||
         (development && lk_adt_string(&w,"serial-number",lk_ios_development_serial)) ||
         lk_adt_begin(&w, "chosen") || lk_adt_string(&w, "boot-args", command) ||
         lk_adt_string(&w, "firmware-version", "YukinoXNU") ||
@@ -90,44 +94,38 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
         lk_adt_property(&w, "dram-size", &env->actual_ram, sizeof(env->actual_ram)) ||
         lk_adt_property(&w, "psci-method", &method, sizeof(method)) ||
         (env->random_seed && lk_adt_property(&w, "random-seed", env->random_seed,
-                                             LK_XNU_RANDOM_SEED_SIZE))) return -1;
-    if(ios_mode(command)){
+                                             LK_XNU_RANDOM_SEED_SIZE)) ||
+        /* Facts the iOS 27 kexts read out of /chosen. fuxi's booting
+         * os-profiles ios-27.0.1-24A446-v57ap profile.toml supplies all of
+         * them: AppleImage4's constructor fails on a missing node and AMFI
+         * panics without these policy values; the kernel itself reads
+         * kernel-ctrr-to-be-enabled in ml_unsafe_kernel_text_init(). */
+        lk_adt_property(&w,"kernel-ctrr-to-be-enabled",&kernel_ctrr,4) ||
+        lk_adt_string(&w,"crypto-hash-method","sha2-384") ||
+        lk_adt_property(&w,"boot-manifest-hash",lk_ios_boot_manifest,sizeof(lk_ios_boot_manifest)) ||
+        lk_adt_string(&w,"osenvironment","main") ||
+        lk_adt_property(&w,"security-domain",&security_domain,4) ||
+        lk_adt_property(&w,"amfi-only-platform-code",&platform_code_only,4) ||
+        lk_adt_property(&w,"certificate-production-status",&production,4) ||
+        lk_adt_property(&w,"effective-production-status-ap",&production,4) ||
+        lk_adt_property(&w,"certificate-security-mode",&security,4) ||
+        lk_adt_property(&w,"effective-security-mode-sep",&security,4) ||
+        lk_adt_property(&w,"chip-id",&lk_ios_chip_id,4) ||
+        lk_adt_property(&w,"unique-chip-id",&lk_ios_development_id,8)) return -1;
+    if(ios){
         lk_u32 scale=3;
-        lk_u32 security_domain=1, platform_code_only=1;
-        lk_u32 production=0, security=1;
-        if(lk_adt_property(&w,"boot-manifest-hash",lk_ios_boot_manifest,sizeof(lk_ios_boot_manifest)) ||
-           lk_adt_string(&w,"crypto-hash-method","sha2-384") ||
-           lk_adt_string(&w,"system-firmware-version","YukinoXNU") ||
+        if(lk_adt_string(&w,"system-firmware-version","YukinoXNU") ||
            lk_adt_string(&w,"yukino-hardware-platform",profile->compatible) ||
-           lk_adt_property(&w,"chip-id",&lk_ios_chip_id,4) ||
-           lk_adt_property(&w,"unique-chip-id",&lk_ios_development_id,8) ||
-           lk_adt_property(&w,"display-scale",&scale,sizeof(scale)) ||
-           /* Identity/policy facts a full collection needs (fuxi
-            * os-profiles ios-27.0.1-24A446-v57ap profile.toml): AMFI and
-            * AppleImage4 read these out of /chosen, and without
-            * osenvironment=main the platform is treated as "recovery", which
-            * changes which kexts and which root policy are acceptable. */
-           lk_adt_string(&w,"osenvironment","main") ||
-           lk_adt_property(&w,"security-domain",&security_domain,4) ||
-           lk_adt_property(&w,"amfi-only-platform-code",&platform_code_only,4) ||
-           lk_adt_property(&w,"certificate-production-status",&production,4) ||
-           lk_adt_property(&w,"effective-production-status-ap",&production,4) ||
-           lk_adt_property(&w,"certificate-security-mode",&security,4) ||
-           lk_adt_property(&w,"effective-security-mode-sep",&security,4))return -1;
+           lk_adt_property(&w,"display-scale",&scale,sizeof(scale)))return -1;
     }
     /* Explicit local development desktop profile, matching ios-sweet's
      * native development-device path. No authenticated production identity. */
     if(development){
-        lk_u32 development=0,security=1;
         /* MobileGestalt uses these identity inputs when hashing a local app
          * installation ID. Without them it waits for absent Apple radios.
          * No network service, hardware capability or real MAC is published. */
         if(lk_adt_property(&w,"mac-address-wifi0",lk_ios_development_wifi,6) ||
            lk_adt_property(&w,"mac-address-bluetooth0",lk_ios_development_bluetooth,6))return -1;
-        if(lk_adt_property(&w,"certificate-production-status",&development,4) ||
-           lk_adt_property(&w,"effective-production-status-ap",&development,4) ||
-           lk_adt_property(&w,"certificate-security-mode",&security,4) ||
-           lk_adt_property(&w,"effective-security-mode-sep",&security,4))return -1;
     }
     if(lk_adt_begin(&w,"memory-map"))return -1;
     for (lk_u32 i = 0; i < image->count; ++i) {
@@ -141,7 +139,11 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
     if (lk_adt_u64_pair(&w, "BootArgs", boot->args, sizeof(struct lk_xnu_boot_args)) ||
         lk_adt_u64_pair(&w, "DeviceTree", boot->adt, 0) ||
         (boot->ramdisk_size && lk_adt_u64_pair(&w, "RAMDisk", boot->ramdisk, boot->ramdisk_size)) ||
-        lk_adt_end(&w) || lk_adt_end(&w) || lk_adt_begin(&w, "memory") ||
+        /* UniXNU's generator always emits this child, and AppleImage4's
+         * constructor panics when fromPath("/chosen/manifest-properties")
+         * returns NULL. It boots with an empty node. */
+        lk_adt_end(&w) || lk_adt_begin(&w,"manifest-properties") || lk_adt_end(&w) ||
+        lk_adt_end(&w) || lk_adt_begin(&w, "memory") ||
         lk_adt_string(&w, "device_type", "memory") ||
         lk_adt_u64_pair(&w, "reg", boot->physical_base, boot->memory_size) || lk_adt_end(&w)) return -1;
     /* XNU's generic ARM64 defaults are counts of Apple's 24 MHz clock.
@@ -159,24 +161,33 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
      * by the native platform. Advertise that limitation to root-domain policy
      * before it attempts to quiesce CPUs after display idle. Display blanking
      * and ordinary per-CPU idle remain independent of system suspend. */
-    lk_u32 sleep_disabled=1;
+    lk_u32 sleep_disabled=1, vmm_present=1, max_vnodes=66560;
     if(lk_adt_begin(&w,"defaults") ||
-       lk_adt_property(&w,"sleep-disabled",&sleep_disabled,4))return -1;
-    if(ios_mode(command)){
+       lk_adt_property(&w,"sleep-disabled",&sleep_disabled,4) ||
+       /* No Apple PMGR exists on this SoC; fuxi's board.toml sets vmm-present
+        * so AMFI skips its PMGRAON BPR latch instead of panicking "No PMGR?".
+        * unix_startup.c clips vnodes to the xsmall 1024 default otherwise, so
+        * carry fuxi's kern.maxvnodes as well. */
+       lk_adt_property(&w,"vmm-present",&vmm_present,4) ||
+       lk_adt_property(&w,"kern.maxvnodes",&max_vnodes,4))return -1;
+    if(ios){
         lk_u32 no_effaceable=1;
         if(lk_adt_property(&w,"no-effaceable-storage",&no_effaceable,4))return -1;
     }
     if(lk_adt_end(&w))return -1;
-    if(ios_mode(command)){
-        lk_u32 home=2,opposed=1;
-        if(lk_adt_begin(&w,"buttons") || lk_adt_property(&w,"home-button-type",&home,4) ||
-           lk_adt_property(&w,"opposed-power-vol-buttons",&opposed,4) || lk_adt_end(&w))return -1;
-        if(lk_adt_begin(&w,"product"))return -1;
-        for(unsigned i=0;i<sizeof(lk_ios_product_ui)/sizeof(lk_ios_product_ui[0]);++i)
-            if(lk_adt_property(&w,lk_ios_product_ui[i].name,lk_ios_product_ui[i].data,
-                               lk_ios_product_ui[i].size))return -1;
-        if(lk_adt_end(&w))return -1;
-    }
+    /* The iOS 27 kext set reads all three nodes unconditionally: AppleImage4's
+     * constructor fromPath()s /options and /product and panics when either is
+     * missing (v139 died on /product). UniXNU always emits the nodes, empty
+     * when unconfigured; fuxi boots its 24A446 userspace with them. */
+    lk_u32 home=2,opposed=1;
+    if(lk_adt_begin(&w,"options") || lk_adt_end(&w) ||
+       lk_adt_begin(&w,"buttons") || lk_adt_property(&w,"home-button-type",&home,4) ||
+       lk_adt_property(&w,"opposed-power-vol-buttons",&opposed,4) || lk_adt_end(&w) ||
+       lk_adt_begin(&w,"product"))return -1;
+    for(unsigned i=0;i<sizeof(lk_ios_product_ui)/sizeof(lk_ios_product_ui[0]);++i)
+        if(lk_adt_property(&w,lk_ios_product_ui[i].name,lk_ios_product_ui[i].data,
+                           lk_ios_product_ui[i].size))return -1;
+    if(lk_adt_end(&w))return -1;
     if(profile->sparse_memory){
         static unsigned char extents[LK_MEMORY_MAX_USABLE*16];
         lk_u32 count=0;
