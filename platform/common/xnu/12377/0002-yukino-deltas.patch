@@ -2811,7 +2811,7 @@ diff --git a/iokit/KernelConfigTables.cpp b/iokit/KernelConfigTables.cpp
 index 2f374b7..e762ce7 100644
 --- a/iokit/KernelConfigTables.cpp
 +++ b/iokit/KernelConfigTables.cpp
-@@ -34,6 +34,29 @@
+@@ -34,6 +34,27 @@
  
  const char * gIOKernelConfigTables =
      "("
@@ -2823,8 +2823,6 @@ index 2f374b7..e762ce7 100644
 +    "     'IONameMatch' = 'arm,armv8'; 'IOProbeScore' = 10000:32; },"
 +    "   { 'IOClass' = AppleKeyStore; 'IOProviderClass' = IOResources;"
 +    "     'IOMatchCategory' = AppleKeyStore; },"
-+    "   { 'IOClass' = IOWatchdog; 'IOProviderClass' = IOResources;"
-+    "     'IOMatchCategory' = IOWatchdog; },"
 +    "   { 'IOClass' = IOCoreSurfaceRoot; 'IOProviderClass' = IOResources;"
 +    "     'IOMatchCategory' = IOCoreSurfaceRoot; },"
 +    "   { 'IOClass' = AppleCLCD; 'IOProviderClass' = IOPlatformDevice;"
@@ -2926,7 +2924,7 @@ diff --git a/iokit/conf/files.arm64 b/iokit/conf/files.arm64
 index f2aa835..3ea1c12 100644
 --- a/iokit/conf/files.arm64
 +++ b/iokit/conf/files.arm64
-@@ -6,3 +6,42 @@ iokit/Kernel/IOPMrootDomain.cpp    					optional iokitcpp
+@@ -6,3 +6,40 @@ iokit/Kernel/IOPMrootDomain.cpp    					optional iokitcpp
  # SMP
  iokit/Kernel/arm/AppleARMSMP.cpp    					optional iokitcpp
  
@@ -2936,8 +2934,6 @@ index f2aa835..3ea1c12 100644
 +iokit/Kernel/arm/YukinoEntitlements.cpp                         optional iokitcpp
 +
 +libkern/yukino/kernel_keystore.cpp optional iokitcpp
-+
-+libkern/yukino/kernel_watchdog.cpp optional iokitcpp
 +
 +libkern/yukino/kernel_surface.cpp optional iokitcpp
 +libkern/yukino/kernel_framebuffer.cpp optional iokitcpp

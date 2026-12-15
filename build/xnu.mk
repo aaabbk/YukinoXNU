@@ -60,7 +60,6 @@ XNU_COMMON_SOURCES := \
     application/xnu/kernel_platform.cpp \
     application/xnu/kernel_cpu.cpp \
     application/xnu/kernel_keystore.cpp \
-    application/xnu/kernel_watchdog.cpp \
     application/xnu/kernel_surface.cpp \
     application/xnu/kernel_framebuffer.cpp \
     application/include/lk/xnu_surface.h \
