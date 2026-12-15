@@ -624,6 +624,20 @@
       "original_sha256": "e1dd72fb8efeb21be0c5d157ece954a28882f9b73398d78bbec24a5a2300777e",
       "native_symbol": "_getsectdatafromheader",
       "evidence": "Stock kernel function 0xfffffe000b2b494c takes (mach_header, segname, sectname, size*) and on a hit stores [x3]=size and returns the section data, else writes 0 to [x3]: XNU's getsectdatafromheader. v137 log: AppleImage4's constructor bl's __auth_stubs 0x8fe0c68 (slot 0xfffffe00080d5010) from sites 0xfffffff008fc0238 and 0xfffffff008fc0254 with x0=0xfffffff007512720 (its own __TEXT), x1=0xfffffff007522733 '__DATA_CONST', x2='__image4_exp', x3=sp+0x38. The soft stub returned 0 without writing the size (left 0xaaaaaaaaaaaaaaaa), so x20=0 and 0xfffffff008fc0264 ldr x26,[x20] data-aborted. Native _getsectdatafromheader = 0xfffffff0077678fc."
+    },
+    {
+      "original": "0xfffffe000b2dc040",
+      "original_size": 804,
+      "original_sha256": "77a5144c2c035664a5bce28245cd2b9541eb0d4da56a778a5424633173b5ae41",
+      "native_symbol": "__ZN15IORegistryEntry8fromPathEPKcPK15IORegistryPlanePcPiPS_",
+      "evidence": "v138 log: AppleImage4's constructor looks up several IORegistry paths through __auth_stubs 0x8fe09f8 (slot 0xfffffe00080d4ed8, runtime 0xfffffff0080d4ed8), first at site 0xfffffff008fca274 with x0=0xfffffff007525033 '/chosen' and x1=plane, x2..x4=0; it stores the result at [x20+8] and branches to its panic path when the result is NULL. The stock slot target 0xfffffe000b2dc040 takes (path, plane, opath, length, fromEntry) and returns an IORegistryEntry*, exactly __ZN15IORegistryEntry8fromPathEPKcPK15IORegistryPlanePcPiPS_ (native 0xfffffff00779b71c; same 0xa0-byte frame and first instructions). Same target is stubbed by 6 kexts: AppleARMPlatform, AppleARMWatchdogTimer, apfs, IOCryptoAcceleratorFamily, AppleImage4, Image4."
+    },
+    {
+      "original": "0xfffffe000b13b1a8",
+      "original_size": 96,
+      "original_sha256": "481dd361121ca4f3db974e446bb8b24641e94252e539e9902901ff7676832514",
+      "native_symbol": "_vsnprintf",
+      "evidence": "v138 log: AppleImage4's panic helper at 0x8fdd060 allocates 0x810 bytes, bzero's a 0x800 buffer (bl 0x8fe0ad8 -> stock 0xfffffe000b43f280 _bzero, already bound) and calls vsnprintf from site 0xfffffff008fdd0b4 (bl __auth_stubs 0x8fe1078, slot 0xfffffe00080d5218) with x0=sp+8, x1=0x800, x2=fmt, x3=&va; the log shows x0=0xfffffff746dc32f8 x1=0x800. The stock target 0xfffffe000b13b1a8 is the va_list wrapper (sub sp,#0x20, saves x0/x1, x8=x3, pacia's the putc callback, calls the printf core with w4=10) = _vsnprintf (native 0xfffffff0076443cc). Because it was soft 0 the 0x800 buffer stayed empty, the helper then called _panic('%s', '') and our >0-gated PANIC log line was skipped: the log ends silently after that YU line."
     }
   ],
   "data": []
