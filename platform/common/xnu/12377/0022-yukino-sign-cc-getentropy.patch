@@ -1,0 +1,51 @@
+--- a/osfmk/prng/prng_random.c
++++ b/osfmk/prng/prng_random.c
+@@ -354,6 +354,36 @@
+ 	return (void *)value;
+ }
+ 
++
++/*
++ * YukinoXNU: the mirror image of yukino_strip_pac(). corecrypto authenticates
++ * the getentropy callback it is handed, because on its side of the header the
++ * parameter is a ptrauth-qualified function pointer: at the entry of
++ * init_with_getentropy it runs
++ *
++ *     mov   x17, #0xbcad
++ *     autia x16, x17
++ *
++ * so the caller has to hand over a pointer signed with pacia and that same
++ * plain discriminator (no address blend). Our kernel generates no ptrauth, so
++ * here the pacia instruction itself is emitted through .inst.
++ */
++static inline void *
++yukino_sign_code(void *pointer, uint32_t discriminator)
++{
++	uint64_t value = (uint64_t)(uintptr_t)pointer;
++
++	__asm__ volatile(
++		"mov\tx16, %0\n\t"
++		"mov\tx17, %1\n\t"
++		".inst\t0xdac10230\t/* pacia x16, x17 */\n\t"
++		"mov\t%0, x16\n\t"
++		: "+r" (value)
++		: "r" ((uint64_t)discriminator)
++		: "x16", "x17");
++	return (void *)(uintptr_t)value;
++}
++
+ void
+ register_and_init_prng(struct cckprng_ctx *ctx, const struct cckprng_funcs *funcs)
+ {
+@@ -374,7 +404,10 @@
+ 	prng_funcs.init_with_getentropy = (__typeof__(prng_funcs.init_with_getentropy))yukino_strip_pac((void *)prng_funcs.init_with_getentropy);
+ 
+ 	uint64_t nonce = ml_get_timebase();
+-	prng_funcs.init_with_getentropy(prng_ctx, MAX_CPUS, sizeof(kprngseed), kprngseed, sizeof(nonce), &nonce, entropy_provide, NULL);
++	/* YukinoXNU: entropy_provide is passed signed, see yukino_sign_code(). */
++	cckprng_getentropy signed_entropy_provide =
++	    (cckprng_getentropy)yukino_sign_code((void *)entropy_provide, 0xbcad);
++	prng_funcs.init_with_getentropy(prng_ctx, MAX_CPUS, sizeof(kprngseed), kprngseed, sizeof(nonce), &nonce, signed_entropy_provide, NULL);
+ 	prng_funcs.initgen(prng_ctx, boot_cpu_id);
+ 	prng_ready = 1;
+ 
