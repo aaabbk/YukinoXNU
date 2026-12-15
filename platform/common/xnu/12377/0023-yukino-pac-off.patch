@@ -1,0 +1,52 @@
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -746,13 +746,23 @@
+ #endif
+ 
+ /*
+- * Native PAC without Apple's compiler builtins: the keys are programmed by
+- * start.s and the prelinked kexts authenticate with them, so the enable bits
+- * have to be part of SCTLR_EL1 even though no kernel C code signs anything.
++ * v137: our kernel is built without ptrauth code generation (the Linux
++ * toolchain leaves YUKINO_NO_APPLE_PAC set, so HAS_APPLE_PAC is not defined)
++ * while the prelinked kexts are Apple's arm64e code and carry their own PAC.
++ * The mismatch is no longer only about function pointers: IOCrypto's static
++ * constructor stores its C++ vtable pointer with pacda (key A, diversity
++ * 0xcda1), and our own code reads that word raw - a data abort far from the
++ * reason. Keep the native keys programmed by start.s (the collection fixups
++ * and kext stubs must still run) but do not enable them in SCTLR_EL1: with
++ * EnIA/EnIB/EnDA/EnDB clear, AddPACia/AuthIA are NOPs, so the fixups stay
++ * unsigned, the kexts' braa becomes a plain branch, and the signed vtable
++ * word is a plain pointer our code can dereference. Only a real Apple
++ * compiler (HAS_APPLE_PAC) has matching ptrauth code generation and keeps
++ * the keys enabled.
+  */
+-#if HAS_APPLE_PAC || HAS_NATIVE_PAC
++#if HAS_APPLE_PAC
+ #define SCTLR_PAC_KEYS_DEFAULT  SCTLR_PAC_KEYS_ENABLED
+-#else /* !HAS_APPLE_PAC && !HAS_NATIVE_PAC */
++#else
+ #define SCTLR_PAC_KEYS_DEFAULT  0
+ #endif
+ 
+--- a/osfmk/arm64/locore.s
++++ b/osfmk/arm64/locore.s
+@@ -907,11 +907,17 @@
+ 
+ .macro EL0_64_VECTOR guest_label
+ 	stp		x0, x1, [sp, #-16]!					// Save x0 and x1 to the exception stack
+-#if HAS_NATIVE_PAC
++#if HAS_NATIVE_PAC && HAS_APPLE_PAC
+ 	/*
+ 	 * An arm64 (non-arm64e) thread runs with the PAC keys off at EL0, and
+ 	 * SCTLR_EL1 controls EL1 as well. Turn them back on before the first
+ 	 * pointer authentication below (LOAD_USER_PCB).
++	 *
++	 * v137: only a matching Ptrauth code generator (HAS_APPLE_PAC) may turn
++	 * them back on. This kernel is built without one, and its kexts' signed
++	 * C++ vtable pointers must stay plain for our code to dereference them:
++	 * with the keys left off, this block is compiled out and every PAC
++	 * instruction on both sides is a NOP.
+ 	 */
+ 	mrs		x0, SCTLR_EL1
+ 	tbnz	x0, #SCTLR_PACIA_ENABLED_SHIFT, Lel0_jop_keys_on_\@
