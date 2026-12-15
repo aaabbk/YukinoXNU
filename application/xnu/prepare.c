@@ -72,6 +72,56 @@ static int cpu_entry(struct lk_adt_writer *w, const char *name, lk_u32 core, lk_
     return failed ? -1 : 0;
 }
 
+/* IODTNVRAM::initImageFormat() reads the volatile CHRP bank out of /chosen
+ * (nvram-bank-size, nvram-bank-count, nvram-current-bank, nvram-proxy-data)
+ * and panics "IONVRAMCHRPHandler creation failed" when it is absent. This is
+ * UniXNU's empty 8 KiB bank, byte for byte: an outer "nvram" header, the apple
+ * header whose adler32 covers the generation field to the end of the bank,
+ * then "common" (2048 bytes) and "free" partitions. IONVRAMCHRPHandler walks
+ * the partitions by header len and only ever sees an empty variable region. */
+static unsigned char nvram_proxy[8192];
+static unsigned char *chrp_header(unsigned char *h, const char *name, lk_u32 bytes)
+{
+    memset(h, 0, 16);
+    h[0] = 0x70;
+    h[2] = (unsigned char)(bytes / 16);
+    h[3] = (unsigned char)(bytes / 16 >> 8);
+    for (unsigned i = 0; name[i] && i < 12; ++i) h[4 + i] = (unsigned char)name[i];
+    lk_u32 sum = 0;
+    for (unsigned i = 0; i < 16; ++i) sum += h[i];
+    while (sum > 255) sum = (sum & 255) + (sum >> 8);
+    h[1] = (unsigned char)sum;
+    return h;
+}
+static lk_u32 adler32(const unsigned char *p, lk_u32 length)
+{
+    lk_u32 low = 1, high = 0;
+    for (lk_u32 i = 0; i < length; ++i) {
+        if (!(i % 5000)) { low %= 65521; high %= 65521; }
+        low += p[i];
+        high += low;
+    }
+    return ((high % 65521) << 16) | (low % 65521);
+}
+static int nvram_properties(struct lk_adt_writer *w)
+{
+    lk_u32 bank_size = sizeof(nvram_proxy), bank_count = 1, current_bank = 0;
+    lk_u32 checksum;
+    memset(nvram_proxy, 0, sizeof(nvram_proxy));
+    chrp_header(nvram_proxy, "nvram", 32);
+    chrp_header(nvram_proxy + 32, "common", 16 + 2048);
+    chrp_header(nvram_proxy + 2096, "free", sizeof(nvram_proxy) - 2096);
+    checksum = adler32(nvram_proxy + 20, sizeof(nvram_proxy) - 20);
+    nvram_proxy[16] = (unsigned char)checksum;
+    nvram_proxy[17] = (unsigned char)(checksum >> 8);
+    nvram_proxy[18] = (unsigned char)(checksum >> 16);
+    nvram_proxy[19] = (unsigned char)(checksum >> 24);
+    return lk_adt_property(w, "nvram-bank-size", &bank_size, 4) ||
+           lk_adt_property(w, "nvram-bank-count", &bank_count, 4) ||
+           lk_adt_property(w, "nvram-current-bank", &current_bank, 4) ||
+           lk_adt_property(w, "nvram-proxy-data", nvram_proxy, sizeof(nvram_proxy));
+}
+
 static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
                   const struct lk_xnu_profile *profile, const struct lk_xnu_environment *env,
                   lk_u64 dram_base, const char *command, const struct lk_memory_map *map)
@@ -111,7 +161,8 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
         lk_adt_property(&w,"certificate-security-mode",&security,4) ||
         lk_adt_property(&w,"effective-security-mode-sep",&security,4) ||
         lk_adt_property(&w,"chip-id",&lk_ios_chip_id,4) ||
-        lk_adt_property(&w,"unique-chip-id",&lk_ios_development_id,8)) return -1;
+        lk_adt_property(&w,"unique-chip-id",&lk_ios_development_id,8) ||
+        nvram_properties(&w)) return -1;
     if(ios){
         lk_u32 scale=3;
         if(lk_adt_string(&w,"system-firmware-version","YukinoXNU") ||
