@@ -1079,6 +1079,27 @@
       "original_sha256": "edef5f02f03097efc27e711fac9e821bffabaf48ab4d2ae641c7a4f04dd07644",
       "native_symbol": "__ZN8OSSymbol11withCStringEPKc",
       "evidence": "v148: same three GOT slots as 0xfffffe000b2a51e0 (v147 log 39 YU sites). The 0xb2a5360 miss path calls kalloc (old 0xabcdeb8) and memcpy (old 0xb43f0d0) before insertSymbol, i.e. it copies the caller's C string -> OSSymbol::withCString, native 0xfffffff0077595c4 (same kalloc+memcpy miss path)."
+    },
+    {
+      "original": "0xfffffe000ad58f08",
+      "original_size": 16,
+      "original_sha256": "353c8ea056d629ade7f49db779d2124943370967ac4819c73ec5e9a353430685",
+      "native_symbol": "_ml_get_max_cpu_number",
+      "evidence": "v148: apfs module_start site 0xfffffff00a97eea4 loads GOT slot 0xfffffff0084380b8, which holds old 0xfffffe000ad58f08, and the log shows x0=0, x1=0x7d72760; the prelink report cannot name it. The old function is 16 bytes (adrp x8, topology_info; ldr w0,[x8,#0x260]; ret) and sits immediately after the already-paired _ml_get_cpu_number/_ml_get_cluster_number/_ml_get_cpu_number_local/_ml_get_cluster_number_local (0xad58d54/0xad58db0/0xad58e2c/0xad58e88), matching the machine_routines.c order. Native _ml_get_cpu_number reads count at 0x214 and native _ml_get_max_cpu_number at 0x218, the same +4 step from the old 0x25c/0x260. Native symbol 0xfffffff007341f30."
+    },
+    {
+      "original": "0xfffffe000b0a7e08",
+      "original_size": 224,
+      "original_sha256": "2082aeeb19e9c1c3dfa8cee882b0760d7fefd42af88305f8abca4f1ada0ee232",
+      "native_symbol": "_ktriage_register_subsystem_strings",
+      "evidence": "v148: apfs module_start site 0xfffffff00a97eee0 loads GOT slot 0xfffffff008437f38 (old 0xfffffe000b0a7e08) and calls it as f(7, 0xfffffff00b9bc368), the apfs triage subsystem string table. Old 0xb0a7e08 (224 bytes) validates the index in 1..KDBG_TRIAGE_SUBSYS_MAX (9) via the param-10 < 0xfffffff7 range check, locks, stores {num_strings, strings} into 0xfffffe000b71d0a8+idx*0x10 and returns 0x16 (EINVAL) for a bad index, matching bsd/kern/kdebug_triage.c:358. The next old start 0xb0a7ee8 is _ktriage_unregister_subsystem_strings. Native symbol 0xfffffff0075d7664."
+    },
+    {
+      "original": "0xfffffe000b304d44",
+      "original_size": 436,
+      "original_sha256": "d88b9f1d4fb9696a53e2f144019a85c2b1b3a6e03107700c376b5384246cb603",
+      "native_symbol": "__ZN9IOService23addMatchingNotificationEPK8OSSymbolP12OSDictionaryPFbPvS5_PS_P10IONotifierES5_S5_i",
+      "evidence": "v148: apfs module_start site 0xfffffff00a97ef2c loads GOT slot 0xfffffff008437918 (old 0xfffffe000b304d44) and calls addMatchingNotification(type=x0, matching=x1, handler=x2, 0,0,0); x0 was 0 only because the missing gIOPublishNotification global read as NULL, x1 is serviceMatching(\"CoreAnalyticsHub\") and x2 is a PAC-signed callback. Old 0xb304d44 (436 bytes) calls the 7-argument IOService::installNotification, walks the existing notifier list, uses LOCKWRITENOTIFY, and returns gIOServiceNullNotifier when whence is NULL, matching iokit/Kernel/IOService.cpp:6614. Next old start 0xb304ef8; native symbol 0xfffffff0077ac250."
     }
   ],
   "data": [
@@ -1126,6 +1147,46 @@
       "clients": {
         "com.apple.driver.AppleARMPlatform": 1,
         "com.apple.iokit.CoreAnalyticsFamily": 1
+      }
+    },
+    {
+      "original": "0xfffffe000b7b2448",
+      "native_symbol": "_gIOPublishNotification",
+      "evidence": "v148: apfs closure reference slot 0xfffffff008438980 (old 0xfffffe000b7b2448) is unresolved, so the addMatchingNotification type argument at 0xfffffff00a97ef2c reads 0x0; AppleARMPlatform also references it. Old IOService::initialize calls OSSymbol::withCString at string 0xfffffe00070c11c1 ('IOServicePublish') and stores the result at [0xb7b2000+0x448]; the native initialize stores the same string into _gIOPublishNotification at 0xfffffff00791fce0.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.filesystems.apfs": 1
+      }
+    },
+    {
+      "original": "0xfffffe000b7b2450",
+      "native_symbol": "_gIOFirstPublishNotification",
+      "evidence": "Old IOService::initialize at 0xfffffe000b30009c calls OSSymbol::withCString(string 0x70c11d2 'IOServiceFirstPublish') and stores the result at [0xb7b2000+0x450] = 0xfffffe000b7b2450; native initialize has the same string (0xfffffff0070a8864) stored at _gIOFirstPublishNotification 0xfffffff00791fce8. No current closure kext references this slot (not in v148 missing), but it is the direct neighbour of the unresolved gIOPublishNotification."
+    },
+    {
+      "original": "0xfffffe000b7b2458",
+      "native_symbol": "_gIOFirstMatchNotification",
+      "evidence": "v148: AppleARMPlatform closure reference 0xfffffff00b7b2458 is unresolved. Old IOService::initialize at 0xb3000c8 uses string 0x70c11f9 'IOServiceFirstMatch' and stores the result at [0xb7b2000+0x458]; native initialize stores the same string (0xfffffff0070a888b) at _gIOFirstMatchNotification 0xfffffff00791fcf8.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1
+      }
+    },
+    {
+      "original": "0xfffffe000b7b2460",
+      "native_symbol": "_gIOTerminatedNotification",
+      "evidence": "Old IOService::initialize at 0xb3000dc uses string 0x70c120d 'IOServiceTerminate' and stores the result at [0xb7b2000+0x460]; native initialize stores the same string (0xfffffff0070a889f) at _gIOTerminatedNotification 0xfffffff00791fd00. Not referenced by the current 20-kext closure (absent from v148 missing), but it must not be left to the 'users' heuristic: the neighbouring 0xb7b2468 was mis-paired to _gIOServicePlane by that heuristic."
+    },
+    {
+      "original": "0xfffffe000b7b2468",
+      "native_symbol": "_gIOWillTerminateNotification",
+      "evidence": "v148 map paired this old address to _gIOServicePlane (native 0xfffffff00791fb28) with how='users', which is wrong: old IOService::initialize at 0xb3000f0 uses string 0x70c1220 'IOServiceWillTerminate' and stores the result at [0xb7b2000+0x468]; native initialize stores the same string (0xfffffff0070a88b2) at _gIOWillTerminateNotification 0xfffffff00791fd08. The true old gIOServicePlane is 0xfffffe000b7b2f38, written by makePlane('IOService') at 0xb2ffb70-0xb2ffb80 and already paired correctly. AppleHIDTransport and sandbox reference this slot outside the current closure."
+    },
+    {
+      "original": "0xfffffe000b7b2710",
+      "native_symbol": "_gIOMatchedNotification",
+      "evidence": "v148: AppleARMPlatform closure reference 0xfffffff00b7b2710 is unresolved. Old IOService::initialize at 0xb3000b0 uses string 0x70c11e8 'IOServiceMatched' and stores the result at [0xb7b2000+0x710]; native initialize stores the same string (0xfffffff0070a887a) at _gIOMatchedNotification 0xfffffff00791fcf0.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1
       }
     }
   ]
