@@ -1058,6 +1058,27 @@
       "original_sha256": "f983f11cffe3968ede901fb89eb49d00f3383235bad8953a36eacdd3945aa250",
       "native_symbol": "_uuid_unparse",
       "evidence": "v146: v145 log Image4 start YU site 0xa86e67c -> GOT 0x8410848 -> old 0xfffffe000b2afef8. Old body is a single snprintf(out, 0x25, '%02X%02X%02X%02X-%02X%02X-...', uuid bytes) with format string 0x70bf7fc = libkern/uuid/uuid.c uuid_unparse(_upper); native _uuid_unparse 0xfffffff007763a7c and _uuid_unparse_upper 0xfffffff0077639f0 are byte-identical bodies (only the bl displacement differs); anchored to _uuid_unparse."
+    },
+    {
+      "original": "0xfffffe000ac4ab50",
+      "original_size": 16,
+      "original_sha256": "82ed0cd4dee6b39b3b9845665f03a6a8a46660a3e30db1668468cf7a1c33892e",
+      "native_symbol": "_zone_create",
+      "evidence": "v148: v147 log apfs module_start YU site 0xfffffff00a97ee78 -> bl 0xfffffff00aa7b0b4 -> GOT 0xfffffff008438878 -> old 0xfffffe000ac4ab50. Old body is the 4-instruction _zone_create thunk (bti c; movz w3,#0xffff; movz x4,#0; b zone_create_ext at 0xac43fb0), identical in shape to native _zone_create 0xfffffff00726d170 (which tails to 0x726c7c8); the neighbouring old 0xac4ab60 matches native _zone_create_ro 0x726d184. Call site: apfs module_start zone loop (x0 = zone name string, x1 = element size, w2 = 0x80000000 ZC_DESTRUCTIBLE), 6 iterations: APFS_4K_OBJS / APFS_8K_OBJS / APFS_INODES / APFS_TREE_LOOKUP_ZONE / APFS_BTREE_NODES / SYSTEM_GRAFT_4K_OBJS."
+    },
+    {
+      "original": "0xfffffe000b2a51e0",
+      "original_size": 384,
+      "original_sha256": "46f6c0b48893b7118644e48f219da2ee1321d4a9f138092b1b3090d261191852",
+      "native_symbol": "__ZN8OSSymbol17withCStringNoCopyEPKc",
+      "evidence": "v148: v147 log AppleARMPlatform (38) + AppleARMWatchdogTimer (1) YU sites -> GOT 0xfffffff007f7a0f8 / 0xfffffff007f7a100 / 0xfffffff007f7be68 -> old 0xfffffe000b2a51e0 (24 calls) and 0xfffffe000b2a5360 (15 calls). Both old bodies are the OSSymbol string constructor: strnlen(x0, 0x3fffe) (old 0xab4a260) then OSSymbolPool::findSymbol (old 0xb2a4270, pool 0xb856428). The 0xb2a51e0 miss path has no string copy: it allocates the symbol, sets flags=1 (kOSStringNoCopy) and stores the caller's pointer at +0x10, then insertSymbol (old 0xb2a4618) -> OSSymbol::withCStringNoCopy, native 0xfffffff007759518 (whose miss path likewise stores the pointer without kalloc/memcpy)."
+    },
+    {
+      "original": "0xfffffe000b2a5360",
+      "original_size": 540,
+      "original_sha256": "edef5f02f03097efc27e711fac9e821bffabaf48ab4d2ae641c7a4f04dd07644",
+      "native_symbol": "__ZN8OSSymbol11withCStringEPKc",
+      "evidence": "v148: same three GOT slots as 0xfffffe000b2a51e0 (v147 log 39 YU sites). The 0xb2a5360 miss path calls kalloc (old 0xabcdeb8) and memcpy (old 0xb43f0d0) before insertSymbol, i.e. it copies the caller's C string -> OSSymbol::withCString, native 0xfffffff0077595c4 (same kalloc+memcpy miss path)."
     }
   ],
   "data": [
