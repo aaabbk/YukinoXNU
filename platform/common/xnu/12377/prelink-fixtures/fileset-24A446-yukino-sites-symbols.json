@@ -2164,6 +2164,20 @@
       "original_sha256": "683e3e315d637b1fca0b9127ef8bdd970af6b66aacbe29fc15b4c3589aa4e959",
       "native_symbol": "__ZN8OSNumber10withNumberEyj",
       "evidence": "v159: v158 log (xnu-boot-20261216-173705.log:1111) reports YU at site 0xfffffff00a970358; the stock apfs call at 0xfffffff00a970354 is bl 0xfffffe000b29bcec. Old 0xb29bcec (172 B) allocates via global 0xfffffe000b7b0368 (gMetaClass) vtable +0x68, calls vtable +0x78 with (value, bits), and releases via +0x28 on failure, matching native OSNumber::withNumber(yj) 0xfffffff007754718 (the char* overload uses vtable +0x80). The call site passes w0=w24>>24=2 and w1=0x20; the NULL soft-stub return then faults at 0xa9703a4 (ldr x16,[x25]). Old size 172 B."
+    },
+    {
+      "original": "0xfffffe000b3049fc",
+      "original_size": 220,
+      "original_sha256": "bfb583159ac12ac04f31055aa029ea6c5948f89af0e12301dbb3e0bfff53c928",
+      "native_symbol": "__ZN9IOService19copyMatchingServiceEP12OSDictionary",
+      "evidence": "v160: v159 log (xnu-boot-20261216-181735.log:1111/1125) reports YU at site 0xfffffff00a97049c; the stock apfs call at 0xa970498 is bl 0xfffffe000b3049fc. Old 0xb3049fc (220 B) locks bss 0xfffffe000b856670, calls 0xfffffe000b2f5990 with w1=4 and w2=1, and returns the result, matching native IOService::copyMatchingService(OSDictionary*) 0xfffffff0077abe1c (lock, copyExistingServices(dict,4,1), unlock); its sibling 0xb304920 getMatchingServices uses the same shape with w2=0. The NULL soft-stub return led to 'Can't find (IOMedia)' and mountroot error 2. Old size 220 B."
+    },
+    {
+      "original": "0xfffffe000b304728",
+      "original_size": 12,
+      "original_sha256": "989efbbcb7cde7e32b3176972e8948ef4036b2bc5b337bef814c9e9fca9d4bf6",
+      "native_symbol": "__ZN9IOService9waitQuietEy",
+      "evidence": "v160: the same apfs helper calls 0xa9704ac with x0=service and x1=-1; the stock target is bl 0xfffffe000b304728, a 12 B thunk 'bti c; mov w2,#0; b waitQuietWithOptions', matching native IOService::waitQuiet(unsigned long long) 0xfffffff0077ab210 (mov w2,#0; b waitQuietWithOptions 0xfffffff0077aace8). Only reached after copyMatchingService returns a service. Old size 12 B."
     }
   ],
   "data": [
