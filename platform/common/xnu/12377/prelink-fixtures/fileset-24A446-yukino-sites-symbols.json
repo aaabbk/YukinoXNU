@@ -1121,6 +1121,909 @@
       "original_sha256": "13810c8798556b670d5428f3b736246057252083852623bb723cc990a35028f5",
       "native_symbol": "_decmpfs_init",
       "evidence": "v151: install_apfs_vfs_fs at 0xfffffe000a966f64 calls old 0xae068b0 at 0xa9670b8 through thunk 0xaa79ad4 and GOT slot 0xfffffff008437d88. Old 0xae068b0 (288 bytes) references string 'com.apple.AppleFSCompression.Type%u' and calls _ktriage_register_subsystem_strings(8, 0xfffffe000b719820), matching native _decmpfs_init 0xfffffff0073b9e94, which registers _ktriage_decmpfs_subsystem_strings 0xfffffff00789dbf8. v150 reports it as the stubbed target 0xfffffff00ae068b0 for apfs."
+    },
+    {
+      "original": "0xfffffe000b268584",
+      "original_size": 52,
+      "original_sha256": "fb0a402cd0d81cc4d6f12ad0cea49054ee471134ced20ebd8706bfcd70bafdb4",
+      "native_symbol": "__ZNK8OSObject7releaseEi",
+      "evidence": "v152: inherited IOService vtable slot +0x10 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429268) holds old 0xfffffe000b268584; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f40) is __ZNK8OSObject7releaseEi 0xfffffff0077363cc. Old function is 52 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b268578",
+      "original_size": 12,
+      "original_sha256": "692e64278d5224c61d67ebcbb31d94f964fc1f4ce0bdb6c67de005a283862fb0",
+      "native_symbol": "__ZNK8OSObject14getRetainCountEv",
+      "evidence": "v152: inherited IOService vtable slot +0x18 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429270) holds old 0xfffffe000b268578; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f48) is __ZNK8OSObject14getRetainCountEv 0xfffffff007736160. Old function is 12 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b268548",
+      "original_size": 48,
+      "original_sha256": "69c474cc246a0d71c8d4f9b00208697994a0a74a197f49f0ee472b5e165f0160",
+      "native_symbol": "__ZNK8OSObject6retainEv",
+      "evidence": "v152: inherited IOService vtable slot +0x20 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429278) holds old 0xfffffe000b268548; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f50) is __ZNK8OSObject6retainEv 0xfffffff0077363a4. Old function is 48 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b268518",
+      "original_size": 48,
+      "original_sha256": "24f2d2c4a4773eb8bbdcb35e1b6b69d187f2c4d28f4698b50d2c2ceba6bd4348",
+      "native_symbol": "__ZNK8OSObject7releaseEv",
+      "evidence": "v152: inherited IOService vtable slot +0x28 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429280) holds old 0xfffffe000b268518; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f58) is __ZNK8OSObject7releaseEv 0xfffffff007736394. Old function is 48 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b268300",
+      "original_size": 128,
+      "original_sha256": "7b15c0f79cf55800d2e420e7f54fb41359d2f22767a73e22a6405169be47413c",
+      "native_symbol": "__ZNK8OSObject12taggedRetainEPKv",
+      "evidence": "v152: inherited IOService vtable slot +0x48 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292a0) holds old 0xfffffe000b268300; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f78) is __ZNK8OSObject12taggedRetainEPKv 0xfffffff0077361d8. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2682d0",
+      "original_size": 48,
+      "original_sha256": "dd266ee57f2abe0401228359e5d2ff521b244dc756094e4d6dbbfed8921961c0",
+      "native_symbol": "__ZNK8OSObject13taggedReleaseEPKv",
+      "evidence": "v152: inherited IOService vtable slot +0x50 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292a8) holds old 0xfffffe000b2682d0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f80) is __ZNK8OSObject13taggedReleaseEPKv 0xfffffff007736264. Old function is 48 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2c11a0",
+      "original_size": 44,
+      "original_sha256": "3d5d53d2f301bc7c2efe8eb678db84a4906814e794755b99d6133229a9116a17",
+      "native_symbol": "__ZN9IOService8DispatchE5IORPC",
+      "evidence": "v152: inherited IOService vtable slot +0x60 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292b8) holds old 0xfffffe000b2c11a0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169f90) is __ZN9IOService8DispatchE5IORPC 0xfffffff007780240. Old function is 44 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f82dc",
+      "original_size": 480,
+      "original_sha256": "1737b3376f953ed2171de64565c2d8dca9a0f170afab44bf727e5e3162245576",
+      "native_symbol": "__ZN9IOService4freeEv",
+      "evidence": "v152: inherited IOService vtable slot +0x70 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292c8) holds old 0xfffffe000b2f82dc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fa0) is __ZN9IOService4freeEv 0xfffffff00779fd08. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e2268",
+      "original_size": 480,
+      "original_sha256": "aa2cd80000f12110980ea960ce26fbfa139e014838b384eaddf53f6229e47fff",
+      "native_symbol": "__ZNK15IORegistryEntry12copyPropertyEPKcPK15IORegistryPlanej",
+      "evidence": "v152: inherited IOService vtable slot +0x78 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292d0) holds old 0xfffffe000b2e2268; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fa8) is __ZNK15IORegistryEntry12copyPropertyEPKcPK15IORegistryPlanej 0xfffffff007799aa8. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e2088",
+      "original_size": 480,
+      "original_sha256": "9db9482094813d00167d6241aa482044254a7ba0978e95b6b52a8c86376f5c5b",
+      "native_symbol": "__ZNK15IORegistryEntry12copyPropertyEPK8OSStringPK15IORegistryPlanej",
+      "evidence": "v152: inherited IOService vtable slot +0x80 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292d8) holds old 0xfffffe000b2e2088; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fb0) is __ZNK15IORegistryEntry12copyPropertyEPK8OSStringPK15IORegistryPlanej 0xfffffff007799994. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e1ea8",
+      "original_size": 480,
+      "original_sha256": "cead48ad6905384bd2b9b1f106e09e86ff0e0cfb19d90d15c073967becf795da",
+      "native_symbol": "__ZNK15IORegistryEntry12copyPropertyEPK8OSSymbolPK15IORegistryPlanej",
+      "evidence": "v152: inherited IOService vtable slot +0x88 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292e0) holds old 0xfffffe000b2e1ea8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fb8) is __ZNK15IORegistryEntry12copyPropertyEPK8OSSymbolPK15IORegistryPlanej 0xfffffff007799880. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e1de4",
+      "original_size": 196,
+      "original_sha256": "128a77feafe1284875ee6acbc4302d091b0595800f40929fe701313ac2201e13",
+      "native_symbol": "__ZNK15IORegistryEntry15copyParentEntryEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x90 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292e8) holds old 0xfffffe000b2e1de4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fc0) is __ZNK15IORegistryEntry15copyParentEntryEPK15IORegistryPlane 0xfffffff00779bcc4. Old function is 196 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e1d20",
+      "original_size": 196,
+      "original_sha256": "515f25ee4dd9d275a72e9a5d7ab56b5981f7237adfe218d75cb61aaa3e0cf30b",
+      "native_symbol": "__ZNK15IORegistryEntry14copyChildEntryEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x98 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292f0) holds old 0xfffffe000b2e1d20; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fc8) is __ZNK15IORegistryEntry14copyChildEntryEPK15IORegistryPlane 0xfffffff00779be9c. Old function is 196 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e1c04",
+      "original_size": 284,
+      "original_sha256": "ae42c992d7b38b016a459c3f03725b04c159a7598e99b7809937e4dd7521b063",
+      "native_symbol": "__ZN15IORegistryEntry17runPropertyActionEPFiP8OSObjectPvS2_S2_S2_ES1_S2_S2_S2_S2_",
+      "evidence": "v152: inherited IOService vtable slot +0xa0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084292f8) holds old 0xfffffe000b2e1c04; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fd0) is __ZN15IORegistryEntry17runPropertyActionEPFiP8OSObjectPvS2_S2_S2_ES1_S2_S2_S2_S2_ 0xfffffff00779a130. Old function is 284 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f822c",
+      "original_size": 176,
+      "original_sha256": "b46480ab428de03184748bd116de13001566ad8d122e50a819142fcfd32d8e46",
+      "native_symbol": "__ZN9IOService4initEP12OSDictionary",
+      "evidence": "v152: inherited IOService vtable slot +0xa8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429300) holds old 0xfffffe000b2f822c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fd8) is __ZN9IOService4initEP12OSDictionary 0xfffffff00779fc50. Old function is 176 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e17a4",
+      "original_size": 296,
+      "original_sha256": "2e97d1969d2b3287ec0c80a232cb4b87c14d0cecac0a5c434a0f33f7886d61a6",
+      "native_symbol": "__ZN15IORegistryEntry16setPropertyTableEP12OSDictionary",
+      "evidence": "v152: inherited IOService vtable slot +0xb0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429308) holds old 0xfffffe000b2e17a4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fe0) is __ZN15IORegistryEntry16setPropertyTableEP12OSDictionary 0xfffffff00779919c. Old function is 296 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e1578",
+      "original_size": 556,
+      "original_sha256": "313a7fba3eacd0fe2a119e7ca4fd3ae5ac7817e144348c7452ee587bf0f07281",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPK8OSSymbolP8OSObject",
+      "evidence": "v152: inherited IOService vtable slot +0xb8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429310) holds old 0xfffffe000b2e1578; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169fe8) is __ZN15IORegistryEntry11setPropertyEPK8OSSymbolP8OSObject 0xfffffff00779a060. Old function is 556 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e14f0",
+      "original_size": 136,
+      "original_sha256": "14bbd49931806bafa1b2c0ad74bb065ca298f24823d1b3dd3e5062535079b2b3",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPK8OSStringP8OSObject",
+      "evidence": "v152: inherited IOService vtable slot +0xc0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429318) holds old 0xfffffe000b2e14f0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169ff0) is __ZN15IORegistryEntry11setPropertyEPK8OSStringP8OSObject 0xfffffff00779a320. Old function is 136 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e1468",
+      "original_size": 136,
+      "original_sha256": "e6f7ff32de9c92c1075d8e7aa6c329b9f3b4e4a6a657e39b7fc4bc78237af7b7",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPKcP8OSObject",
+      "evidence": "v152: inherited IOService vtable slot +0xc8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429320) holds old 0xfffffe000b2e1468; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff007169ff8) is __ZN15IORegistryEntry11setPropertyEPKcP8OSObject 0xfffffff00779a384. Old function is 136 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e13b0",
+      "original_size": 184,
+      "original_sha256": "f8b1764873a5e0c7014526970d5ee6a3f63d7c4efd95401174e7e268ac441af7",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPKcS1_",
+      "evidence": "v152: inherited IOService vtable slot +0xd0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429328) holds old 0xfffffe000b2e13b0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a000) is __ZN15IORegistryEntry11setPropertyEPKcS1_ 0xfffffff00779a3e8. Old function is 184 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e12f0",
+      "original_size": 192,
+      "original_sha256": "2fdfd2d6c4b19ad9b00430be0c9e1d8194cca72ae5d2f87fd6e84c1dd27dfed4",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPKcb",
+      "evidence": "v152: inherited IOService vtable slot +0xd8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429330) holds old 0xfffffe000b2e12f0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a008) is __ZN15IORegistryEntry11setPropertyEPKcb 0xfffffff00779a46c. Old function is 192 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e11d4",
+      "original_size": 284,
+      "original_sha256": "147da51577aa7961d99049ebcf4ea8f66ca918e6ab44a67c0f905e296d1ce725",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPKcyj",
+      "evidence": "v152: inherited IOService vtable slot +0xe0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429338) holds old 0xfffffe000b2e11d4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a010) is __ZN15IORegistryEntry11setPropertyEPKcyj 0xfffffff00779a4ec. Old function is 284 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e10b8",
+      "original_size": 284,
+      "original_sha256": "77388c195c8338358dc36cdefddb669d0186651b3fbb0454ccdf22dcdaa0d9a5",
+      "native_symbol": "__ZN15IORegistryEntry11setPropertyEPKcPvj",
+      "evidence": "v152: inherited IOService vtable slot +0xe8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429340) holds old 0xfffffe000b2e10b8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a018) is __ZN15IORegistryEntry11setPropertyEPKcPvj 0xfffffff00779a574. Old function is 284 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0fb8",
+      "original_size": 256,
+      "original_sha256": "30d4c439495ec7319b818f4bd2798186ca2bd0885a2518c0c0143ecf8c831867",
+      "native_symbol": "__ZN15IORegistryEntry14removePropertyEPK8OSSymbol",
+      "evidence": "v152: inherited IOService vtable slot +0xf0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429348) holds old 0xfffffe000b2e0fb8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a020) is __ZN15IORegistryEntry14removePropertyEPK8OSSymbol 0xfffffff00779a018. Old function is 256 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0f3c",
+      "original_size": 124,
+      "original_sha256": "d09ad0151f28c4a7818f0d605fd7485e38cef340f510a1f9da6d402bf281ac3f",
+      "native_symbol": "__ZN15IORegistryEntry14removePropertyEPK8OSString",
+      "evidence": "v152: inherited IOService vtable slot +0xf8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429350) holds old 0xfffffe000b2e0f3c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a028) is __ZN15IORegistryEntry14removePropertyEPK8OSString 0xfffffff00779a290. Old function is 124 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0ec0",
+      "original_size": 124,
+      "original_sha256": "f4c689ded11c4bdbcfab3c40c24b602f69f5d727f0ed83ec803da3c789ed3e85",
+      "native_symbol": "__ZN15IORegistryEntry14removePropertyEPKc",
+      "evidence": "v152: inherited IOService vtable slot +0x100 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429358) holds old 0xfffffe000b2e0ec0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a030) is __ZN15IORegistryEntry14removePropertyEPKc 0xfffffff00779a2d8. Old function is 124 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0dc0",
+      "original_size": 256,
+      "original_sha256": "35801abfccc03b14364a3a5433cd5732f41ee46e95301432aea6ae3bc61d3ab6",
+      "native_symbol": "__ZNK15IORegistryEntry11getPropertyEPK8OSSymbol",
+      "evidence": "v152: inherited IOService vtable slot +0x108 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429360) holds old 0xfffffe000b2e0dc0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a038) is __ZNK15IORegistryEntry11getPropertyEPK8OSSymbol 0xfffffff007799fc4. Old function is 256 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0d40",
+      "original_size": 128,
+      "original_sha256": "92b7734597b79f3c25180b14a2541bb171737107a6003adf6ef980e8f9086b21",
+      "native_symbol": "__ZNK15IORegistryEntry11getPropertyEPK8OSString",
+      "evidence": "v152: inherited IOService vtable slot +0x110 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429368) holds old 0xfffffe000b2e0d40; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a040) is __ZNK15IORegistryEntry11getPropertyEPK8OSString 0xfffffff00779a1e8. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0cc0",
+      "original_size": 128,
+      "original_sha256": "ae910839c5d7a27547b8ace84fdbd0496f90f4caee72d25407de988cfb4a533b",
+      "native_symbol": "__ZNK15IORegistryEntry11getPropertyEPKc",
+      "evidence": "v152: inherited IOService vtable slot +0x118 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429370) holds old 0xfffffe000b2e0cc0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a048) is __ZNK15IORegistryEntry11getPropertyEPKc 0xfffffff00779a23c. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0ae0",
+      "original_size": 480,
+      "original_sha256": "7ffaaf44a73d94e90826ce06df86757105be0beef99f30724bcb139ef66f8a9f",
+      "native_symbol": "__ZNK15IORegistryEntry11getPropertyEPK8OSSymbolPK15IORegistryPlanej",
+      "evidence": "v152: inherited IOService vtable slot +0x120 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429378) holds old 0xfffffe000b2e0ae0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a050) is __ZNK15IORegistryEntry11getPropertyEPK8OSSymbolPK15IORegistryPlanej 0xfffffff007799470. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0900",
+      "original_size": 480,
+      "original_sha256": "7afdd426e0382702d6a84ffd8f2ec34c21e711e35b62c0c0d8ee068a119df6d6",
+      "native_symbol": "__ZNK15IORegistryEntry11getPropertyEPK8OSStringPK15IORegistryPlanej",
+      "evidence": "v152: inherited IOService vtable slot +0x128 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429380) holds old 0xfffffe000b2e0900; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a058) is __ZNK15IORegistryEntry11getPropertyEPK8OSStringPK15IORegistryPlanej 0xfffffff007799658. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0720",
+      "original_size": 480,
+      "original_sha256": "b47c25ebaeedf0807b49dfa6b8b5b6c794cdc0b5ce91168572314e25600a27c5",
+      "native_symbol": "__ZNK15IORegistryEntry11getPropertyEPKcPK15IORegistryPlanej",
+      "evidence": "v152: inherited IOService vtable slot +0x130 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429388) holds old 0xfffffe000b2e0720; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a060) is __ZNK15IORegistryEntry11getPropertyEPKcPK15IORegistryPlanej 0xfffffff00779976c. Old function is 480 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e05f8",
+      "original_size": 296,
+      "original_sha256": "afe1c2632d585afb8a2077814af937fe75cbbb595330b61511fce10f37c87940",
+      "native_symbol": "__ZNK15IORegistryEntry12copyPropertyEPK8OSSymbol",
+      "evidence": "v152: inherited IOService vtable slot +0x138 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429390) holds old 0xfffffe000b2e05f8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a068) is __ZNK15IORegistryEntry12copyPropertyEPK8OSSymbol 0xfffffff007799338. Old function is 296 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e04d0",
+      "original_size": 296,
+      "original_sha256": "cd23fce0bb4b29be814b52f4c7455c52fe1b35404659b5bf5a7a079ce6c883bf",
+      "native_symbol": "__ZNK15IORegistryEntry12copyPropertyEPK8OSString",
+      "evidence": "v152: inherited IOService vtable slot +0x140 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429398) holds old 0xfffffe000b2e04d0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a070) is __ZNK15IORegistryEntry12copyPropertyEPK8OSString 0xfffffff0077993a0. Old function is 296 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e03a8",
+      "original_size": 296,
+      "original_sha256": "2613ade45158536b0b3c0414ae917cf2f8e900b07fb163d6d9ce0031c88ad5e9",
+      "native_symbol": "__ZNK15IORegistryEntry12copyPropertyEPKc",
+      "evidence": "v152: inherited IOService vtable slot +0x148 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293a0) holds old 0xfffffe000b2e03a8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a078) is __ZNK15IORegistryEntry12copyPropertyEPKc 0xfffffff007799408. Old function is 296 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e0228",
+      "original_size": 384,
+      "original_sha256": "ae4f3af0f04b6cb67775716dcf8a18b378905774a2160fe035d5894b3f76dba8",
+      "native_symbol": "__ZNK15IORegistryEntry24dictionaryWithPropertiesEv",
+      "evidence": "v152: inherited IOService vtable slot +0x150 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293a8) holds old 0xfffffe000b2e0228; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a080) is __ZNK15IORegistryEntry24dictionaryWithPropertiesEv 0xfffffff0077992d0. Old function is 384 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f8224",
+      "original_size": 8,
+      "original_sha256": "b092e5ace8fa0159db7661f33593b6ab958add68fba9798238d1bff3f3c5ae85",
+      "native_symbol": "__ZNK9IOService19serializePropertiesEP11OSSerialize",
+      "evidence": "v152: inherited IOService vtable slot +0x158 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293b0) holds old 0xfffffe000b2f8224; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a088) is __ZNK9IOService19serializePropertiesEP11OSSerialize 0xfffffff0077ab244. Old function is 8 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dfeb4",
+      "original_size": 536,
+      "original_sha256": "59a990574585d88d858dc6a06050ff29db7c6b9f67d86cffc4c7735f817034b3",
+      "native_symbol": "__ZNK15IORegistryEntry17getParentIteratorEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x168 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293c0) holds old 0xfffffe000b2dfeb4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a098) is __ZNK15IORegistryEntry17getParentIteratorEPK15IORegistryPlane 0xfffffff00779bc18. Old function is 536 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dfcfc",
+      "original_size": 440,
+      "original_sha256": "3e0c916beee815b29d6eb156c415c72a6ce477597672d43d11203933e68c1e2a",
+      "native_symbol": "__ZNK15IORegistryEntry14applyToParentsEPFvPS_PvES1_PK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x170 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293c8) holds old 0xfffffe000b2dfcfc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0a0) is __ZNK15IORegistryEntry14applyToParentsEPFvPS_PvES1_PK15IORegistryPlane 0xfffffff00779c030. Old function is 440 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dfc9c",
+      "original_size": 96,
+      "original_sha256": "5a614e491ddf68e7dbf9c4d5f8eb5fc6d68105db1d6461800eb4a54774b87c14",
+      "native_symbol": "__ZNK15IORegistryEntry14getParentEntryEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x178 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293d0) holds old 0xfffffe000b2dfc9c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0a8) is __ZNK15IORegistryEntry14getParentEntryEPK15IORegistryPlane 0xfffffff00779bd44. Old function is 96 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dfa84",
+      "original_size": 536,
+      "original_sha256": "2b219d0268bef5e3f4d76ca49a81447a8b1411c0b7f1eef2782ef8d84b751455",
+      "native_symbol": "__ZNK15IORegistryEntry16getChildIteratorEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x180 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293d8) holds old 0xfffffe000b2dfa84; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0b0) is __ZNK15IORegistryEntry16getChildIteratorEPK15IORegistryPlane 0xfffffff00779bd80. Old function is 536 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2df8cc",
+      "original_size": 440,
+      "original_sha256": "a1bdacc26f8d6aa505bcc5fb66b1a1d214ae874ceedeecdc60bfcf323dbf9e18",
+      "native_symbol": "__ZNK15IORegistryEntry15applyToChildrenEPFvPS_PvES1_PK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x188 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293e0) holds old 0xfffffe000b2df8cc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0b8) is __ZNK15IORegistryEntry15applyToChildrenEPFvPS_PvES1_PK15IORegistryPlane 0xfffffff00779bf58. Old function is 440 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2df86c",
+      "original_size": 96,
+      "original_sha256": "03420052868b5c4b301b47bfffa4b9eeaecc83e4bd64c251ac84e3dca58e7f37",
+      "native_symbol": "__ZNK15IORegistryEntry13getChildEntryEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x190 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293e8) holds old 0xfffffe000b2df86c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0c0) is __ZNK15IORegistryEntry13getChildEntryEPK15IORegistryPlane 0xfffffff00779bf1c. Old function is 96 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2df694",
+      "original_size": 472,
+      "original_sha256": "704050fa314dd5e7de0a21a4931f9be060a02985ef35b7c7e2f98f1c87ca51ac",
+      "native_symbol": "__ZNK15IORegistryEntry7isChildEPS_PK15IORegistryPlaneb",
+      "evidence": "v152: inherited IOService vtable slot +0x198 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293f0) holds old 0xfffffe000b2df694; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0c8) is __ZNK15IORegistryEntry7isChildEPS_PK15IORegistryPlaneb 0xfffffff00779c108. Old function is 472 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2df4bc",
+      "original_size": 472,
+      "original_sha256": "598913b27bce002656dfe34b4282a4345bd9d6159890dcf831d26b53eaeee0ea",
+      "native_symbol": "__ZNK15IORegistryEntry8isParentEPS_PK15IORegistryPlaneb",
+      "evidence": "v152: inherited IOService vtable slot +0x1a0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084293f8) holds old 0xfffffe000b2df4bc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0d0) is __ZNK15IORegistryEntry8isParentEPS_PK15IORegistryPlaneb 0xfffffff00779c244. Old function is 472 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2df2c4",
+      "original_size": 504,
+      "original_sha256": "adf5e82f08a0a2990b26b50d6e9f48157eff2246b1090c3c266973326f444184",
+      "native_symbol": "__ZNK15IORegistryEntry7inPlaneEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1a8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429400) holds old 0xfffffe000b2df2c4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0d8) is __ZNK15IORegistryEntry7inPlaneEPK15IORegistryPlane 0xfffffff00779c380. Old function is 504 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2df10c",
+      "original_size": 440,
+      "original_sha256": "d98a9258510daab65a46d812a01d36ea589a17211255196d47b69319490df393",
+      "native_symbol": "__ZNK15IORegistryEntry8getDepthEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1b0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429408) holds old 0xfffffe000b2df10c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0e0) is __ZNK15IORegistryEntry8getDepthEPK15IORegistryPlane 0xfffffff00779cea8. Old function is 440 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dece0",
+      "original_size": 1068,
+      "original_sha256": "edbaa3a5cdd4e5251a47a38e5b9158409bc1bf0867e4d22c15caa3a322ff466a",
+      "native_symbol": "__ZN15IORegistryEntry14attachToParentEPS_PK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1b8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429410) holds old 0xfffffe000b2dece0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0e8) is __ZN15IORegistryEntry14attachToParentEPS_PK15IORegistryPlane 0xfffffff00779c4a0. Old function is 1068 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2deb24",
+      "original_size": 444,
+      "original_sha256": "3818c63086fbcbdffc209cb67d416793e971cbfd23353a09d1feb58b8f185388",
+      "native_symbol": "__ZN15IORegistryEntry16detachFromParentEPS_PK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1c0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429418) holds old 0xfffffe000b2deb24; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0f0) is __ZN15IORegistryEntry16detachFromParentEPS_PK15IORegistryPlane 0xfffffff00779c820. Old function is 444 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2de98c",
+      "original_size": 408,
+      "original_sha256": "5b16e2bd07b296e7ffd160733bfe1ee5ef541b05827ddd7120ef26878fccaa61",
+      "native_symbol": "__ZN15IORegistryEntry13attachToChildEPS_PK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1c8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429420) holds old 0xfffffe000b2de98c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a0f8) is __ZN15IORegistryEntry13attachToChildEPS_PK15IORegistryPlane 0xfffffff00779c6f4. Old function is 408 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2de7d0",
+      "original_size": 444,
+      "original_sha256": "0378e84e4f706592273c6421323cae82746ee1e44d8afc1ce0617c1f60f93be3",
+      "native_symbol": "__ZN15IORegistryEntry15detachFromChildEPS_PK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1d0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429428) holds old 0xfffffe000b2de7d0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a100) is __ZN15IORegistryEntry15detachFromChildEPS_PK15IORegistryPlane 0xfffffff00779ca70. Old function is 444 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2de6c4",
+      "original_size": 268,
+      "original_sha256": "54974c56861bc6899a45f0c886679ef4709d548949564623d551c6cc06943134",
+      "native_symbol": "__ZN15IORegistryEntry11detachAboveEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1d8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429430) holds old 0xfffffe000b2de6c4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a108) is __ZN15IORegistryEntry11detachAboveEPK15IORegistryPlane 0xfffffff00779ccb0. Old function is 268 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ddb94",
+      "original_size": 452,
+      "original_sha256": "87c17f50cd8c882bfca0850036f2bc33b34c8069e2fb11a8cc69eafcfb053563",
+      "native_symbol": "__ZN15IORegistryEntry9detachAllEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1e0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429438) holds old 0xfffffe000b2ddb94; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a110) is __ZN15IORegistryEntry9detachAllEPK15IORegistryPlane 0xfffffff00779cd50. Old function is 452 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dda70",
+      "original_size": 292,
+      "original_sha256": "ed59ae26feae182757c619e37a6bd587d9b4eff6dd7b4907524ed7da50bc7e92",
+      "native_symbol": "__ZNK15IORegistryEntry7getNameEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x1e8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429440) holds old 0xfffffe000b2dda70; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a118) is __ZNK15IORegistryEntry7getNameEPK15IORegistryPlane 0xfffffff00779a6f0. Old function is 292 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd754",
+      "original_size": 508,
+      "original_sha256": "c97bc989313f1a5bce28d97122b4b2ce7fca1875f6281c47b852d15ef6ec0eaf",
+      "native_symbol": "__ZNK15IORegistryEntry12compareNamesEP8OSObjectPP8OSString",
+      "evidence": "v152: inherited IOService vtable slot +0x1f8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429450) holds old 0xfffffe000b2dd754; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a128) is __ZNK15IORegistryEntry12compareNamesEP8OSObjectPP8OSString 0xfffffff00779ac74. Old function is 508 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd674",
+      "original_size": 224,
+      "original_sha256": "20201a2729ae5f1c0108e707420637e2fd3ac093e222f31e2b806dcacc8c4406",
+      "native_symbol": "__ZNK15IORegistryEntry11compareNameEP8OSStringPS1_",
+      "evidence": "v152: inherited IOService vtable slot +0x200 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429458) holds old 0xfffffe000b2dd674; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a130) is __ZNK15IORegistryEntry11compareNameEP8OSStringPS1_ 0xfffffff00779abe8. Old function is 224 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd578",
+      "original_size": 252,
+      "original_sha256": "0d03873a96fccae0b81b838521ba5006fba2b2f83682880f6974d15dee8f5083",
+      "native_symbol": "__ZN15IORegistryEntry7setNameEPK8OSSymbolPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x208 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429460) holds old 0xfffffe000b2dd578; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a138) is __ZN15IORegistryEntry7setNameEPK8OSSymbolPK15IORegistryPlane 0xfffffff00779a934. Old function is 252 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd4d0",
+      "original_size": 168,
+      "original_sha256": "448afb0fa5276da2da5cd8eccc0e190d810c8e723a42ba04aa5a6f2f65ced79a",
+      "native_symbol": "__ZN15IORegistryEntry7setNameEPKcPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x210 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429468) holds old 0xfffffe000b2dd4d0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a140) is __ZN15IORegistryEntry7setNameEPKcPK15IORegistryPlane 0xfffffff00779aa20. Old function is 168 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd444",
+      "original_size": 140,
+      "original_sha256": "52fa6f39d2ee6bbea6838409a40ad5797f7f0a6d6d3d7792d3887023e504f579",
+      "native_symbol": "__ZNK15IORegistryEntry11getLocationEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x218 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429470) holds old 0xfffffe000b2dd444; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a148) is __ZNK15IORegistryEntry11getLocationEPK15IORegistryPlane 0xfffffff00779a8e4. Old function is 140 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd370",
+      "original_size": 212,
+      "original_sha256": "f55be91488883a45d7ac8225391214b7769a4028d6df233318f80363a3730438",
+      "native_symbol": "__ZNK15IORegistryEntry12copyLocationEPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x220 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429478) holds old 0xfffffe000b2dd370; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a150) is __ZNK15IORegistryEntry12copyLocationEPK15IORegistryPlane 0xfffffff00779a858. Old function is 212 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd2d0",
+      "original_size": 160,
+      "original_sha256": "89131e5533ecbe59dbb41c907840bbd711a24a0545d84b4b301d8ea2ded534b6",
+      "native_symbol": "__ZN15IORegistryEntry11setLocationEPK8OSSymbolPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x228 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429480) holds old 0xfffffe000b2dd2d0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a158) is __ZN15IORegistryEntry11setLocationEPK8OSSymbolPK15IORegistryPlane 0xfffffff00779aaf8. Old function is 160 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dd228",
+      "original_size": 168,
+      "original_sha256": "14143d3bf302d14c9abf9fd06c90b241140c3b7cb4bf448df6da129f7cfe6322",
+      "native_symbol": "__ZN15IORegistryEntry11setLocationEPKcPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x230 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429488) holds old 0xfffffe000b2dd228; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a160) is __ZN15IORegistryEntry11setLocationEPKcPK15IORegistryPlane 0xfffffff00779ab7c. Old function is 168 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dc91c",
+      "original_size": 1640,
+      "original_sha256": "a50311a2179015fc80ab58ca7a5b3124b94b46f137f0285ed83f69b115f6c2d8",
+      "native_symbol": "__ZNK15IORegistryEntry7getPathEPcPiPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x238 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429490) holds old 0xfffffe000b2dc91c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a168) is __ZNK15IORegistryEntry7getPathEPcPiPK15IORegistryPlane 0xfffffff00779ae30. Old function is 1640 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dc7dc",
+      "original_size": 320,
+      "original_sha256": "56073cd3de6a5de5a82ebe3c3f0ad184d5153afb777fe7c19915fa527f3cd44c",
+      "native_symbol": "__ZNK15IORegistryEntry16getPathComponentEPcPiPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x240 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429498) holds old 0xfffffe000b2dc7dc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a170) is __ZNK15IORegistryEntry16getPathComponentEPcPiPK15IORegistryPlane 0xfffffff00779b4a0. Old function is 320 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2dc020",
+      "original_size": 32,
+      "original_sha256": "acb5582f2d99b09a4df50cc4658fe6dc7e99c27e9b6519d9a4416bda89050192",
+      "native_symbol": "__ZN15IORegistryEntry13childFromPathEPKcPK15IORegistryPlanePcPi",
+      "evidence": "v152: inherited IOService vtable slot +0x248 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294a0) holds old 0xfffffe000b2dc020; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a178) is __ZN15IORegistryEntry13childFromPathEPKcPK15IORegistryPlanePcPi 0xfffffff00779bbfc. Old function is 32 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f8174",
+      "original_size": 176,
+      "original_sha256": "9daf88053eabf4e2683e36543ad08f5e44842927315655e1f6a89cfce94ac539",
+      "native_symbol": "__ZN9IOService4initEP15IORegistryEntryPK15IORegistryPlane",
+      "evidence": "v152: inherited IOService vtable slot +0x250 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294a8) holds old 0xfffffe000b2f8174; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a180) is __ZN9IOService4initEP15IORegistryEntryPK15IORegistryPlane 0xfffffff00779fcac. Old function is 176 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f80d0",
+      "original_size": 164,
+      "original_sha256": "feac800c4d30df082e259073f3c626cfa5554346af3e21c9bc18eebe1aa1e8e0",
+      "native_symbol": "__ZN9IOService16requestTerminateEPS_j",
+      "evidence": "v152: inherited IOService vtable slot +0x258 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294b0) holds old 0xfffffe000b2f80d0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a188) is __ZN9IOService16requestTerminateEPS_j 0xfffffff0077a3a5c. Old function is 164 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b3205a0",
+      "original_size": 100,
+      "original_sha256": "5b0dbafb6786d20e7d056cc4a60e5b8507a1c22ecc9b5a93a1787c2f09586a95",
+      "native_symbol": "__ZN9IOService15nextIdleTimeoutEyyj",
+      "evidence": "v152: inherited IOService vtable slot +0x270 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294c8) holds old 0xfffffe000b3205a0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a1a0) is __ZN9IOService15nextIdleTimeoutEyyj 0xfffffff0077b860c. Old function is 100 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b321c84",
+      "original_size": 28,
+      "original_sha256": "31c23811c8fe7b0478ab4a53c41dca8551348194d386d79bf96482c398b7af8e",
+      "native_symbol": "__ZN9IOService18systemWillShutdownEj",
+      "evidence": "v152: inherited IOService vtable slot +0x278 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294d0) holds old 0xfffffe000b321c84; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a1a8) is __ZN9IOService18systemWillShutdownEj 0xfffffff0077c0c38. Old function is 28 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f7d5c",
+      "original_size": 392,
+      "original_sha256": "3972f133e51da7043a4d6c3bfa81fac412479482b10029e570e26470375480d0",
+      "native_symbol": "__ZN9IOService22copyClientWithCategoryEPK8OSSymbol",
+      "evidence": "v152: inherited IOService vtable slot +0x280 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294d8) holds old 0xfffffe000b2f7d5c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a1b0) is __ZN9IOService22copyClientWithCategoryEPK8OSSymbol 0xfffffff0077a64bc. Old function is 392 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f7a9c",
+      "original_size": 704,
+      "original_sha256": "c20eabdcb763f207ca9ee86d3215bf1a2df2a6ea584084c94eb9dfefde4b6ccb",
+      "native_symbol": "__ZN9IOService15configureReportEP19IOReportChannelListjPvS2_",
+      "evidence": "v152: inherited IOService vtable slot +0x288 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294e0) holds old 0xfffffe000b2f7a9c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a1b8) is __ZN9IOService15configureReportEP19IOReportChannelListjPvS2_ 0xfffffff0077aed98. Old function is 704 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f77d8",
+      "original_size": 708,
+      "original_sha256": "6ef6a11cc8e311e81fb6ac8c5916c31143caaff5ade7af86f0ddd32ca836c4e9",
+      "native_symbol": "__ZN9IOService12updateReportEP19IOReportChannelListjPvS2_",
+      "evidence": "v152: inherited IOService vtable slot +0x290 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294e8) holds old 0xfffffe000b2f77d8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a1c0) is __ZN9IOService12updateReportEP19IOReportChannelListjPvS2_ 0xfffffff0077aef58. Old function is 708 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f77cc",
+      "original_size": 12,
+      "original_sha256": "13353940c94a9c1fa01f48210959a664d082701427a02794a1eb29075066c1ae",
+      "native_symbol": "__ZNK9IOService8getStateEv",
+      "evidence": "v152: inherited IOService vtable slot +0x298 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084294f0) holds old 0xfffffe000b2f77cc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a1c8) is __ZNK9IOService8getStateEv 0xfffffff0077ac634. Old function is 12 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f0460",
+      "original_size": 168,
+      "original_sha256": "9034588d3adfd6ca30ff11089f54abb2004210d200f89af5904388ebde4bb866",
+      "native_symbol": "__ZNK9IOService6isOpenEPKS_",
+      "evidence": "v152: inherited IOService vtable slot +0x2d0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429528) holds old 0xfffffe000b2f0460; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a200) is __ZNK9IOService6isOpenEPKS_ 0xfffffff0077a6280. Old function is 168 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f03d4",
+      "original_size": 140,
+      "original_sha256": "4ee719a090ace803ed8e706e49f7fb52c4dd435630330d9cfb19d5a1009013f3",
+      "native_symbol": "__ZN9IOService10handleOpenEPS_jPv",
+      "evidence": "v152: inherited IOService vtable slot +0x2d8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429530) holds old 0xfffffe000b2f03d4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a208) is __ZN9IOService10handleOpenEPS_jPv 0xfffffff0077a62dc. Old function is 140 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2f0394",
+      "original_size": 36,
+      "original_sha256": "0425f967326b74863f936cd2858b65b027d5323abffff1aa391231cff705124d",
+      "native_symbol": "__ZNK9IOService12handleIsOpenEPKS_",
+      "evidence": "v152: inherited IOService vtable slot +0x2e8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429540) holds old 0xfffffe000b2f0394; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a218) is __ZNK9IOService12handleIsOpenEPKS_ 0xfffffff0077a6374. Old function is 36 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ef33c",
+      "original_size": 12,
+      "original_sha256": "f46af352532de61c6a831159f7c7353f2d95aa5e0ffdc774716a2e87cccabdff",
+      "native_symbol": "__ZN9IOService9terminateEj",
+      "evidence": "v152: inherited IOService vtable slot +0x2f0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429548) holds old 0xfffffe000b2ef33c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a220) is __ZN9IOService9terminateEj 0xfffffff0077a5ff4. Old function is 12 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee6e4",
+      "original_size": 572,
+      "original_sha256": "ec92e3510d699304d70d015daf3559f02e74570478b77bf39fb1b85a2f6637de",
+      "native_symbol": "__ZN9IOService20unlockForArbitrationEv",
+      "evidence": "v152: inherited IOService vtable slot +0x308 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429560) holds old 0xfffffe000b2ee6e4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a238) is __ZN9IOService20unlockForArbitrationEv 0xfffffff0077a2e04. Old function is 572 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee63c",
+      "original_size": 168,
+      "original_sha256": "f2ec4702fc529f9be6e81f6308587855e468aaccbcb60abd4eb60951acd81a98",
+      "native_symbol": "__ZN9IOService15terminateClientEPS_j",
+      "evidence": "v152: inherited IOService vtable slot +0x310 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429568) holds old 0xfffffe000b2ee63c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a240) is __ZN9IOService15terminateClientEPS_j 0xfffffff0077a5f90. Old function is 168 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee62c",
+      "original_size": 16,
+      "original_sha256": "b38e6fd0e4116e1d8faeaceb6156e5828650d734d0afe7e1eeefc34f9d9d1560",
+      "native_symbol": "__ZN9IOService12getBusyStateEv",
+      "evidence": "v152: inherited IOService vtable slot +0x318 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429570) holds old 0xfffffe000b2ee62c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a248) is __ZN9IOService12getBusyStateEv 0xfffffff0077aab58. Old function is 16 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee5a8",
+      "original_size": 132,
+      "original_sha256": "399bc64f0d05b47d214dac60b655de055abfd35b127c95f1dab4d1ac0ebd38ea",
+      "native_symbol": "__ZN9IOService10adjustBusyEi",
+      "evidence": "v152: inherited IOService vtable slot +0x320 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429578) holds old 0xfffffe000b2ee5a8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a250) is __ZN9IOService10adjustBusyEi 0xfffffff0077aaa98. Old function is 132 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee574",
+      "original_size": 52,
+      "original_sha256": "703283562401abde69bf36e78c917e4b3ae557b6fb51ddd2a98177eb81dd260e",
+      "native_symbol": "__ZN9IOService18matchPropertyTableEP12OSDictionaryPi",
+      "evidence": "v152: inherited IOService vtable slot +0x328 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429580) holds old 0xfffffe000b2ee574; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a258) is __ZN9IOService18matchPropertyTableEP12OSDictionaryPi 0xfffffff0077a1f8c. Old function is 52 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee4e0",
+      "original_size": 136,
+      "original_sha256": "2bebb7e8db88090f401dfe965be4762d703db568576d1c673e67fd7e9c840043",
+      "native_symbol": "__ZN9IOService13matchLocationEPS_",
+      "evidence": "v152: inherited IOService vtable slot +0x338 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429590) holds old 0xfffffe000b2ee4e0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a268) is __ZN9IOService13matchLocationEPS_ 0xfffffff0077adc4c. Old function is 136 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee274",
+      "original_size": 620,
+      "original_sha256": "7c15204c7c1965d2fbf7d0032bbdb72b7132202e24b75b8f8b1de55c0d2a8466",
+      "native_symbol": "__ZN9IOService17addNeededResourceEPKc",
+      "evidence": "v152: inherited IOService vtable slot +0x340 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429598) holds old 0xfffffe000b2ee274; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a270) is __ZN9IOService17addNeededResourceEPKc 0xfffffff0077a9a64. Old function is 620 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee188",
+      "original_size": 236,
+      "original_sha256": "96ada0715934433ae2ed21d6e621bb0bba64ae4e18a751b19212f42869d71611",
+      "native_symbol": "__ZN9IOService15comparePropertyEP12OSDictionaryPKc",
+      "evidence": "v152: inherited IOService vtable slot +0x348 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295a0) holds old 0xfffffe000b2ee188; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a278) is __ZN9IOService15comparePropertyEP12OSDictionaryPKc 0xfffffff0077ad9f4. Old function is 236 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2ee09c",
+      "original_size": 236,
+      "original_sha256": "764e04e97ec0b5ab8b40ac0ea393b22e9f2ba25caadf46e57b1368ef2642d973",
+      "native_symbol": "__ZN9IOService15comparePropertyEP12OSDictionaryPK8OSString",
+      "evidence": "v152: inherited IOService vtable slot +0x350 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295a8) holds old 0xfffffe000b2ee09c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a280) is __ZN9IOService15comparePropertyEP12OSDictionaryPK8OSString 0xfffffff0077ada88. Old function is 236 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2edf1c",
+      "original_size": 384,
+      "original_sha256": "cc5746b97660b1757ba745439498bfa119bcfbd9315bd566a33c25f50c58e2e5",
+      "native_symbol": "__ZN9IOService17comparePropertiesEP12OSDictionaryP12OSCollection",
+      "evidence": "v152: inherited IOService vtable slot +0x358 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295b0) holds old 0xfffffe000b2edf1c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a288) is __ZN9IOService17comparePropertiesEP12OSDictionaryP12OSCollection 0xfffffff0077adb1c. Old function is 384 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e8428",
+      "original_size": 132,
+      "original_sha256": "169c1f62837903ac67c16c2318aa3741d3c7b354e284d94788d9621b89a3fdd3",
+      "native_symbol": "__ZNK9IOService11getProviderEv",
+      "evidence": "v152: inherited IOService vtable slot +0x370 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295c8) holds old 0xfffffe000b2e8428; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2a0) is __ZNK9IOService11getProviderEv 0xfffffff0077a1fa8. Old function is 132 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e83b4",
+      "original_size": 116,
+      "original_sha256": "bee98b92d5f11097c8205ceffef362321339e173423167aa2702975776fb258a",
+      "native_symbol": "__ZNK9IOService11getWorkLoopEv",
+      "evidence": "v152: inherited IOService vtable slot +0x378 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295d0) holds old 0xfffffe000b2e83b4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2a8) is __ZNK9IOService11getWorkLoopEv 0xfffffff0077a201c. Old function is 116 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e8378",
+      "original_size": 60,
+      "original_sha256": "15d0583813763cdef53efb99ca86c7010b9de4269fc626ee7298c7bcae75f142",
+      "native_symbol": "__ZNK9IOService19getProviderIteratorEv",
+      "evidence": "v152: inherited IOService vtable slot +0x380 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295d8) holds old 0xfffffe000b2e8378; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2b0) is __ZNK9IOService19getProviderIteratorEv 0xfffffff0077a204c. Old function is 60 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e8220",
+      "original_size": 344,
+      "original_sha256": "1a0fa280b5948f2c4d6df04bb86141fe5409131c1c00e52d4ad719bc592e8a66",
+      "native_symbol": "__ZNK9IOService23getOpenProviderIteratorEv",
+      "evidence": "v152: inherited IOService vtable slot +0x388 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295e0) holds old 0xfffffe000b2e8220; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2b8) is __ZNK9IOService23getOpenProviderIteratorEv 0xfffffff0077a2290. Old function is 344 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e81e4",
+      "original_size": 60,
+      "original_sha256": "27398efd7472e3637eb3167a3476dd3d2c9730eb7b3069314d8c1577eaacc7ac",
+      "native_symbol": "__ZNK9IOService9getClientEv",
+      "evidence": "v152: inherited IOService vtable slot +0x390 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295e8) holds old 0xfffffe000b2e81e4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2c0) is __ZNK9IOService9getClientEv 0xfffffff0077a2060. Old function is 60 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e81a8",
+      "original_size": 60,
+      "original_sha256": "2fe962bdc8d28da4a6239afb26965dfa966326b520176758327d88db6ccfbc46",
+      "native_symbol": "__ZNK9IOService17getClientIteratorEv",
+      "evidence": "v152: inherited IOService vtable slot +0x398 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295f0) holds old 0xfffffe000b2e81a8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2c8) is __ZNK9IOService17getClientIteratorEv 0xfffffff0077a2074. Old function is 60 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e7d2c",
+      "original_size": 344,
+      "original_sha256": "1b93ddc2a75ec45018a2e2509305b48ff738e836b4ef99475c29dd8d266565c5",
+      "native_symbol": "__ZNK9IOService21getOpenClientIteratorEv",
+      "evidence": "v152: inherited IOService vtable slot +0x3a0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084295f8) holds old 0xfffffe000b2e7d2c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2d0) is __ZNK9IOService21getOpenClientIteratorEv 0xfffffff0077a234c. Old function is 344 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e7604",
+      "original_size": 208,
+      "original_sha256": "525650e133ea8043c82fd66ba444f4d7937afe1290690fde5e6d641b9a9cd0da",
+      "native_symbol": "__ZN9IOService20callPlatformFunctionEPKcbPvS2_S2_S2_",
+      "evidence": "v152: inherited IOService vtable slot +0x3b0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429608) holds old 0xfffffe000b2e7604; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2e0) is __ZN9IOService20callPlatformFunctionEPKcbPvS2_S2_S2_ 0xfffffff0077a26b0. Old function is 208 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e7538",
+      "original_size": 192,
+      "original_sha256": "26633f89abae34f5d3f56c34472741f476893607010692897e561b04a022d1cd",
+      "native_symbol": "__ZN9IOService20getDeviceMemoryCountEv",
+      "evidence": "v152: inherited IOService vtable slot +0x3c0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429618) holds old 0xfffffe000b2e7538; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2f0) is __ZN9IOService20getDeviceMemoryCountEv 0xfffffff0077ae108. Old function is 192 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e745c",
+      "original_size": 220,
+      "original_sha256": "e7f6e638c66c07d03533f0abcb90b205f22eddc23ae208624c86b5a72940219c",
+      "native_symbol": "__ZN9IOService24getDeviceMemoryWithIndexEj",
+      "evidence": "v152: inherited IOService vtable slot +0x3c8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429620) holds old 0xfffffe000b2e745c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a2f8) is __ZN9IOService24getDeviceMemoryWithIndexEj 0xfffffff0077ae150. Old function is 220 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e73dc",
+      "original_size": 128,
+      "original_sha256": "cc626545fe074e66ddf3833069a125f3e9db9bcd2ccf9762348a0a917d793331",
+      "native_symbol": "__ZN9IOService24mapDeviceMemoryWithIndexEjj",
+      "evidence": "v152: inherited IOService vtable slot +0x3d0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429628) holds old 0xfffffe000b2e73dc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a300) is __ZN9IOService24mapDeviceMemoryWithIndexEjj 0xfffffff0077ae1ac. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e7350",
+      "original_size": 140,
+      "original_sha256": "d93a852bdbd94f54b80dc8daf04a73026dd26a428bead183c70f10c7fbe4faae",
+      "native_symbol": "__ZN9IOService15getDeviceMemoryEv",
+      "evidence": "v152: inherited IOService vtable slot +0x3d8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429630) holds old 0xfffffe000b2e7350; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a308) is __ZN9IOService15getDeviceMemoryEv 0xfffffff0077ae1f0. Old function is 140 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e7318",
+      "original_size": 56,
+      "original_sha256": "0232140f659982ae4a1e656e0911e02c71599bae58beeab793fa8c3d8fdb3e30",
+      "native_symbol": "__ZN9IOService15setDeviceMemoryEP7OSArray",
+      "evidence": "v152: inherited IOService vtable slot +0x3e0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429638) holds old 0xfffffe000b2e7318; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a310) is __ZN9IOService15setDeviceMemoryEP7OSArray 0xfffffff0077ae220. Old function is 56 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e71f4",
+      "original_size": 292,
+      "original_sha256": "4ec849b7662204928f42f49d7214c9d1c6bf0064a17d4690fa487c9d78ca2dde",
+      "native_symbol": "__ZN9IOService17registerInterruptEiP8OSObjectPFvS1_PvPS_iES2_",
+      "evidence": "v152: inherited IOService vtable slot +0x3e8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429640) holds old 0xfffffe000b2e71f4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a318) is __ZN9IOService17registerInterruptEiP8OSObjectPFvS1_PvPS_iES2_ 0xfffffff0077ae494. Old function is 292 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e7104",
+      "original_size": 240,
+      "original_sha256": "c09692a1dd8d6996f8aa493f782ce388045f8aa7c4bea8762701bc9032f33ccd",
+      "native_symbol": "__ZN9IOService19unregisterInterruptEi",
+      "evidence": "v152: inherited IOService vtable slot +0x3f0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429648) holds old 0xfffffe000b2e7104; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a320) is __ZN9IOService19unregisterInterruptEi 0xfffffff0077ae60c. Old function is 240 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e6ffc",
+      "original_size": 264,
+      "original_sha256": "7b97ed6066ef3cd49da251a5317b41825df889dbe40268f906733c9bdab22e8c",
+      "native_symbol": "__ZN9IOService16getInterruptTypeEiPi",
+      "evidence": "v152: inherited IOService vtable slot +0x3f8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429650) holds old 0xfffffe000b2e6ffc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a328) is __ZN9IOService16getInterruptTypeEiPi 0xfffffff0077aeb60. Old function is 264 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e6f3c",
+      "original_size": 192,
+      "original_sha256": "de100831ebad3b709275768103d7e71d865398a3817f3b40f3bb1fede464b10f",
+      "native_symbol": "__ZN9IOService15enableInterruptEi",
+      "evidence": "v152: inherited IOService vtable slot +0x400 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429658) holds old 0xfffffe000b2e6f3c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a330) is __ZN9IOService15enableInterruptEi 0xfffffff0077aec18. Old function is 192 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e6e7c",
+      "original_size": 192,
+      "original_sha256": "d913c138dbd410c0c6601f0d904e6f6354b2c3a31c41f50046f16457cd4c2c3f",
+      "native_symbol": "__ZN9IOService16disableInterruptEi",
+      "evidence": "v152: inherited IOService vtable slot +0x408 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429660) holds old 0xfffffe000b2e6e7c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a338) is __ZN9IOService16disableInterruptEi 0xfffffff0077aec98. Old function is 192 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e6aa0",
+      "original_size": 192,
+      "original_sha256": "a87cdf95b40be58b8d0dad408ae24aa00c05dd42dde964970fd2000c7aa69b5d",
+      "native_symbol": "__ZN9IOService14causeInterruptEi",
+      "evidence": "v152: inherited IOService vtable slot +0x410 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429668) holds old 0xfffffe000b2e6aa0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a340) is __ZN9IOService14causeInterruptEi 0xfffffff0077aed18. Old function is 192 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e6654",
+      "original_size": 1068,
+      "original_sha256": "2e6128d7d587788d2bd1b874d75571c21967dde078d4411b599b2922e138f7bf",
+      "native_symbol": "__ZN9IOService13messageClientEjP8OSObjectPvm",
+      "evidence": "v152: inherited IOService vtable slot +0x428 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429680) holds old 0xfffffe000b2e6654; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a358) is __ZN9IOService13messageClientEjP8OSObjectPvm 0xfffffff0077a3018. Old function is 1068 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e6578",
+      "original_size": 128,
+      "original_sha256": "ecd1c741b9d10bf4d2a7fe96a3225c598facae86555abc066b886c0926f14352",
+      "native_symbol": "__ZN9IOService14messageClientsEjPvm",
+      "evidence": "v152: inherited IOService vtable slot +0x430 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429688) holds old 0xfffffe000b2e6578; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a360) is __ZN9IOService14messageClientsEjPvm 0xfffffff0077a33c0. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e5b44",
+      "original_size": 324,
+      "original_sha256": "a680b9bd587ebda62ee554c42e47cc0eb2bfef3296deb5d4579e4f37e3c26e63",
+      "native_symbol": "__ZN9IOService16registerInterestEPK8OSSymbolPFiPvS3_jPS_S3_mES3_S3_",
+      "evidence": "v152: inherited IOService vtable slot +0x438 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429690) holds old 0xfffffe000b2e5b44; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a368) is __ZN9IOService16registerInterestEPK8OSSymbolPFiPvS3_jPS_S3_mES3_S3_ 0xfffffff0077a345c. Old function is 324 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e5b08",
+      "original_size": 60,
+      "original_sha256": "0dfe9fc0af46b24d289445ef34f0523416e3eb44ac3e18dbd59d27a59392d30d",
+      "native_symbol": "__ZN9IOService16applyToProvidersEPFvPS_PvES1_",
+      "evidence": "v152: inherited IOService vtable slot +0x440 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429698) holds old 0xfffffe000b2e5b08; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a370) is __ZN9IOService16applyToProvidersEPFvPS_PvES1_ 0xfffffff0077a2fac. Old function is 60 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e5acc",
+      "original_size": 60,
+      "original_sha256": "d9b5f89ddd078ac352babef47a4d019a09044764185bbb03c0e793f367a39469",
+      "native_symbol": "__ZN9IOService14applyToClientsEPFvPS_PvES1_",
+      "evidence": "v152: inherited IOService vtable slot +0x448 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296a0) holds old 0xfffffe000b2e5acc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a378) is __ZN9IOService14applyToClientsEPFvPS_PvES1_ 0xfffffff0077a2fc0. Old function is 60 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e56e4",
+      "original_size": 140,
+      "original_sha256": "0933f5a2267155a49eeac2e516ab0f7f822e12c993534fd584a1f892fba19c00",
+      "native_symbol": "__ZN9IOService17applyToInterestedEPK8OSSymbolPFvP8OSObjectPvES5_",
+      "evidence": "v152: inherited IOService vtable slot +0x450 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296a8) holds old 0xfffffe000b2e56e4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a380) is __ZN9IOService17applyToInterestedEPK8OSSymbolPFvP8OSObjectPvES5_ 0xfffffff0077a3208. Old function is 140 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e5350",
+      "original_size": 900,
+      "original_sha256": "abcd5b33ebbef425b07bcbcecf3d8722f53334832f2049972e810ffce0f5cccc",
+      "native_symbol": "__ZN9IOService13newUserClientEP4taskPvjP12OSDictionaryPP12IOUserClient",
+      "evidence": "v152: inherited IOService vtable slot +0x460 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296b8) holds old 0xfffffe000b2e5350; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a390) is __ZN9IOService13newUserClientEP4taskPvjP12OSDictionaryPP12IOUserClient 0xfffffff0077adcfc. Old function is 900 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b2e52c0",
+      "original_size": 128,
+      "original_sha256": "008475f32fbf98fafc794e41577b3ba762c47d00d2205b7acd38d963503a376f",
+      "native_symbol": "__ZN9IOService16stringFromReturnEi",
+      "evidence": "v152: inherited IOService vtable slot +0x470 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296c8) holds old 0xfffffe000b2e52c0; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3a0) is __ZN9IOService16stringFromReturnEi 0xfffffff0077ae000. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b31d5e4",
+      "original_size": 68,
+      "original_sha256": "845b2cf7417f0f340a0905a651be967a1ea46e57bd89198e00bf594abe027fe7",
+      "native_symbol": "__ZN9IOService10joinPMtreeEPS_",
+      "evidence": "v152: inherited IOService vtable slot +0x490 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296e8) holds old 0xfffffe000b31d5e4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3c0) is __ZN9IOService10joinPMtreeEPS_ 0xfffffff0077b1880. Old function is 68 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b31e740",
+      "original_size": 1244,
+      "original_sha256": "3d35276dac8fb1dd55cf22b817bb880ee0d40bb23f8d8a456a136575b05ab519",
+      "native_symbol": "__ZN9IOService19registerPowerDriverEPS_P14IOPMPowerStatem",
+      "evidence": "v152: inherited IOService vtable slot +0x498 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296f0) holds old 0xfffffe000b31e740; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3c8) is __ZN9IOService19registerPowerDriverEPS_P14IOPMPowerStatem 0xfffffff0077b3ad8. Old function is 1244 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b31f45c",
+      "original_size": 1192,
+      "original_sha256": "a0b50db84d5b99ae5c990b4f3de619e2f0a70bfbd0c67a29830d2a1e11a590c0",
+      "native_symbol": "__ZN9IOService23requestPowerDomainStateEmP17IOPowerConnectionm",
+      "evidence": "v152: inherited IOService vtable slot +0x4a0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe00084296f8) holds old 0xfffffe000b31f45c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3d0) is __ZN9IOService23requestPowerDomainStateEmP17IOPowerConnectionm 0xfffffff0077b6c88. Old function is 1192 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b320610",
+      "original_size": 76,
+      "original_sha256": "00bc10bdea7c356cad3551fa053b171713c8c6734df999d53e78af611e6e1aaa",
+      "native_symbol": "__ZN9IOService17getAggressivenessEmPm",
+      "evidence": "v152: inherited IOService vtable slot +0x4b8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429710) holds old 0xfffffe000b320610; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3e8) is __ZN9IOService17getAggressivenessEmPm 0xfffffff0077b891c. Old function is 76 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b31d9bc",
+      "original_size": 1768,
+      "original_sha256": "ea7a3ab154021b19d09b03aa725de2328ee8cda30c0cc952cb3307d8e38b9d68",
+      "native_symbol": "__ZN9IOService13addPowerChildEPS_",
+      "evidence": "v152: inherited IOService vtable slot +0x4c0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429718) holds old 0xfffffe000b31d9bc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3f0) is __ZN9IOService13addPowerChildEPS_ 0xfffffff0077b2440. Old function is 1768 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b31e500",
+      "original_size": 576,
+      "original_sha256": "ef5fea356c7ac4128c395e69691813ac925d48546951f6621edf8f9fe7b0198e",
+      "native_symbol": "__ZN9IOService16removePowerChildEP17IOPowerConnection",
+      "evidence": "v152: inherited IOService vtable slot +0x4c8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429720) holds old 0xfffffe000b31e500; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a3f8) is __ZN9IOService16removePowerChildEP17IOPowerConnection 0xfffffff0077b35e0. Old function is 576 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b3203cc",
+      "original_size": 236,
+      "original_sha256": "7c3648ba11a910025a62e8cd2291fa14e89af35eb353d154170731c32e2f10e9",
+      "native_symbol": "__ZN9IOService18setIdleTimerPeriodEm",
+      "evidence": "v152: inherited IOService vtable slot +0x4d0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429728) holds old 0xfffffe000b3203cc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a400) is __ZN9IOService18setIdleTimerPeriodEm 0xfffffff0077b83f4. Old function is 236 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b321ad8",
+      "original_size": 128,
+      "original_sha256": "a8bde0dda355f6d1b9088693fbdc81cf302ba6967d00c6d63864e51e30dd22aa",
+      "native_symbol": "__ZN9IOService27maxCapabilityForDomainStateEm",
+      "evidence": "v152: inherited IOService vtable slot +0x4e0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429738) holds old 0xfffffe000b321ad8; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a410) is __ZN9IOService27maxCapabilityForDomainStateEm 0xfffffff0077c096c. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b321b58",
+      "original_size": 140,
+      "original_sha256": "a0e424db5157ab24b9c9357269221fd16c0c652617234b289c95b64d0d1acc3b",
+      "native_symbol": "__ZN9IOService31initialPowerStateForDomainStateEm",
+      "evidence": "v152: inherited IOService vtable slot +0x4e8 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429740) holds old 0xfffffe000b321b58; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a418) is __ZN9IOService31initialPowerStateForDomainStateEm 0xfffffff0077c0b88. Old function is 140 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b321be4",
+      "original_size": 128,
+      "original_sha256": "a8bde0dda355f6d1b9088693fbdc81cf302ba6967d00c6d63864e51e30dd22aa",
+      "native_symbol": "__ZN9IOService24powerStateForDomainStateEm",
+      "evidence": "v152: inherited IOService vtable slot +0x4f0 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429748) holds old 0xfffffe000b321be4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a420) is __ZN9IOService24powerStateForDomainStateEm 0xfffffff0077c0bdc. Old function is 128 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b32069c",
+      "original_size": 16,
+      "original_sha256": "b3d689a58a0c303e03b4a84efdcc908d05c8b2ed0231ca546d52180727d42ef1",
+      "native_symbol": "__ZN9IOService13askChangeDownEm",
+      "evidence": "v152: inherited IOService vtable slot +0x508 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429760) holds old 0xfffffe000b32069c; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a438) is __ZN9IOService13askChangeDownEm 0xfffffff0077bd83c. Old function is 16 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b3206ac",
+      "original_size": 16,
+      "original_sha256": "841086dc444d8d87674d0bd3ab80c76a4b1e9184ed237ba18e2a0fa166d7618c",
+      "native_symbol": "__ZN9IOService14tellChangeDownEm",
+      "evidence": "v152: inherited IOService vtable slot +0x510 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429768) holds old 0xfffffe000b3206ac; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a440) is __ZN9IOService14tellChangeDownEm 0xfffffff0077bd848. Old function is 16 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b3206bc",
+      "original_size": 16,
+      "original_sha256": "533fbaa7859f2289a19d5337a5328029d546b8511c39b1e85ff397549994387e",
+      "native_symbol": "__ZN9IOService16tellNoChangeDownEm",
+      "evidence": "v152: inherited IOService vtable slot +0x518 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429770) holds old 0xfffffe000b3206bc; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a448) is __ZN9IOService16tellNoChangeDownEm 0xfffffff0077bf488. Old function is 16 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b320db4",
+      "original_size": 16,
+      "original_sha256": "2c15dd86c215c9509975c2f1d6433096c21fd636b3090a283805eb4872ef45d8",
+      "native_symbol": "__ZN9IOService12tellChangeUpEm",
+      "evidence": "v152: inherited IOService vtable slot +0x520 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429778) holds old 0xfffffe000b320db4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a450) is __ZN9IOService12tellChangeUpEm 0xfffffff0077bf5f8. Old function is 16 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000b320dc4",
+      "original_size": 148,
+      "original_sha256": "60f20f20d2bb1e34e980c53b8ca71075c71cc0fadf3371088056222eb11f5540",
+      "native_symbol": "__ZN9IOService16allowPowerChangeEm",
+      "evidence": "v152: inherited IOService vtable slot +0x528 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429780) holds old 0xfffffe000b320dc4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a458) is __ZN9IOService16allowPowerChangeEm 0xfffffff0077bfeec. Old function is 148 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
     }
   ],
   "data": [
