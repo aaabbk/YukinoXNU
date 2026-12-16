@@ -2101,6 +2101,20 @@
       "original_sha256": "4541647fe8ea0c8ca417e856a661655147874d5ff226eeca339fdf4f898c1108",
       "native_symbol": "_vfs_flags",
       "evidence": "v154: v153 log hit two YU unmapped sites 0xfffffff00a9caaa8 and 0xfffffff00a9cac08 from apfs. Both call sites bl 0xfffffff00aa7a9b4, which loads apfs __auth_got slot 0xfffffe00084384f8; its stock chained fixup 0x8011000003de1d0c decodes to old target 0xfffffe000ade5d0c, listed as stubbed in the v153 report. Stock function is bti c; ldr w8,[x0,#0x70]; mov w9,#0xf7ff; movk w9,#0xdfff,lsl #16; and x0,x8,x9; ret. Native _vfs_flags (0xfffffff0073a0aa0) has the same body without the leading bti c, so the matcher missed it; old size is 24 B."
+    },
+    {
+      "original": "0xfffffe000ade5ec0",
+      "original_size": 16,
+      "original_sha256": "880615cd93a2ef200c7bbf4d6d5e3a840d8ebb0972578cf281b3e341c8329d41",
+      "native_symbol": "_vfs_isupdate",
+      "evidence": "v155: v154 log hit YU unmapped site 0xfffffff00a9cac8c from apfs mountroot. Call site 0xa9cac88 bl 0xfffffff00aa7aa84 loads apfs __auth_got slot 0xfffffe0008438560; its stock chained fixup 0x8011000003de1ec0 decodes to old target 0xfffffe000ade5ec0, listed as stubbed in the v154 report. Stock body bti c; ldr w8,[x0,#0x70]; and w0,w8,#0x10000; ret is vfs_isupdate (bsd/vfs/kpi_vfs.c, returns mp->mnt_flag & MNT_UPDATE); native _vfs_isupdate (0xfffffff0073a0b74) has the same body without the leading bti c. Old size is 16 B."
+    },
+    {
+      "original": "0xfffffe000ac0e384",
+      "original_size": 12,
+      "original_sha256": "a385ac0ea91f3478712609da4deeab57e78d22c3777f2ee4d79dab90ac404da1",
+      "native_symbol": "_current_task",
+      "evidence": "v155: v154 log hit YU unmapped site 0xfffffff00a9cb110 from apfs mountroot. Call site 0xa9cb10c bl 0xfffffff00aa799b4 loads apfs __auth_got slot 0xfffffe0008437cf8; its stock chained fixup 0x8011000003c0a384 decodes to old target 0xfffffe000ac0e384, listed as stubbed in apfs and four other kexts in the v154 report. Old body bti c; mrs x0,tpidr_el1; b 0xac4b9ac; the callee validates thread->t_tro and returns tro_task, i.e. get_threadtask(current_thread()) = current_task (osfmk/kern/task.c). Native _current_task (0xfffffff00724225c) calls _current_thread then tail-calls _get_threadtask. Old size is 12 B."
     }
   ],
   "data": [
