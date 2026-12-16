@@ -2207,6 +2207,20 @@
       "original_sha256": "9b2914ccf275f8415156eebda7c17a28c0326f18ed723f49dcdd77e54f290738",
       "native_symbol": "__ZN7OSArray12withCapacityEj",
       "evidence": "v165: v164 log (xnu-boot-20261216-231131.log:1115) YU at site 0xfffffff00a3167c4 (x0=1); the stock call at 0xa3167c0 is bl 0xfffffe000a321944 -> GOT slot 0xfffffe000837b740 -> stock chained fixup 0x8011000004266b90 -> 0xfffffe000b26ab90. Ghidra: the containing function is IOMedia::init (0xfffffe000a316700; the property keys Content/Content Hint/Ejectable/Leaf/Open/Preferred Block Size/Removable/Size/Whole/Writable match IOMedia.cpp), and source IOMedia.cpp:1277 is mediaProbeList = OSArray::withCapacity( 1 ). Old 0xb26ab90 allocates through gMetaClass 0xfffffe000b7b0170 (vtable +0x68), calls the instance vtable +0xd0 with the capacity and releases via +0x28 on failure, matching native OSArray::withCapacity 0xfffffff007736e7c. Soft 0 makes mediaProbeList NULL and IOMedia::init returns false, so no IOMedia. Stubbed in six kexts in the v164 report (apfs, AppleARMPlatform, CoreAnalyticsFamily, IOCryptoAcceleratorFamily, IOReportFamily, IOStorageFamily). Old size 156 B (0xb26ab90..0xb26ac28)."
+    },
+    {
+      "original": "0xfffffe000b2a31b8",
+      "original_size": 156,
+      "original_sha256": "6de8e62ef1c82f0a6d674085ed2ce6496b987a5bdd4992e2a090daf08b669212",
+      "native_symbol": "__ZN8OSString11withCStringEPKc",
+      "evidence": "v166: v165 log (xnu-boot-20261216-234217.log:1113-1114) YU at sites 0xfffffff00a30d460 (x0=0xfffffff007a17791 'com.apple.iokit.IOStorageFamily') and 0xfffffff00a30d46c (x0=0xfffffff007a17783 'Internal.icns'); both stock calls are bl 0xfffffe000a321974 -> GOT slot 0xfffffe000837b758 -> stock chained fixup 0x801100000429f1b8 -> 0xfffffe000b2a31b8. Ghidra: the containing function is IOBlockStorageDriver::instantiateMediaObject (0xfffffe000a30d250; the property keys Protocol Characteristics / Physical Interconnect Location / External / Removable / Internal / IOMediaIcon and the IOMediaIcon dictionary match IOBlockStorageDriver.cpp:1525-1603), and source IOBlockStorageDriver.cpp:1571-1572 are OSString::withCString(\"com.apple.iokit.IOStorageFamily\") and OSString::withCString(picture). Old 0xb2a31b8 allocates through gMetaClass 0xfffffe000b7b0480 (+0x68), calls the instance vtable +0x80 with the char* and releases via +0x28 on failure, matching native OSString::withCString(char const*) 0xfffffff007758638. Soft 0 leaves the IOMediaIcon dictionary empty (non-fatal). Stubbed in five kexts in the v165 report (AppleARMPlatform, apfs, CoreAnalyticsFamily, IOStorageFamily, AppleImage4). Old size 156 B (0xb2a31b8..0xb2a3254)."
+    },
+    {
+      "original": "0xfffffe000b2ffac0",
+      "original_size": 60,
+      "original_sha256": "d2926f85cc1c50dfcee64f6835c60e37a868a779bcd4d0d1f533246909159d01",
+      "native_symbol": "__ZNK9IOService10isInactiveEv",
+      "evidence": "v166: v165 log (xnu-boot-20261216-234217.log:1116) YU at site 0xfffffff00a30a704; the stock call at 0xa30a700 is bl 0xfffffe000a321a64 -> GOT slot 0xfffffe000837b7d0 -> stock chained fixup 0x80110000042fbac0 -> 0xfffffe000b2ffac0. Ghidra: the containing function is IOBlockStorageDriver::handleClose (0xfffffe000a30a66c; it decrements _openAssertions through +0x11c, checks _openClients count, then calls _mediaObject->isInactive() at source IOBlockStorageDriver.cpp:484, message(kIOMessageServiceIsRequestingClose, getProvider(), 0), and getProvider()->close(this)); the call is reached normally from IOBlockStorageDriver::start (open(this); handleStart(); close(this);). Old 0xb2ffac0 reads vtable +0x298 and returns &1, exactly matching native IOService::isInactive() const 0xfffffff00779f2a0. This is also the unresolved target behind IOMedia::init's 0xa316c24 call noted in v164. Stubbed in three kexts in the v165 report (AppleARMPlatform, apfs, IOStorageFamily). Old size 60 B (0xb2ffac0..0xb2ffafc)."
     }
   ],
   "data": [
