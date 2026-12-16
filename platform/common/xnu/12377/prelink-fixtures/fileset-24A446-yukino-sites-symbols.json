@@ -608,6 +608,21 @@
       "site": "0xfffffe0008438240",
       "native_symbol": "_strncmp",
       "evidence": "com.apple.filesystems.apfs __DATA_CONST GOT slot; the stock kernelcache fixup there points at a kernel function the reviewed fixture already names as _strncmp (same target address as the corecrypto slot bound earlier), so this slot takes the same native symbol. Added in one sweep over every kext whose slot targets a known function."
+    },
+    {
+      "site": "0xfffffe000837b620",
+      "native_symbol": "_IOSimpleLockAlloc",
+      "evidence": "IOStorageFamily __DATA_CONST GOT slot behind auth thunk 0xfffffe000a321704; called from IOBlockStorageDriver::init (0xfffffe000a309a54) at 0xa309b00, site 0xfffffff00a309b04 (v163 log 1114, x0=0xfffffff58b23b760 x1=0xa0). Stock chained fixup 0x80110000042d11a4 resolves to 0xfffffe000b2d51a4: bti c; adrp x8,0xfffffe000b7b0000; ldr x0,[x8,#3184]; b 0xfffffe000ad5158c. 0xad5158c has the native _lck_spin_alloc_init (0xfffffff007335194) prologue, and the wrapper matches native _IOSimpleLockAlloc 0xfffffff00779491c (loads the zone global and tail-calls lck_spin_alloc_init). Source IOBlockStorageDriver.cpp:129 `_contextsLock = IOSimpleLockAlloc()`; the line 137 NULL check returns false, matching Ghidra's `if (lVar2 != 0)`."
+    },
+    {
+      "site": "0xfffffe000837b738",
+      "native_symbol": "__ZN5OSSet12withCapacityEj",
+      "evidence": "IOStorageFamily __DATA_CONST GOT slot behind auth thunk 0xfffffe000a321934; IOBlockStorageDriver.cpp:143 `_openClients = OSSet::withCapacity(2)` (call at 0xa309b4c in init). Stock chained fixup 0x801100000429dbf0 resolves to 0xfffffe000b2a1bf0: bti c; pacibsp; stp x20,x19,[sp,#-32]!; ... allocates via the metaclass vtable (+0x68) and calls the object's +0xd0 init(count), same shape as native __ZN5OSSet12withCapacityEj 0xfffffff0077576c4. Not reached in v163: init already returns false at the _contextsLock check."
+    },
+    {
+      "site": "0xfffffe000837b978",
+      "native_symbol": "_thread_call_allocate",
+      "evidence": "IOStorageFamily __DATA_CONST GOT slot behind auth thunk 0xfffffe000a321db4; called from 0xa30efd8 / 0xa30ff6c / 0xa3214c8 (source calls at IOBlockStorageDriver.cpp:200/2599/3275, the first in start). Stock chained fixup 0x8011000003c2642c resolves to 0xfffffe000ac2a42c: pacibsp; sub sp,sp,#0x30; mov x19,x1; mov x20,x0; kalloc_type_impl(zone,0); stores x20/x19 at +0x50/+0x60, flags 0x20100000001 - same shape as native _thread_call_allocate 0xfffffff0072557b4. Not reached in v163."
     }
   ],
   "functions": [
