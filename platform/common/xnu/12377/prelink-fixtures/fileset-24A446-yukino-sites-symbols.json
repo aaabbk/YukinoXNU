@@ -2122,6 +2122,20 @@
       "original_sha256": "7202735f0bc8d5b7fc1b66de42ebb11bbf3f3c442bbef852cf8ca88cbcfa8eb9",
       "native_symbol": "_IOFreeTypeVarImpl",
       "evidence": "v155: v155 log hit YU unmapped site 0xfffffff00a9cb410 from apfs mountroot cleanup. Call site 0xa9cb40c bl 0xfffffff00aa78dc4 loads __got slot 0xfffffe0008437700; its stock chained fixup 0x80110000042d0470 decodes to old target 0xfffffe000b2d4470, listed as stubbed in apfs plus AppleARMPlatform, IOReportFamily, IOSlowAdaptiveClockingFamily and IOStorageFamily in the v155 report. Old body bti c; orr x0,x0,#1; b 0xabce4b4: kt_mangle_var_view then kfree_ext, i.e. kfree_type_var_impl (osfmk/kern/kalloc.h). The next function in stock (0xb2d447c) has the same body as native _IOSetProcessorCacheMode, which follows native _IOFreeTypeVarImpl (0xfffffff007793a48) at 0x7793a50; native _IOFreeTypeVarImpl is orr x0,x0,#1; b _kfree_ext without the BTI. Old size is 12 B."
+    },
+    {
+      "original": "0xfffffe000ade7e48",
+      "original_size": 28,
+      "original_sha256": "f4906fac8dc725ae850f4c4b220cd808c3b444dc52821983f462fc818fed83cf",
+      "native_symbol": "_vnode_specrdev",
+      "evidence": "v157: v156 log hit YU unmapped site 0xfffffff00a97d16c in apfs mountroot. Call site 0xa97d168 bl 0xfffffff00aa7afc4 loads apfs __got slot 0xfffffe0008438800; its stock chained fixup 0x8011000003de3e48 decodes to old target 0xfffffe000ade7e48, listed as stubbed in apfs in the v156 report. Old body bti c; ldr x16,[x0,#120]!; mov x17,x0; movk x17,#0x26e,lsl #48; autda x16,x17; ldr w0,[x16,#24]; ret, i.e. vnode->v_specinfo at 0x78 then si_rdev at 0x18; native _vnode_specrdev (0xfffffff0073a20b0) is ldr x8,[x0,#0x78]; ldr w0,[x8,#0x18]; ret. Old size is 28 B."
+    },
+    {
+      "original": "0xfffffe000b271c64",
+      "original_size": 156,
+      "original_sha256": "fbeae5144fc4dfd3c59c3bc1589843ebf5c8273d962d9a393ec050f4860ed478",
+      "native_symbol": "__ZN12OSDictionary12withCapacityEj",
+      "evidence": "v157: v156 log hit YU unmapped site 0xfffffff00a970348 in apfs mountroot (call site 0xa970344 with x0=2). jmp 0xaa78fe4 loads apfs __got slot 0xfffffe0008437810; stock chained fixup 0x801100000426dc64 decodes to old target 0xfffffe000b271c64, stubbed in seven kexts (apfs, AppleARMPlatform, AppleARMWatchdogTimer, CoreAnalyticsFamily, IOReportFamily, IOSlowAdaptiveClockingFamily, IOStorageFamily) in the v156 report. Old body gets OSDictionary::gMetaClass (stock 0xfffffe000b7b0210), calls its vtable +0x68 (alloc), then instance vtable +0xd0 with arg, and vtable +0x28 (release) on failure; native OSDictionary::withCapacity (0xfffffff007739fc4) is the same sequence without PAC and its adrp/add resolves to native OSDictionary::gMetaClass 0xfffffff00791ea90. Old size is 156 B (0xb271c64..0xb271cff)."
     }
   ],
   "data": [
