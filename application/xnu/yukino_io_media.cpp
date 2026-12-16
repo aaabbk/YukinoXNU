@@ -1,0 +1,862 @@
+/*
+ * Copyright (c) 1998-2015 Apple Inc. All rights reserved.
+ *
+ * @APPLE_LICENSE_HEADER_START@
+ * 
+ * This file contains Original Code and/or Modifications of Original Code
+ * as defined in and that are subject to the Apple Public Source License
+ * Version 2.0 (the 'License'). You may not use this file except in
+ * compliance with the License. Please obtain a copy of the License at
+ * http://www.opensource.apple.com/apsl/ and read it before using this
+ * file.
+ * 
+ * The Original Code and all software distributed under the License are
+ * distributed on an 'AS IS' basis, WITHOUT WARRANTY OF ANY KIND, EITHER
+ * EXPRESS OR IMPLIED, AND APPLE HEREBY DISCLAIMS ALL SUCH WARRANTIES,
+ * INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT OR NON-INFRINGEMENT.
+ * Please see the License for the specific language governing rights and
+ * limitations under the License.
+ * 
+ * @APPLE_LICENSE_HEADER_END@
+ */
+/*
+ * YukinoXNU: the body of this file is Apple's public
+ * IOStorageFamily/IOBlockStorageDevice.cpp.  Only the metaclass name and
+ * registration are changed: the original IOBlockStorageDevice is already in
+ * the prelinked IOStorageFamily kext, and iOS panics on a duplicate class
+ * name.  The class is also spelled YukinoBlockStorageDevice in C++ so the
+ * kernel exports no symbol (vtable, typeinfo, metaclass) that could preempt
+ * the kext's own; only the layout from Apple's header is shared.  The renamed
+ * class is linked below the original at run time (see yukino_io_media_setup)
+ * and the concrete YukinoBlockDevice below publishes the kernel's block
+ * window through the stock IOBlockStorageDriver.
+ */
+#pragma clang diagnostic ignored "-Wunused-parameter"
+#pragma clang diagnostic ignored "-Wunused-variable"
+#pragma clang diagnostic ignored "-Wunused-but-set-variable"
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#pragma clang diagnostic ignored "-Wcast-function-type"
+#pragma clang diagnostic ignored "-Wcast-function-type-strict"
+#pragma clang diagnostic ignored "-Wmissing-field-initializers"
+#include <IOKit/IOLib.h>
+#include <IOKit/IOUserClient.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#define IOBlockStorageDevice YukinoBlockStorageDevice
+#include <IOKit/storage/IOBlockStorageDevice.h>
+#include <IOKit/storage/IOMedia.h>
+#include <IOKit/storage/IOStorage.h>
+#include <IOKit/storage/IOStorageDeviceCharacteristics.h>
+#include <libkern/OSKextLib.h>
+#include <libkern/c++/OSBoolean.h>
+#include <libkern/c++/OSDictionary.h>
+#include <libkern/c++/OSIterator.h>
+#include <libkern/c++/OSMetaClass.h>
+#include <libkern/c++/OSNumber.h>
+#include <libkern/c++/OSString.h>
+#include <libkern/c++/OSSymbol.h>
+#include <sys/errno.h>
+#include <sys/param.h>
+#include <string.h>
+#include <sys/types.h>
+
+#define	super	IOService
+OSDefineMetaClassWithInit(IOBlockStorageDevice, IOService, )
+IOBlockStorageDevice::MetaClass::MetaClass()
+    : OSMetaClass("YukinoBlockStorageDevice", IOBlockStorageDevice::superClass,
+                  sizeof(IOBlockStorageDevice))
+{
+}
+OSDefineAbstractStructors(IOBlockStorageDevice, IOService)
+OSDefineOperatorMethods(IOBlockStorageDevice)
+
+bool
+IOBlockStorageDevice::init(OSDictionary * properties)
+{
+    bool result;
+
+    result = super::init(properties);
+    if (result) {
+        result = setProperty(kIOBlockStorageDeviceTypeKey,
+                             kIOBlockStorageDeviceTypeGeneric);
+    }
+    
+    return(result);
+}
+
+/* Route a user-client getter request.  We should make a full-
+ * fledged user-client for IOBlockStorageDevice at some point.
+ */
+OSObject *
+IOBlockStorageDevice::getProperty(const OSSymbol * key) const
+{
+    OSObject *obj = NULL;
+
+    if (key->isEqualTo(kIOBlockStorageDeviceWriteCacheStateKey)) {
+        bool enabled;
+        IOReturn result;
+
+        result = ((IOBlockStorageDevice *)this)->getWriteCacheState(&enabled);
+        if (result == kIOReturnSuccess) {
+            obj = (enabled) ? kOSBooleanTrue : kOSBooleanFalse;
+        }
+/*  } else if (key->isEqualTo(...)) {
+ *      obj = ...;
+ */
+    } else {
+        obj = super::getProperty(key);
+    }
+
+    return(obj);
+}
+
+/* Route a user-client setter request.  We should make a full-
+ * fledged user-client for IOBlockStorageDevice at some point.
+ */
+IOReturn
+IOBlockStorageDevice::setProperties(OSObject * properties)
+{
+    OSDictionary *dict;
+    OSObject *obj;
+    IOReturn result;
+
+    result = super::setProperties(properties);
+    if (result != kIOReturnUnsupported) {
+        return(result);
+    }
+
+    result = IOUserClient::clientHasPrivilege(current_task(),kIOClientPrivilegeAdministrator);
+    if (result != kIOReturnSuccess) {
+        return(result);
+    }
+
+    dict = OSDynamicCast(OSDictionary,properties);
+    if (!dict) {
+        return(kIOReturnBadArgument);
+    }
+
+    obj = dict->getObject(kIOBlockStorageDeviceWriteCacheStateKey);
+    if (obj) {
+        if (OSDynamicCast(OSBoolean,obj)) {
+            result = setWriteCacheState((obj == kOSBooleanTrue));
+        } else {
+            result = kIOReturnBadArgument;
+        }
+        return(result);
+    }
+
+/*  obj = dict->getObject(...);
+ *  if (obj) {
+ *      result = ...;
+ *      return(result);
+ *  }
+ */
+
+    return(kIOReturnUnsupported);
+}
+
+IOReturn
+IOBlockStorageDevice::getWriteCacheState(bool *enabled)
+{
+    return(kIOReturnUnsupported);
+}
+
+IOReturn
+IOBlockStorageDevice::setWriteCacheState(bool enabled)
+{
+    return(kIOReturnUnsupported);
+}
+
+#if TARGET_OS_OSX
+IOReturn
+IOBlockStorageDevice::doLockUnlockMedia(bool doLock)
+{
+    return(kIOReturnUnsupported);
+}
+
+IOReturn
+IOBlockStorageDevice::reportLockability(bool *isLockable)
+{
+    return(kIOReturnUnsupported);
+}
+
+IOReturn
+IOBlockStorageDevice::reportPollRequirements(bool *pollRequired,
+                                             bool *pollIsExpensive)
+{
+    return(kIOReturnUnsupported);
+}
+#endif /* TARGET_OS_OSX */
+
+IOReturn
+IOBlockStorageDevice::requestIdle(void)
+{
+    return(kIOReturnUnsupported);
+}
+
+#if TARGET_OS_OSX
+IOReturn
+IOBlockStorageDevice::doDiscard(UInt64 block, UInt64 nblks)
+{
+    return(kIOReturnUnsupported);
+}
+#endif /* TARGET_OS_OSX */
+
+IOReturn
+IOBlockStorageDevice::doUnmap(IOBlockStorageDeviceExtent * extents,
+                              UInt32                       extentsCount,
+                              IOStorageUnmapOptions        options)
+{
+#if TARGET_OS_OSX
+    if (options) {
+        return(kIOReturnUnsupported);
+    } else {
+        UInt32 i;
+
+        for (i = 0; i < extentsCount; i++) {
+            IOReturn result;
+
+            result = doDiscard(extents[i].blockStart, extents[i].blockCount);
+            if (result != kIOReturnSuccess) {
+                return(result);
+            }
+        }
+    }
+
+    return(kIOReturnSuccess);
+#else /* !TARGET_OS_OSX */
+    return(kIOReturnUnsupported);
+#endif /* !TARGET_OS_OSX */
+}
+
+IOReturn
+IOBlockStorageDevice::doSetPriority(IOBlockStorageDeviceExtent * extents,
+                                    UInt32                       extentsCount,
+                                    IOStoragePriority            priority)
+{
+    return(kIOReturnUnsupported);
+}
+
+IOReturn
+IOBlockStorageDevice::doSynchronizeCache(void)
+{
+    return(kIOReturnUnsupported);
+}
+
+IOReturn
+IOBlockStorageDevice::doSynchronize(UInt64                      block,
+                                    UInt64                      nblks,
+                                    IOStorageSynchronizeOptions options)
+{
+    /* default the barrier synchronize to full flush */
+    return(doSynchronizeCache());
+}
+
+IOReturn
+IOBlockStorageDevice:: doGetProvisionStatus(UInt64                                block,
+                                            UInt64                                nblks,
+                                            UInt32 *                              extentsCount,
+                                            IOBlockStorageProvisionDeviceExtent * extents,
+                                            IOStorageGetProvisionStatusOptions    options)
+{
+    return(kIOReturnUnsupported);
+}
+
+OSMetaClassDefineReservedUsed(IOBlockStorageDevice,  0);
+OSMetaClassDefineReservedUsed(IOBlockStorageDevice,  1);
+OSMetaClassDefineReservedUsed(IOBlockStorageDevice,  2);
+OSMetaClassDefineReservedUsed(IOBlockStorageDevice,  3);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice,  4);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice,  5);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice,  6);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice,  7);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice,  8);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice,  9);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 10);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 11);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 12);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 13);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 14);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 15);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 16);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 17);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 18);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 19);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 20);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 21);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 22);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 23);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 24);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 25);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 26);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 27);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 28);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 29);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 30);
+OSMetaClassDefineReservedUnused(IOBlockStorageDevice, 31);
+
+#undef super
+
+/*
+ * YukinoXNU: the concrete device is deliberately small.  It exports the
+ * already-probed SHNGROOT root window as a whole block device; the stock
+ * IOBlockStorageDriver then creates the IOMedia that APFS looks up by BSD
+ * major/minor.  There is no caching or queueing here: kernel_storage already
+ * owns the UFS link and serialises every transfer.
+ */
+#define YUKINO_IO_MEDIA_BOUNCE_BYTES (64U * 1024U)
+
+extern "C" {
+int yukino_storage_media_geometry(unsigned long long *blocks, unsigned *block_size,
+                                  int *writable);
+int yukino_storage_media_read(unsigned long long offset, unsigned bytes, void *buffer);
+int yukino_storage_media_write(unsigned long long offset, unsigned bytes,
+                               const void *buffer);
+int yukino_storage_media_flush(void);
+int yukino_bootlog_printf(const char *fmt, ...);
+int yukino_bootlog_flush(void);
+}
+
+#define YMEDIA_LOG(...) yukino_bootlog_printf("YukinoXNU: IOMedia: " __VA_ARGS__)
+
+class YukinoBlockDevice : public IOBlockStorageDevice {
+    OSDeclareDefaultStructors(YukinoBlockDevice)
+
+private:
+    UInt64 _blocks = 0;
+    UInt32 _blockSize = 0;
+    bool _writable = false;
+    IOLock *_ioLock = nullptr;
+    uint8_t *_bounce = nullptr;
+
+public:
+    bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
+    void stop(IOService *provider) APPLE_KEXT_OVERRIDE;
+    void free() APPLE_KEXT_OVERRIDE;
+
+    IOReturn doEjectMedia() APPLE_KEXT_OVERRIDE { return kIOReturnUnsupported; }
+    IOReturn doFormatMedia(UInt64 byteCapacity) APPLE_KEXT_OVERRIDE
+    {
+        (void)byteCapacity;
+        return kIOReturnUnsupported;
+    }
+    UInt32 doGetFormatCapacities(UInt64 *capacities, UInt32 capacitiesMaxCount) const APPLE_KEXT_OVERRIDE
+    {
+        (void)capacities;
+        (void)capacitiesMaxCount;
+        return 0;
+    }
+    char *getVendorString() APPLE_KEXT_OVERRIDE
+    {
+        return const_cast<char *>("Yukino");
+    }
+    char *getProductString() APPLE_KEXT_OVERRIDE
+    {
+        return const_cast<char *>("YukinoXNU root window");
+    }
+    char *getRevisionString() APPLE_KEXT_OVERRIDE
+    {
+        return const_cast<char *>("1");
+    }
+    char *getAdditionalDeviceInfoString() APPLE_KEXT_OVERRIDE
+    {
+        return const_cast<char *>("SHNGROOT root window through IOStorageFamily");
+    }
+    IOReturn reportBlockSize(UInt64 *blockSize) APPLE_KEXT_OVERRIDE
+    {
+        if (!blockSize) return kIOReturnBadArgument;
+        *blockSize = _blockSize;
+        return kIOReturnSuccess;
+    }
+    IOReturn reportEjectability(bool *isEjectable) APPLE_KEXT_OVERRIDE
+    {
+        if (!isEjectable) return kIOReturnBadArgument;
+        *isEjectable = false;
+        return kIOReturnSuccess;
+    }
+    IOReturn reportMaxValidBlock(UInt64 *maxBlock) APPLE_KEXT_OVERRIDE
+    {
+        if (!maxBlock || !_blocks) return kIOReturnBadArgument;
+        *maxBlock = _blocks - 1;
+        return kIOReturnSuccess;
+    }
+    IOReturn reportMediaState(bool *mediaPresent, bool *changedState) APPLE_KEXT_OVERRIDE
+    {
+        if (!mediaPresent) return kIOReturnBadArgument;
+        *mediaPresent = _blocks != 0;
+        if (changedState) *changedState = false;
+        return kIOReturnSuccess;
+    }
+    IOReturn reportRemovability(bool *isRemovable) APPLE_KEXT_OVERRIDE
+    {
+        if (!isRemovable) return kIOReturnBadArgument;
+        *isRemovable = false;
+        return kIOReturnSuccess;
+    }
+    IOReturn reportWriteProtection(bool *isWriteProtected) APPLE_KEXT_OVERRIDE
+    {
+        if (!isWriteProtected) return kIOReturnBadArgument;
+        *isWriteProtected = !_writable;
+        return kIOReturnSuccess;
+    }
+    IOReturn getWriteCacheState(bool *enabled) APPLE_KEXT_OVERRIDE
+    {
+        if (!enabled) return kIOReturnBadArgument;
+        *enabled = false;
+        return kIOReturnSuccess;
+    }
+    IOReturn setWriteCacheState(bool enabled) APPLE_KEXT_OVERRIDE
+    {
+        (void)enabled;
+        return kIOReturnUnsupported;
+    }
+    IOReturn doSynchronizeCache() APPLE_KEXT_OVERRIDE;
+    IOReturn doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block, UInt64 nblks,
+                              IOStorageAttributes *attributes,
+                              IOStorageCompletion *completion) APPLE_KEXT_OVERRIDE;
+};
+
+OSDefineMetaClassAndStructors(YukinoBlockDevice, IOBlockStorageDevice)
+
+bool
+YukinoBlockDevice::start(IOService *provider)
+{
+    if (!IOBlockStorageDevice::start(provider)) {
+        return false;
+    }
+
+    unsigned long long blocks = 0;
+    unsigned blockSize = 0;
+    int writable = 0;
+    if (yukino_storage_media_geometry(&blocks, &blockSize, &writable) != 0 ||
+        blocks == 0 || blockSize == 0) {
+        YMEDIA_LOG("start: block geometry unavailable\n");
+        return false;
+    }
+
+    _blocks = blocks;
+    _blockSize = blockSize;
+    _writable = writable != 0;
+    _ioLock = IOLockAlloc();
+    _bounce = static_cast<uint8_t *>(IOMalloc(YUKINO_IO_MEDIA_BOUNCE_BYTES));
+    if (!_ioLock || !_bounce) {
+        YMEDIA_LOG("start: no memory for I/O staging\n");
+        return false;
+    }
+
+    OSDictionary *protocol = OSDictionary::withCapacity(2);
+    OSString *bus = OSString::withCString("Apple Fabric");
+    OSString *location = OSString::withCString("Internal");
+    if (protocol && bus && location &&
+        protocol->setObject("Physical Interconnect", bus) &&
+        protocol->setObject("Physical Interconnect Location", location)) {
+        setProperty("Protocol Characteristics", protocol);
+    }
+    if (location) location->release();
+    if (bus) bus->release();
+    if (protocol) protocol->release();
+
+    OSDictionary *characteristics = OSDictionary::withCapacity(1);
+    OSString *medium = OSString::withCString("Solid State");
+    if (characteristics && medium &&
+        characteristics->setObject("Medium Type", medium)) {
+        setProperty("Device Characteristics", characteristics);
+    }
+    if (medium) medium->release();
+    if (characteristics) characteristics->release();
+
+    registerService();
+    YMEDIA_LOG("device started: blocks=%llu block_size=%u writable=%d\n",
+               blocks, blockSize, writable);
+    return true;
+}
+
+void
+YukinoBlockDevice::stop(IOService *provider)
+{
+    IOBlockStorageDevice::stop(provider);
+}
+
+void
+YukinoBlockDevice::free()
+{
+    if (_bounce) {
+        IOFree(_bounce, YUKINO_IO_MEDIA_BOUNCE_BYTES);
+        _bounce = nullptr;
+    }
+    if (_ioLock) {
+        IOLockFree(_ioLock);
+        _ioLock = nullptr;
+    }
+    IOBlockStorageDevice::free();
+}
+
+IOReturn
+YukinoBlockDevice::doSynchronizeCache()
+{
+    if (!_ioLock) return kIOReturnNotReady;
+    IOLockLock(_ioLock);
+    int error = yukino_storage_media_flush();
+    IOLockUnlock(_ioLock);
+    if (error == 0) return kIOReturnSuccess;
+    return error == EOPNOTSUPP ? kIOReturnUnsupported : kIOReturnIOError;
+}
+
+IOReturn
+YukinoBlockDevice::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block,
+                                    UInt64 nblks, IOStorageAttributes *attributes,
+                                    IOStorageCompletion *completion)
+{
+    (void)attributes;
+    if (!buffer || !completion || !completion->action || nblks == 0 ||
+        block >= _blocks || nblks > _blocks - block) {
+        return kIOReturnBadArgument;
+    }
+
+    UInt64 bytes = nblks * (UInt64)_blockSize;
+    if (bytes == 0 || bytes > buffer->getLength()) {
+        return kIOReturnBadArgument;
+    }
+
+    IODirection direction = buffer->getDirection();
+    bool reading = direction == kIODirectionIn;
+    bool writing = direction == kIODirectionOut;
+    if (!reading && !writing) {
+        return kIOReturnBadArgument;
+    }
+    if (writing && !_writable) {
+        return kIOReturnNotWritable;
+    }
+    if (!_ioLock || !_bounce) {
+        return kIOReturnNotReady;
+    }
+
+    UInt64 offset = block * (UInt64)_blockSize;
+    UInt64 done = 0;
+    int error = 0;
+    IOLockLock(_ioLock);
+    while (done < bytes) {
+        UInt64 remaining = bytes - done;
+        UInt32 chunk = remaining > YUKINO_IO_MEDIA_BOUNCE_BYTES
+                     ? YUKINO_IO_MEDIA_BOUNCE_BYTES : (UInt32)remaining;
+        if (reading) {
+            error = yukino_storage_media_read(offset + done, chunk, _bounce);
+            if (error != 0) break;
+            if (buffer->writeBytes((IOByteCount)done, _bounce, chunk) != chunk) {
+                error = EIO;
+                break;
+            }
+        } else {
+            if (buffer->readBytes((IOByteCount)done, _bounce, chunk) != chunk) {
+                error = EIO;
+                break;
+            }
+            error = yukino_storage_media_write(offset + done, chunk, _bounce);
+            if (error != 0) break;
+        }
+        done += chunk;
+    }
+    IOLockUnlock(_ioLock);
+
+    IOReturn result = kIOReturnSuccess;
+    if (error != 0) {
+        result = (error == EROFS) ? kIOReturnNotWritable : kIOReturnIOError;
+    }
+    completion->action(completion->target, completion->parameter, result, done);
+    return kIOReturnSuccess;
+}
+
+/* ------------------------------------------------------------------------- */
+
+static YukinoBlockDevice *g_yukino_media_device;
+static bool g_yukino_media_setup_done;
+static bool g_yukino_media_setup_ok;
+static bool g_yukino_media_whole_ready;
+static bool g_yukino_media_volume_ready;
+static bool g_yukino_media_whole_timeout_logged;
+static bool g_yukino_media_volume_timeout_logged;
+static dev_t g_yukino_media_whole_dev;
+static dev_t g_yukino_media_volume_dev;
+static char g_yukino_media_whole_name[32];
+static char g_yukino_media_volume_name[32];
+
+static unsigned
+yukino_io_media_depth_to_device(IOService *service, IOService *device)
+{
+    unsigned depth = 0;
+    for (IOService *provider = service ? service->getProvider() : nullptr;
+         provider && depth < 16; provider = provider->getProvider()) {
+        depth++;
+        if (provider == device) return depth;
+    }
+    return 0;
+}
+
+static bool
+yukino_io_media_identity(IOService *media, dev_t *device, char *name, size_t nameSize)
+{
+    OSNumber *major = OSDynamicCast(OSNumber, media->getProperty("BSD Major"));
+    OSNumber *minor = OSDynamicCast(OSNumber, media->getProperty("BSD Minor"));
+    OSString *bsdName = OSDynamicCast(OSString, media->getProperty("BSD Name"));
+    if (!major || !minor || !bsdName || major->unsigned32BitValue() == 0) {
+        return false;
+    }
+    const char *cstring = bsdName->getCStringNoCopy();
+    if (!cstring || !cstring[0] || strlen(cstring) >= nameSize) {
+        return false;
+    }
+    *device = makedev(major->unsigned32BitValue(), minor->unsigned32BitValue());
+    strlcpy(name, cstring, nameSize);
+    return true;
+}
+
+static bool
+yukino_io_media_is_whole(IOService *media)
+{
+    OSBoolean *whole = OSDynamicCast(OSBoolean, media->getProperty("Whole"));
+    return whole != nullptr && whole->isTrue();
+}
+
+static bool
+yukino_io_media_find_whole(unsigned timeoutMs)
+{
+    for (unsigned waited = 0; waited < timeoutMs; waited += 10) {
+        OSDictionary *matching = IOService::serviceMatching("IOMedia");
+        OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
+        if (matching) matching->release();
+        bool found = false;
+        if (iterator) {
+            while (OSObject *object = iterator->getNextObject()) {
+                IOService *media = OSDynamicCast(IOService, object);
+                if (!media || !yukino_io_media_is_whole(media) ||
+                    yukino_io_media_depth_to_device(media, (IOService *)g_yukino_media_device) > 2) {
+                    continue;
+                }
+                dev_t device = 0;
+                char name[sizeof(g_yukino_media_whole_name)];
+                if (!yukino_io_media_identity(media, &device, name, sizeof(name))) {
+                    continue;
+                }
+                g_yukino_media_whole_dev = device;
+                strlcpy(g_yukino_media_whole_name, name, sizeof(g_yukino_media_whole_name));
+                g_yukino_media_whole_ready = true;
+                found = true;
+                break;
+            }
+            iterator->release();
+        }
+        if (found) {
+            YMEDIA_LOG("whole media ready: %s dev=0x%x\n",
+                       g_yukino_media_whole_name, (unsigned)g_yukino_media_whole_dev);
+            return true;
+        }
+        IOSleep(10);
+    }
+    return false;
+}
+
+static bool
+yukino_io_media_volume_is_system(IOService *media)
+{
+    OSNumber *role = OSDynamicCast(OSNumber, media->getProperty("RoleValue"));
+    return role != nullptr && (role->unsigned32BitValue() & 1U) != 0;
+}
+
+static bool
+yukino_io_media_find_volume(unsigned timeoutMs)
+{
+    for (unsigned waited = 0; waited < timeoutMs; waited += 10) {
+        OSDictionary *matching = IOService::serviceMatching("IOMedia");
+        OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
+        if (matching) matching->release();
+        dev_t chosenDevice = 0;
+        char chosenName[sizeof(g_yukino_media_volume_name)];
+        bool chosen = false;
+        bool chosenSystem = false;
+        unsigned visible = 0;
+        if (iterator) {
+            while (OSObject *object = iterator->getNextObject()) {
+                IOService *media = OSDynamicCast(IOService, object);
+                if (!media || media->metaCast("AppleAPFSMedia") == nullptr ||
+                    yukino_io_media_depth_to_device(media, (IOService *)g_yukino_media_device) == 0) {
+                    continue;
+                }
+                dev_t device = 0;
+                char name[sizeof(g_yukino_media_volume_name)];
+                if (!yukino_io_media_identity(media, &device, name, sizeof(name))) {
+                    continue;
+                }
+                visible++;
+                bool system = yukino_io_media_volume_is_system(media);
+                if (!chosen || (system && !chosenSystem)) {
+                    chosenDevice = device;
+                    strlcpy(chosenName, name, sizeof(chosenName));
+                    chosen = true;
+                    chosenSystem = system;
+                }
+                if (system) {
+                    /* A System volume is what the root mount expects; no later
+                     * candidate can improve on it. */
+                    break;
+                }
+            }
+            iterator->release();
+        }
+        if (chosen) {
+            g_yukino_media_volume_dev = chosenDevice;
+            strlcpy(g_yukino_media_volume_name, chosenName,
+                    sizeof(g_yukino_media_volume_name));
+            g_yukino_media_volume_ready = true;
+            YMEDIA_LOG("apfs volume ready: %s dev=0x%x system=%d visible=%u\n",
+                       g_yukino_media_volume_name, (unsigned)chosenDevice,
+                       chosenSystem ? 1 : 0, visible);
+            return true;
+        }
+        IOSleep(10);
+    }
+    return false;
+}
+
+static bool
+yukino_io_media_setup(void)
+{
+    if (g_yukino_media_setup_done) {
+        return g_yukino_media_setup_ok;
+    }
+    g_yukino_media_setup_done = true;
+    g_yukino_media_setup_ok = false;
+
+    int load = OSKextLoadKextWithIdentifier("com.apple.iokit.IOStorageFamily");
+    OSSymbol *className = OSSymbol::withCString("IOBlockStorageDevice");
+    const OSMetaClass *stock = className
+        ? OSMetaClass::getMetaClassWithName(className) : nullptr;
+    if (className) className->release();
+    if (stock == nullptr) {
+        YMEDIA_LOG("setup: IOBlockStorageDevice class missing (load=%d)\n", load);
+        return false;
+    }
+    if (stock->getClassSize() != sizeof(IOBlockStorageDevice)) {
+        YMEDIA_LOG("setup: IOBlockStorageDevice size mismatch stock=%u local=%u\n",
+                   (unsigned)stock->getClassSize(), (unsigned)sizeof(IOBlockStorageDevice));
+        return false;
+    }
+
+    OSMetaClass *base = const_cast<OSMetaClass *>(IOBlockStorageDevice::metaClass);
+    const OSMetaClass *oldParent = base->getSuperClass();
+    if (oldParent != stock) {
+        if (oldParent != IOService::metaClass) {
+            YMEDIA_LOG("setup: unexpected base superclass %p (IOService %p)\n",
+                       oldParent, IOService::metaClass);
+            return false;
+        }
+        int hits = 0;
+        int hit = -1;
+        uint64_t *words = reinterpret_cast<uint64_t *>(base);
+        for (int index = 0; index < 8; index++) {
+            if (words[index] == reinterpret_cast<uint64_t>(oldParent)) {
+                hits++;
+                hit = index;
+            }
+        }
+        if (hits != 1) {
+            YMEDIA_LOG("setup: cannot locate superclass link (hits=%d)\n", hits);
+            return false;
+        }
+        words[hit] = reinterpret_cast<uint64_t>(stock);
+        if (base->getSuperClass() != stock) {
+            YMEDIA_LOG("setup: superclass relink did not take\n");
+            return false;
+        }
+        YMEDIA_LOG("setup: relinked YukinoBlockStorageDevice below stock (slot=%d)\n", hit);
+    }
+
+    IOService *provider = nullptr;
+    OSDictionary *matching = IOService::serviceMatching("IOPlatformExpertDevice");
+    if (matching) {
+        provider = IOService::waitForMatchingService(matching, 200000000ULL);
+        matching->release();
+    }
+    if (!provider) {
+        provider = IOService::getPlatform();
+        if (provider) provider->retain();
+    }
+    if (!provider) {
+        YMEDIA_LOG("setup: platform expert provider unavailable\n");
+        return false;
+    }
+
+    OSObject *object = OSMetaClass::allocClassWithName("YukinoBlockDevice");
+    YukinoBlockDevice *device = OSDynamicCast(YukinoBlockDevice, object);
+    if (!device) {
+        if (object) object->release();
+        YMEDIA_LOG("setup: YukinoBlockDevice allocation failed\n");
+        return false;
+    }
+    if (!device->init(nullptr)) {
+        device->release();
+        YMEDIA_LOG("setup: YukinoBlockDevice init failed\n");
+        return false;
+    }
+    if (!device->attach(provider)) {
+        device->release();
+        YMEDIA_LOG("setup: attach failed\n");
+        return false;
+    }
+    if (!device->start(provider)) {
+        device->detach(provider);
+        device->release();
+        YMEDIA_LOG("setup: start failed\n");
+        return false;
+    }
+    g_yukino_media_device = device;
+    g_yukino_media_setup_ok = true;
+    return true;
+}
+
+extern "C" int
+yukino_io_media_rootdev(dev_t *device)
+{
+    if (!device) return EINVAL;
+    if (!yukino_io_media_setup()) {
+        yukino_bootlog_flush();
+        return ENXIO;
+    }
+    if (!g_yukino_media_whole_ready) {
+        if (!yukino_io_media_find_whole(500)) {
+            if (!g_yukino_media_whole_timeout_logged) {
+                YMEDIA_LOG("whole media did not appear within 500 ms\n");
+                yukino_bootlog_flush();
+                g_yukino_media_whole_timeout_logged = true;
+            }
+            return ENXIO;
+        }
+    }
+    if (!g_yukino_media_volume_ready) {
+        if (!yukino_io_media_find_volume(500)) {
+            if (!g_yukino_media_volume_timeout_logged) {
+                YMEDIA_LOG("no APFS volume yet; using whole media for this attempt\n");
+                yukino_bootlog_flush();
+                g_yukino_media_volume_timeout_logged = true;
+            }
+        }
+    }
+    *device = g_yukino_media_volume_ready ? g_yukino_media_volume_dev
+                                          : g_yukino_media_whole_dev;
+    yukino_bootlog_flush();
+    return 0;
+}
+
+extern "C" int
+yukino_io_media_rootname(char *name, size_t size)
+{
+    if (!name || size == 0) return EINVAL;
+    const char *source = nullptr;
+    if (g_yukino_media_volume_ready) {
+        source = g_yukino_media_volume_name;
+    } else if (g_yukino_media_whole_ready) {
+        source = g_yukino_media_whole_name;
+    }
+    if (!source || !source[0] || strlen(source) >= size) return ENXIO;
+    strlcpy(name, source, size);
+    return 0;
+}

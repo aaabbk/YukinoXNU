@@ -19,6 +19,13 @@ XNU_COMMON_SOURCES := \
     application/include/lk/ext4.h \
     platform/qemu/virt/virtio/block.c \
     application/xnu/kernel_storage.c \
+    application/xnu/yukino_io_media.cpp \
+    application/include/IOKit/storage/IOBlockStorageDevice.h \
+    application/include/IOKit/storage/IOMedia.h \
+    application/include/IOKit/storage/IOStorage.h \
+    application/include/IOKit/storage/IOStorageDeviceCharacteristics.h \
+    application/include/IOKit/storage/IOStorageProtocolCharacteristics.h \
+    application/include/IOKit/storage/IOStorageControllerCharacteristics.h \
     application/xnu/bootlog.c \
     application/xnu/yukino_fips.c \
     application/xnu/yukino_source_compat.c \
@@ -100,6 +107,7 @@ XNU_SOURCE_MAP += \
     application/xnu/kernel_trace_vectors.S=osfmk/arm64/yukino_trace_vectors.s \
     application/xnu/kernel_console.c=osfmk/arm64/yukino_console.c \
     application/xnu/kernel_storage.c=bsd/dev/yukino_storage.c \
+    application/xnu/yukino_io_media.cpp=libkern/yukino/yukino_io_media.cpp \
     application/xnu/bootlog.c=bsd/dev/yukino_bootlog.c \
     application/xnu/kernel_sample.c=bsd/dev/yukino_sample.c \
     application/xnu/kernel_task_sample.c=osfmk/kern/yukino_task_sample.c

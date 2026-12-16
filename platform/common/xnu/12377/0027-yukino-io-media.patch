@@ -1,0 +1,22 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1662,14 +1662,16 @@
+ 		 * 20 s 看门狗，表现就是"卡一下复位"。自家块设备已经 bdevsw_add
+ 		 * 过，直接把 dev_t 交给 VFS，让 vfs_mountroot() 去试各文件系统。 */
+ 		extern int yukino_storage_rootdev(dev_t *);
++		extern int yukino_storage_rootname(char *, size_t);
+ 		dev_t root = 0;
+ 		int error = yukino_storage_rootdev(&root);
+ 		if (!error && root != 0) {
+ 			rootdev = root;
+-			strlcpy(rootdevice, "yukino0", sizeof(rootdevice));
++			if (yukino_storage_rootname(rootdevice, sizeof(rootdevice)) != 0)
++				strlcpy(rootdevice, "yukino0", sizeof(rootdevice));
+ 			flags = 0;
+-			bsd_init_kprintf("setconf yukino0 dev=0x%x\n",
+-			    (unsigned int)rootdev);
++			bsd_init_kprintf("setconf %s dev=0x%x\n",
++			    rootdevice, (unsigned int)rootdev);
+ 		} else {
+ 			printf("setconf: yukino_storage_rootdev st=%d; using sd0a\n",
+ 			    error);

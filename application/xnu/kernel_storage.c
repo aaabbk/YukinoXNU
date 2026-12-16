@@ -38,6 +38,9 @@ extern ppnum_t pmap_find_phys(pmap_t, addr64_t);
 void yukino_storage_early_probe(void);
 void yukino_storage_probe(void);
 int yukino_storage_rootdev(dev_t *);
+int yukino_storage_rootname(char *, size_t);
+int yukino_io_media_rootdev(dev_t *);
+int yukino_io_media_rootname(char *, size_t);
 
 static struct {
     vm_offset_t regs, allocation;
@@ -904,8 +907,23 @@ int yukino_storage_rootdev(dev_t *device)
     if (!device) return EINVAL;
     int error=initialize();
     storage.error=error;
-    if (!error) *device=storage.device;
-    return error;
+    if (error) return error;
+    dev_t media=0;
+    if (yukino_io_media_rootdev(&media)==0 && media!=0) {
+        *device=media;
+        return 0;
+    }
+    /* The media bridge is diagnostic-first: if IOStorageFamily has not
+     * produced its IOMedia yet, keep the old working BSD dev_t so the next
+     * mountroot attempt behaves exactly like the previous version. */
+    *device=storage.device;
+    return 0;
+}
+
+int yukino_storage_rootname(char *name, size_t size)
+{
+    if (!name || !size) return EINVAL;
+    return yukino_io_media_rootname(name,size);
 }
 /* 早期探测：在 bsd_init 之前（arm_init 的 KMEM 相之后）就把 UFS 拉起来，
  * 这样内核即使随后黑屏，启动日志也已经落进 `xnu` 的 Log 窗口。
@@ -1047,4 +1065,51 @@ void yukino_storage_probe(void)
     yukino_trace_log("P2 init out=%d\n", error);
     printf("YukinoXNU: storage probe status=%d\n",error);
     yukino_trace_log("P3 probe done\n");
+}
+
+/*
+ * The IOBlockStorageDevice bridge (application/xnu/yukino_io_media.cpp) is a
+ * second consumer of the same probed root window.  These are the only entry
+ * points it uses; every transfer takes the same lock as the BSD block device.
+ */
+int yukino_storage_media_geometry(unsigned long long *blocks, unsigned *block_size,
+                                  int *writable)
+{
+    if (!blocks || !block_size || !writable) return EINVAL;
+    if (!storage.initialized || storage.error) return ENXIO;
+    *blocks=(unsigned long long)storage.disk.count;
+    *block_size=(unsigned)storage.disk.size;
+    *writable=storage.disk.write!=NULL;
+    return 0;
+}
+
+int yukino_storage_media_read(unsigned long long offset, unsigned bytes, void *buffer)
+{
+    if (!buffer || !bytes) return EINVAL;
+    if (!storage.initialized || storage.error) return ENXIO;
+    lck_mtx_lock(&storage_lock);
+    int e=transfer(offset,bytes,buffer,LK_BLOCK_READ);
+    lck_mtx_unlock(&storage_lock);
+    return native_error(e);
+}
+
+int yukino_storage_media_write(unsigned long long offset, unsigned bytes,
+                               const void *buffer)
+{
+    if (!buffer || !bytes) return EINVAL;
+    if (!storage.initialized || storage.error) return ENXIO;
+    lck_mtx_lock(&storage_lock);
+    int e=transfer(offset,bytes,(void *)buffer,LK_BLOCK_WRITE);
+    lck_mtx_unlock(&storage_lock);
+    return native_error(e);
+}
+
+int yukino_storage_media_flush(void)
+{
+    if (!storage.initialized || storage.error) return ENXIO;
+    if (!storage.disk.flush) return 0;
+    lck_mtx_lock(&storage_lock);
+    int e=storage.disk.flush(storage.disk.context);
+    lck_mtx_unlock(&storage_lock);
+    return native_error(e);
 }
