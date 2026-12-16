@@ -42,6 +42,7 @@
 #include <IOKit/IOLib.h>
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOPlatformExpert.h>
 #define IOBlockStorageDevice YukinoBlockStorageDevice
 #include <IOKit/storage/IOBlockStorageDevice.h>
 #include <IOKit/storage/IOMedia.h>
@@ -727,7 +728,7 @@ yukino_io_media_setup(void)
     g_yukino_media_setup_ok = false;
 
     int load = OSKextLoadKextWithIdentifier("com.apple.iokit.IOStorageFamily");
-    OSSymbol *className = OSSymbol::withCString("IOBlockStorageDevice");
+    const OSSymbol *className = OSSymbol::withCString("IOBlockStorageDevice");
     const OSMetaClass *stock = className
         ? OSMetaClass::getMetaClassWithName(className) : nullptr;
     if (className) className->release();
