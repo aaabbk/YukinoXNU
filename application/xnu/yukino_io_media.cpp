@@ -316,6 +316,9 @@ int yukino_storage_media_write(unsigned long long offset, unsigned bytes,
 int yukino_storage_media_flush(void);
 int yukino_bootlog_printf(const char *fmt, ...);
 int yukino_bootlog_flush(void);
+/* v162: the v150 loader wrapper (libkern/OSKextLib.cpp) publishes a kext's
+ * IOKit personalities and starts matching; the plain C wrapper excludes both. */
+int yukino_OSKextLoadKextWithIdentifierStartMatching(const char *bundle_id);
 }
 
 #define YMEDIA_LOG(...) yukino_bootlog_printf("YukinoXNU: IOMedia: " __VA_ARGS__)
@@ -718,6 +721,22 @@ yukino_io_media_find_volume(unsigned timeoutMs)
     return false;
 }
 
+static void
+yukino_io_media_count_services(const char *className, unsigned *count)
+{
+    OSDictionary *matching = IOService::serviceMatching(className);
+    OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
+    if (matching) matching->release();
+    unsigned found = 0;
+    if (iterator) {
+        while (OSObject *object = iterator->getNextObject()) {
+            if (OSDynamicCast(IOService, object)) found++;
+        }
+        iterator->release();
+    }
+    *count = found;
+}
+
 static bool
 yukino_io_media_setup(void)
 {
@@ -727,7 +746,9 @@ yukino_io_media_setup(void)
     g_yukino_media_setup_done = true;
     g_yukino_media_setup_ok = false;
 
-    int load = OSKextLoadKextWithIdentifier("com.apple.iokit.IOStorageFamily");
+    int load = yukino_OSKextLoadKextWithIdentifierStartMatching(
+        "com.apple.iokit.IOStorageFamily");
+    YMEDIA_LOG("setup: IOStorageFamily load+match=%d\n", load);
     const OSSymbol *className = OSSymbol::withCString("IOBlockStorageDevice");
     const OSMetaClass *stock = className
         ? OSMetaClass::getMetaClassWithName(className) : nullptr;
@@ -811,6 +832,13 @@ yukino_io_media_setup(void)
     }
     g_yukino_media_device = device;
     g_yukino_media_setup_ok = true;
+    YMEDIA_LOG("setup: device metaCast(IOBlockStorageDevice)=%d\n",
+               device->metaCast("IOBlockStorageDevice") != nullptr ? 1 : 0);
+    {
+        unsigned drivers = 0;
+        yukino_io_media_count_services("IOBlockStorageDriver", &drivers);
+        YMEDIA_LOG("setup: after registerService IOBlockStorageDriver=%u\n", drivers);
+    }
     return true;
 }
 
@@ -825,7 +853,11 @@ yukino_io_media_rootdev(dev_t *device)
     if (!g_yukino_media_whole_ready) {
         if (!yukino_io_media_find_whole(500)) {
             if (!g_yukino_media_whole_timeout_logged) {
-                YMEDIA_LOG("whole media did not appear within 500 ms\n");
+                unsigned media = 0, drivers = 0;
+                yukino_io_media_count_services("IOMedia", &media);
+                yukino_io_media_count_services("IOBlockStorageDriver", &drivers);
+                YMEDIA_LOG("whole media did not appear within 500 ms (IOMedia=%u IOBlockStorageDriver=%u)\n",
+                           media, drivers);
                 yukino_bootlog_flush();
                 g_yukino_media_whole_timeout_logged = true;
             }
@@ -835,7 +867,11 @@ yukino_io_media_rootdev(dev_t *device)
     if (!g_yukino_media_volume_ready) {
         if (!yukino_io_media_find_volume(500)) {
             if (!g_yukino_media_volume_timeout_logged) {
-                YMEDIA_LOG("no APFS volume yet; using whole media for this attempt\n");
+                unsigned media = 0, volumes = 0;
+                yukino_io_media_count_services("IOMedia", &media);
+                (void)yukino_io_media_count_services("AppleAPFSMedia", &volumes);
+                YMEDIA_LOG("no APFS volume yet; using whole media for this attempt (IOMedia=%u AppleAPFSMedia=%u)\n",
+                           media, volumes);
                 yukino_bootlog_flush();
                 g_yukino_media_volume_timeout_logged = true;
             }
