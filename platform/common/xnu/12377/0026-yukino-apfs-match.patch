@@ -1,0 +1,78 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1012,6 +1012,7 @@
+ 	 * module start, which is where a filesystem registers vfs_fsadd(). */
+ 	{
+ 		extern kern_return_t OSKextLoadKextWithIdentifier(const char *);
++		extern kern_return_t yukino_OSKextLoadKextWithIdentifierStartMatching(const char *);
+ 		extern int yukino_bootlog_printf(const char *, ...);
+ 		/* v110: load every dependency of APFS on its own line first, so a
+ 		 * DependencyLoadError on APFS points at a named kext and its own
+@@ -1030,7 +1031,7 @@
+ 			    apfs_deps[i], (int)dep_status);
+ 		}
+ 
+-		kern_return_t load_status = OSKextLoadKextWithIdentifier("com.apple.filesystems.apfs");
++		kern_return_t load_status = yukino_OSKextLoadKextWithIdentifierStartMatching("com.apple.filesystems.apfs");
+ 		int registered = 0;
+ 		uintptr_t vfsops = 0;
+ 
+@@ -1222,6 +1223,38 @@
+ 
+ 	bsd_init_kprintf("calling bsd_autoconf\n");
+ 	bsd_autoconf();
++#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* YUKINO: IOKitBSDInit() publishes IOBSD at the end of bsd_autoconf() and
++	 * triggers matching on IOResources asynchronously. Wait (bounded) for the
++	 * apfs personality to instantiate com_apple_filesystems_apfs and reach
++	 * vfs_fsadd(), so vfsconf has apfs before bsd_init scans it for mountroot. */
++	{
++		extern int yukino_bootlog_printf(const char *, ...);
++		int apfs_found = 0;
++		int apfs_polls = 0;
++		uintptr_t apfs_vfsops = 0;
++
++		for (apfs_polls = 0; apfs_polls < 100; apfs_polls++) {
++			struct vfstable *entry;
++
++			mount_list_lock();
++			for (entry = vfsconf; entry; entry = entry->vfc_next) {
++				if (!strncmp(entry->vfc_name, "apfs", MFSNAMELEN)) {
++					apfs_found = 1;
++					apfs_vfsops = (uintptr_t)entry->vfc_vfsops;
++					break;
++				}
++			}
++			mount_list_unlock();
++			if (apfs_found) {
++				break;
++			}
++			IOSleep(10);
++		}
++		yukino_bootlog_printf("YL apfs wait match=%d polls=%d vfsops=%#lx\n",
++		    apfs_found, apfs_polls, (unsigned long)apfs_vfsops);
++	}
++#endif
+ 
+ #if CONFIG_DTRACE
+ 	dtrace_postinit();
+--- a/libkern/OSKextLib.cpp
++++ b/libkern/OSKextLib.cpp
+@@ -51,6 +51,17 @@
+ 	return OSKext::loadKextWithIdentifier(bundle_id);
+ }
+ 
++/* YUKINO: like OSKextLoadKextWithIdentifier(), but publish the kext's IOKit
++ * personalities to the IOCatalogue and start matching. The C wrapper above
++ * uses the default startMatchingOpt = kOSKextExcludeAll, so a filesystem kext
++ * loaded this early never gets its IOService personality matched. */
++extern "C" kern_return_t
++yukino_OSKextLoadKextWithIdentifierStartMatching(const char * bundle_id)
++{
++	return OSKext::loadKextWithIdentifier(bundle_id, true, false,
++	    kOSKextExcludeNone, kOSKextExcludeNone, NULL);
++}
++
+ uint32_t OSKextGetLoadTagForIdentifier(const char * kextIdentifier);
+ /*********************************************************************
+ *********************************************************************/
