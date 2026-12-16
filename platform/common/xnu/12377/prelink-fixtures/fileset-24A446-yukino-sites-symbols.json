@@ -1100,9 +1100,35 @@
       "original_sha256": "d88b9f1d4fb9696a53e2f144019a85c2b1b3a6e03107700c376b5384246cb603",
       "native_symbol": "__ZN9IOService23addMatchingNotificationEPK8OSSymbolP12OSDictionaryPFbPvS5_PS_P10IONotifierES5_S5_i",
       "evidence": "v148: apfs module_start site 0xfffffff00a97ef2c loads GOT slot 0xfffffff008437918 (old 0xfffffe000b304d44) and calls addMatchingNotification(type=x0, matching=x1, handler=x2, 0,0,0); x0 was 0 only because the missing gIOPublishNotification global read as NULL, x1 is serviceMatching(\"CoreAnalyticsHub\") and x2 is a PAC-signed callback. Old 0xb304d44 (436 bytes) calls the 7-argument IOService::installNotification, walks the existing notifier list, uses LOCKWRITENOTIFY, and returns gIOServiceNullNotifier when whence is NULL, matching iokit/Kernel/IOService.cpp:6614. Next old start 0xb304ef8; native symbol 0xfffffff0077ac250."
+    },
+    {
+      "original": "0xfffffe000b2fead0",
+      "original_size": 44,
+      "original_sha256": "bf954cb51861d9396055a5846d11a91e7e8ee4fed57bbefbcefe5caf10adc3ac",
+      "native_symbol": "__ZN9IOServiceC2EPK11OSMetaClass",
+      "evidence": "v151: apfs MetaClass::alloc at 0xfffffe000a9671f0 allocates 0x88 bytes and then calls old 0xb2fead0(obj, metaClass=0xfffffe000b9bd038) at 0xa967224 before storing vptr 0xfffffe0008429258. Old 0xb2fead0 (44 bytes) writes [x0+8]=1 and vptr 0xfffffe0007ef6d10 = __ZTV9IOService+0x10; slot +0x38 (0x7ef6d48) returns 0xfffffe000b7b2e18, which maps to native __ZN9IOService10gMetaClassE. Native IOService C2 is 0xfffffff00779d838 (C1 0xfffffff00779d858). v150 log line 1097 reports YU site 0xfffffff00a967228 with soft=1 and x0=0, confirming the stub returned 0 before the str x16,[x0] at 0xa967240."
+    },
+    {
+      "original": "0xfffffe000b2feb28",
+      "original_size": 16,
+      "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+      "native_symbol": "__ZN15OSMetaClassBaseD2Ev",
+      "evidence": "v151: apfs class vtable D1/D0 methods 0xfffffe000a9671e8 and 0xa9671a0 tail-branch through thunks 0xaa79224/0xaa7922c to GOT slots that hold old 0xb2feb28. Old 0xb2feb28 (16 bytes) is movn x8,#0; str x8,[x0]; ret, the complete-object destructor of OSMetaClassBase, matching native __ZN15OSMetaClassBaseD2Ev 0xfffffff0077344ac. Not yet reached in the v150 log, but it is the destructor of the IOService instance when start fails."
+    },
+    {
+      "original": "0xfffffe000ae068b0",
+      "original_size": 288,
+      "original_sha256": "13810c8798556b670d5428f3b736246057252083852623bb723cc990a35028f5",
+      "native_symbol": "_decmpfs_init",
+      "evidence": "v151: install_apfs_vfs_fs at 0xfffffe000a966f64 calls old 0xae068b0 at 0xa9670b8 through thunk 0xaa79ad4 and GOT slot 0xfffffff008437d88. Old 0xae068b0 (288 bytes) references string 'com.apple.AppleFSCompression.Type%u' and calls _ktriage_register_subsystem_strings(8, 0xfffffe000b719820), matching native _decmpfs_init 0xfffffff0073b9e94, which registers _ktriage_decmpfs_subsystem_strings 0xfffffff00789dbf8. v150 reports it as the stubbed target 0xfffffff00ae068b0 for apfs."
     }
   ],
   "data": [
+    {
+      "original": "0xfffffe0007ef6d00",
+      "native_symbol": "__ZTV9IOService",
+      "evidence": "v151: apfs IOService::start 0xfffffe000a966ea8 loads old 0xfffffe0007ef6d00 from GOT slot 0xfffffff008438938 at 0xa966ecc, then calls [x22+0x2c0]. Old 0x7ef6d00 is the base of the original IOService vtable: IOService C2 stores 0x7ef6d10 (+0x10), and the getMetaClass slot at 0x7ef6d48 returns gMetaClass. Native __ZTV9IOService is 0xfffffff007169f20 (vptr +0x10 = 0xfffffff007169f30). Without this binding start dereferences unresolved chained-fixup data."
+    },
     {
       "original": "0xfffffe0007ef7260",
       "native_symbol": "__ZN9OSBoolean9metaClassE",
@@ -1148,6 +1174,11 @@
         "com.apple.driver.AppleARMPlatform": 1,
         "com.apple.iokit.CoreAnalyticsFamily": 1
       }
+    },
+    {
+      "original": "0xfffffe000b738000",
+      "native_symbol": "___stack_chk_guard",
+      "evidence": "v151: old 0xfffffe000b738000 is the stack canary. 220 apfs functions, including install_apfs_vfs_fs (loads at 0xa966f7c and check at 0xa967144), load GOT slot 0xfffffff008438948 and compare [x8] against the loaded value at exit; 11 kexts reference the same slot. Native ___stack_chk_guard is 0xfffffff00791ef30. The current unresolved value is only accidentally self-consistent and must be bound to the native canary."
     },
     {
       "original": "0xfffffe000b7b2448",
