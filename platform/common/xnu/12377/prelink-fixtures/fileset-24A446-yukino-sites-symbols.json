@@ -2094,6 +2094,13 @@
       "original_sha256": "3125ce26b600269b25483f833acebedcea371722e86628b8f627997516a65f1e",
       "native_symbol": "_nop_pageout",
       "evidence": "v153: apfs vfs_fsentry desc5 entry 16 (vnop_pageout); same UPL_NOCOMMIT/_upl_abort_range/_upl_deallocate path as nop_pageout, returns EINVAL (0x16), matching native _nop_pageout. Old function 0xfffffe000add9c78 is 100 B and was stubbed in apfs in v152 (target 0xfffffff00add9c78). Native symbol _nop_pageout is 0xfffffff007398c40."
+    },
+    {
+      "original": "0xfffffe000ade5d0c",
+      "original_size": 24,
+      "original_sha256": "4541647fe8ea0c8ca417e856a661655147874d5ff226eeca339fdf4f898c1108",
+      "native_symbol": "_vfs_flags",
+      "evidence": "v154: v153 log hit two YU unmapped sites 0xfffffff00a9caaa8 and 0xfffffff00a9cac08 from apfs. Both call sites bl 0xfffffff00aa7a9b4, which loads apfs __auth_got slot 0xfffffe00084384f8; its stock chained fixup 0x8011000003de1d0c decodes to old target 0xfffffe000ade5d0c, listed as stubbed in the v153 report. Stock function is bti c; ldr w8,[x0,#0x70]; mov w9,#0xf7ff; movk w9,#0xdfff,lsl #16; and x0,x8,x9; ret. Native _vfs_flags (0xfffffff0073a0aa0) has the same body without the leading bti c, so the matcher missed it; old size is 24 B."
     }
   ],
   "data": [
