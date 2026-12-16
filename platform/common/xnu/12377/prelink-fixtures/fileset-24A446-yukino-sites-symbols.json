@@ -2193,6 +2193,20 @@
       "original_sha256": "989efbbcb7cde7e32b3176972e8948ef4036b2bc5b337bef814c9e9fca9d4bf6",
       "native_symbol": "__ZN9IOService9waitQuietEy",
       "evidence": "v160: the same apfs helper calls 0xa9704ac with x0=service and x1=-1; the stock target is bl 0xfffffe000b304728, a 12 B thunk 'bti c; mov w2,#0; b waitQuietWithOptions', matching native IOService::waitQuiet(unsigned long long) 0xfffffff0077ab210 (mov w2,#0; b waitQuietWithOptions 0xfffffff0077aace8). Only reached after copyMatchingService returns a service. Old size 12 B."
+    },
+    {
+      "original": "0xfffffe000b3b7b78",
+      "original_size": 12,
+      "original_sha256": "bd1259bbcffa1fce42b55382c97199045d06113757478ac5113cdb1cc1ae48cf",
+      "native_symbol": "__ZN19IOPerfControlClient10copyClientEP9IOServicey",
+      "evidence": "v165: v164 log (xnu-boot-20261216-231131.log:1114) YU at site 0xfffffff00a30d1a4 (x0=0xfffffff575603540 x1=0); the stock call at 0xa30d1a0 is bl 0xfffffe000a321894 -> GOT slot 0xfffffe000837b6e8 -> stock chained fixup 0x80110000043b3b78 -> 0xfffffe000b3b7b78. Ghidra: the containing function is IOBlockStorageDriver::handleStart (0xfffffe000a30c8ec; the property keys IOMaximumBlockCountRead/Write, IOMaximumSegment*, IOCommandPoolSize match handleStart), and source IOBlockStorageDriver.cpp:1474 is _perfControlClient = IOPerfControlClient::copyClient(this, 0). Old 0xb3b7b78 is 'bti c; mov w2,#0; b 0xb3b7a04'; the target body carries 'could not create IOPerfControlClient' / 'deviceType already set to %d' assertions, i.e. IOPerfControlClient::copyClient (native thunk 0xfffffff00781c248 -> copyClientForDeviceType 0xfffffff00781c140). Soft 0 leaves _perfControlClient NULL (non-fatal). Old size 12 B (0xb3b7b78..0xb3b7b84)."
+    },
+    {
+      "original": "0xfffffe000b26ab90",
+      "original_size": 156,
+      "original_sha256": "9b2914ccf275f8415156eebda7c17a28c0326f18ed723f49dcdd77e54f290738",
+      "native_symbol": "__ZN7OSArray12withCapacityEj",
+      "evidence": "v165: v164 log (xnu-boot-20261216-231131.log:1115) YU at site 0xfffffff00a3167c4 (x0=1); the stock call at 0xa3167c0 is bl 0xfffffe000a321944 -> GOT slot 0xfffffe000837b740 -> stock chained fixup 0x8011000004266b90 -> 0xfffffe000b26ab90. Ghidra: the containing function is IOMedia::init (0xfffffe000a316700; the property keys Content/Content Hint/Ejectable/Leaf/Open/Preferred Block Size/Removable/Size/Whole/Writable match IOMedia.cpp), and source IOMedia.cpp:1277 is mediaProbeList = OSArray::withCapacity( 1 ). Old 0xb26ab90 allocates through gMetaClass 0xfffffe000b7b0170 (vtable +0x68), calls the instance vtable +0xd0 with the capacity and releases via +0x28 on failure, matching native OSArray::withCapacity 0xfffffff007736e7c. Soft 0 makes mediaProbeList NULL and IOMedia::init returns false, so no IOMedia. Stubbed in six kexts in the v164 report (apfs, AppleARMPlatform, CoreAnalyticsFamily, IOCryptoAcceleratorFamily, IOReportFamily, IOStorageFamily). Old size 156 B (0xb26ab90..0xb26ac28)."
     }
   ],
   "data": [
