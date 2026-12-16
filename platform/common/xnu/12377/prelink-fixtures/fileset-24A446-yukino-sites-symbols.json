@@ -2024,6 +2024,76 @@
       "original_sha256": "60f20f20d2bb1e34e980c53b8ca71075c71cc0fadf3371088056222eb11f5540",
       "native_symbol": "__ZN9IOService16allowPowerChangeEm",
       "evidence": "v152: inherited IOService vtable slot +0x528 of com_apple_filesystems_apfs (old vptr 0xfffffe0008429258, site 0xfffffe0008429780) holds old 0xfffffe000b320dc4; native __ZTV9IOService at the same slot (vptr 0xfffffff007169f30, site 0xfffffff00716a458) is __ZN9IOService16allowPowerChangeEm 0xfffffff0077bfeec. Old function is 148 B and not a pure-leaf stub. The 0x0..0x550 vtable range is aligned with native by 20 strongly paired slots, and 5 apfs overrides (D1/D0/getMetaClass/start/stop) are excluded."
+    },
+    {
+      "original": "0xfffffe000add9d54",
+      "original_size": 20,
+      "original_sha256": "59675eeb4c938cf94e779421122f16e41a04941f2164acb5220cab10688e3d95",
+      "native_symbol": "_err_searchfs",
+      "evidence": "v153: apfs vfs_fsentry desc0 entry 41 (vnop_searchfs); old body zeros [x0+0x40] and returns 0x2d, byte-identical to native _err_searchfs. Old function 0xfffffe000add9d54 is 20 B and was stubbed in apfs in v152 (target 0xfffffff00add9d54). Native symbol _err_searchfs is 0xfffffff007398cb8."
+    },
+    {
+      "original": "0xfffffe000add9ac4",
+      "original_size": 28,
+      "original_sha256": "bf496cc1f61fe8b2b1ad0f23110739f523b66b5ad3401d324e6728e1818a6dae",
+      "native_symbol": "_err_readdirattr",
+      "evidence": "v153: apfs vfs_fsentry desc0 entry 52 and desc1 entry 38 (vnop_readdirattr); old body zeros [x0+0x38] and [x0+0x30] and returns 0x2d, byte-identical to native _err_readdirattr. Old function 0xfffffe000add9ac4 is 28 B and was stubbed in apfs in v152 (target 0xfffffff00add9ac4). Native symbol _err_readdirattr is 0xfffffff007398b30."
+    },
+    {
+      "original": "0xfffffe000add9b70",
+      "original_size": 20,
+      "original_sha256": "a386f6772e39813777af4d2a9ccc77909204fdb1e16155d169199946749258cc",
+      "native_symbol": "_nop_allocate",
+      "evidence": "v153: apfs vfs_fsentry desc5 entry 19 (vnop_allocate); old body zeros [x0+0x20] and returns 0, byte-identical to native _nop_allocate. Old function 0xfffffe000add9b70 is 20 B and was stubbed in apfs in v152 (target 0xfffffff00add9b70). Native symbol _nop_allocate is 0xfffffff007398ba8."
+    },
+    {
+      "original": "0xfffffe000adf8984",
+      "original_size": 20,
+      "original_sha256": "f2c1f774bd5c31b04c60075ddd116687ed815e979a3b7439459b3662c2293d5b",
+      "native_symbol": "_fifo_lookup",
+      "evidence": "v153: apfs vfs_fsentry desc3 (fifo table; old 0xadf82c4 is _fifo_open and 0xadf7b00 is _fifo_pathconf) entry 1 (vnop_lookup); old body zeros [x0+0x10] and returns 0x14, matching native _fifo_lookup. _spec_lookup has identical bytes, but desc3 is the fifo table. Old function 0xfffffe000adf8984 is 20 B and was stubbed in apfs in v152 (target 0xfffffff00adf8984). Native symbol _fifo_lookup is 0xfffffff0073ad9ac."
+    },
+    {
+      "original": "0xfffffe000adf8090",
+      "original_size": 24,
+      "original_sha256": "46cde01ad3be418fc252c48e8c7433a513204c0cfd906c9b990b09bdbd0289cd",
+      "native_symbol": "_fifo_close",
+      "evidence": "v153: apfs vfs_fsentry desc3 entry 5 (vnop_close); old body loads ap->a_vp/ap->a_flags and tail-calls _fifo_close_internal, matching native _fifo_close. Old function 0xfffffe000adf8090 is 24 B and was stubbed in apfs in v152 (target 0xfffffff00adf8090). Native symbol _fifo_close is 0xfffffff0073add7c."
+    },
+    {
+      "original": "0xfffffe000adf7d00",
+      "original_size": 456,
+      "original_sha256": "7bb9863d2810ad9d30621cd1698788a253ac2fcecbcfdfe36f1e5ddccfb3b1f5",
+      "native_symbol": "_fifo_ioctl",
+      "evidence": "v153: apfs vfs_fsentry desc3 entry 10 (vnop_ioctl); old body has the FIONBIO (0x8004667e) fast path and the same structure as native _fifo_ioctl. Old function 0xfffffe000adf7d00 is 456 B and was stubbed in apfs in v152 (target 0xfffffff00adf7d00). Native symbol _fifo_ioctl is 0xfffffff0073adf2c."
+    },
+    {
+      "original": "0xfffffe000adf7b5c",
+      "original_size": 420,
+      "original_sha256": "2e2005464548c5828e9405b5e81f35f5d8e17fcf43e7a900a428453f14340bbe",
+      "native_symbol": "_fifo_select",
+      "evidence": "v153: apfs vfs_fsentry desc3 entry 11 (vnop_select); old body has the 0xa0-byte frame and same prologue as native _fifo_select (not _spec_select). Old function 0xfffffe000adf7b5c is 420 B and was stubbed in apfs in v152 (target 0xfffffff00adf7b5c). Native symbol _fifo_select is 0xfffffff0073adffc."
+    },
+    {
+      "original": "0xfffffe000add99a4",
+      "original_size": 12,
+      "original_sha256": "e4a4dcb9f8b306976dc9195bb0324cde65f26f531a63be56deb7b79747f484f1",
+      "native_symbol": "_nop_revoke",
+      "evidence": "v153: apfs vfs_fsentry desc3 entry 12 (vnop_revoke); old body loads ap->a_vp and tail-branches to _vn_revoke (old 0xadb656c). flags/context are unused in non-DIAGNOSTIC vn_revoke, matching native _nop_revoke. Old function 0xfffffe000add99a4 is 12 B and was stubbed in apfs in v152 (target 0xfffffff00add99a4). Native symbol _nop_revoke is 0xfffffff007398a4c."
+    },
+    {
+      "original": "0xfffffe000add9bb0",
+      "original_size": 100,
+      "original_sha256": "1449bd50ffe1bc85a8d3cf8871a4c1f91d3af6591d14beca44aa9627cea6e100",
+      "native_symbol": "_nop_pagein",
+      "evidence": "v153: apfs vfs_fsentry desc5 entry 15 (vnop_pagein); old body checks UPL_NOCOMMIT, calls _upl_abort_range with 0x2c (the inlined ubc_upl_abort_range: FREE_ON_EMPTY|ERROR|NOTIFY_EMPTY), deallocates if empty and returns EINVAL (0x16), matching nop_pagein not err_pagein (ENOTSUP 0x2d). Old function 0xfffffe000add9bb0 is 100 B and was stubbed in apfs in v152 (target 0xfffffff00add9bb0). Native symbol _nop_pagein is 0xfffffff007398bd8."
+    },
+    {
+      "original": "0xfffffe000add9c78",
+      "original_size": 100,
+      "original_sha256": "3125ce26b600269b25483f833acebedcea371722e86628b8f627997516a65f1e",
+      "native_symbol": "_nop_pageout",
+      "evidence": "v153: apfs vfs_fsentry desc5 entry 16 (vnop_pageout); same UPL_NOCOMMIT/_upl_abort_range/_upl_deallocate path as nop_pageout, returns EINVAL (0x16), matching native _nop_pageout. Old function 0xfffffe000add9c78 is 100 B and was stubbed in apfs in v152 (target 0xfffffff00add9c78). Native symbol _nop_pageout is 0xfffffff007398c40."
     }
   ],
   "data": [
@@ -2077,6 +2147,11 @@
         "com.apple.driver.AppleARMPlatform": 1,
         "com.apple.iokit.CoreAnalyticsFamily": 1
       }
+    },
+    {
+      "original": "0xfffffe000b7194e8",
+      "native_symbol": "_vnop_mkdir_desc",
+      "evidence": "v153: apfs vfs_fsentry has vfe_vopcnt=6 and vfe_opvdescs=0xfffffe000b9bc390; desc0 (ops 0xfffffe000842e1b0), desc1 (0xfffffe000842f118) and desc3 (0xfffffe000842e530) each contain a vnop_mkdir entry whose opve_op is old 0xfffffe000b7194e8 (old descriptor name 'vnop_mkdir', flags 1). v152 reports target 0xfffffff00b7194e8 as missing three times for apfs, and its collection fixups still point the three opve_op slots at old+slide 0xfffffff00b7194e8, which lies in native __DATA's zero-filled BSS. vfs_fsadd therefore reads vdesc_offset=0 for vnop_mkdir and panics at kpi_vfs.c:1135. Native _vnop_mkdir_desc is 0xfffffff00789d038 (collection target 0xfffffff00b6c5038)."
     },
     {
       "original": "0xfffffe000b738000",
