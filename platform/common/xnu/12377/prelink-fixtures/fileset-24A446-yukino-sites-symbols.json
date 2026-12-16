@@ -2115,9 +2115,21 @@
       "original_sha256": "a385ac0ea91f3478712609da4deeab57e78d22c3777f2ee4d79dab90ac404da1",
       "native_symbol": "_current_task",
       "evidence": "v155: v154 log hit YU unmapped site 0xfffffff00a9cb110 from apfs mountroot. Call site 0xa9cb10c bl 0xfffffff00aa799b4 loads apfs __auth_got slot 0xfffffe0008437cf8; its stock chained fixup 0x8011000003c0a384 decodes to old target 0xfffffe000ac0e384, listed as stubbed in apfs and four other kexts in the v154 report. Old body bti c; mrs x0,tpidr_el1; b 0xac4b9ac; the callee validates thread->t_tro and returns tro_task, i.e. get_threadtask(current_thread()) = current_task (osfmk/kern/task.c). Native _current_task (0xfffffff00724225c) calls _current_thread then tail-calls _get_threadtask. Old size is 12 B."
+    },
+    {
+      "original": "0xfffffe000b2d4470",
+      "original_size": 12,
+      "original_sha256": "7202735f0bc8d5b7fc1b66de42ebb11bbf3f3c442bbef852cf8ca88cbcfa8eb9",
+      "native_symbol": "_IOFreeTypeVarImpl",
+      "evidence": "v155: v155 log hit YU unmapped site 0xfffffff00a9cb410 from apfs mountroot cleanup. Call site 0xa9cb40c bl 0xfffffff00aa78dc4 loads __got slot 0xfffffe0008437700; its stock chained fixup 0x80110000042d0470 decodes to old target 0xfffffe000b2d4470, listed as stubbed in apfs plus AppleARMPlatform, IOReportFamily, IOSlowAdaptiveClockingFamily and IOStorageFamily in the v155 report. Old body bti c; orr x0,x0,#1; b 0xabce4b4: kt_mangle_var_view then kfree_ext, i.e. kfree_type_var_impl (osfmk/kern/kalloc.h). The next function in stock (0xb2d447c) has the same body as native _IOSetProcessorCacheMode, which follows native _IOFreeTypeVarImpl (0xfffffff007793a48) at 0x7793a50; native _IOFreeTypeVarImpl is orr x0,x0,#1; b _kfree_ext without the BTI. Old size is 12 B."
     }
   ],
   "data": [
+    {
+      "original": "0xfffffe0007ef5c58",
+      "native_symbol": "_kernel_task",
+      "evidence": "v156: v155 log shows apfs_vfsop_mount printing 'not allowed to mount as root' right after the _current_task call at 0xa9cb10c. At 0xa9cb110 it loads apfs __got slot 0xfffffe00084389b0 (stock chained fixup 0x10000000ef1c58 -> old 0xfffffe0007ef5c58), dereferences it, then compares current_task() against that value; mismatch takes the not-allowed branch. In the v155 collection the slot still points at the old+slide address, whose native content is zero, so current_task() != 0 fails. Old 0x7ef5c58 is the kernel's kernel_task task_t variable (zero in file, set during bootstrap); native _kernel_task is 0xfffffff007107878. The same compare-against-kernel_task pattern appears throughout the native kernel, e.g. bl _current_task ... adrp x8,_kernel_task; ldr x8,[x8]; cmp x0,x8."
+    },
     {
       "original": "0xfffffe0007ef6d00",
       "native_symbol": "__ZTV9IOService",
