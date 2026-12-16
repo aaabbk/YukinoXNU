@@ -2157,6 +2157,13 @@
       "original_sha256": "163eb94f1592560d55aea880aa75084c0479ad947867afacd7264d891620faa2",
       "native_symbol": "_IOBSDNameMatching",
       "evidence": "v158: the v157 rebuild dropped the v156 map's calls pairing of this old address to native _IOBSDNameMatching, making it stubbed again in apfs. Old 0xb3af984 calls old 0xb304f2c (IOService::serviceMatching) then old 0xb2a5360 (OSSymbol::withCString); native 0xfffffff007817cec calls IOService::serviceMatching 0xfffffff0077ac63c then OSSymbol::withCString 0xfffffff007759664. Old size 172 B."
+    },
+    {
+      "original": "0xfffffe000b29bcec",
+      "original_size": 172,
+      "original_sha256": "683e3e315d637b1fca0b9127ef8bdd970af6b66aacbe29fc15b4c3589aa4e959",
+      "native_symbol": "__ZN8OSNumber10withNumberEyj",
+      "evidence": "v159: v158 log (xnu-boot-20261216-173705.log:1111) reports YU at site 0xfffffff00a970358; the stock apfs call at 0xfffffff00a970354 is bl 0xfffffe000b29bcec. Old 0xb29bcec (172 B) allocates via global 0xfffffe000b7b0368 (gMetaClass) vtable +0x68, calls vtable +0x78 with (value, bits), and releases via +0x28 on failure, matching native OSNumber::withNumber(yj) 0xfffffff007754718 (the char* overload uses vtable +0x80). The call site passes w0=w24>>24=2 and w1=0x20; the NULL soft-stub return then faults at 0xa9703a4 (ldr x16,[x25]). Old size 172 B."
     }
   ],
   "data": [
