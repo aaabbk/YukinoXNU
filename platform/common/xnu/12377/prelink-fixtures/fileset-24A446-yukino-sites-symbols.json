@@ -2136,6 +2136,27 @@
       "original_sha256": "fbeae5144fc4dfd3c59c3bc1589843ebf5c8273d962d9a393ec050f4860ed478",
       "native_symbol": "__ZN12OSDictionary12withCapacityEj",
       "evidence": "v157: v156 log hit YU unmapped site 0xfffffff00a970348 in apfs mountroot (call site 0xa970344 with x0=2). jmp 0xaa78fe4 loads apfs __got slot 0xfffffe0008437810; stock chained fixup 0x801100000426dc64 decodes to old target 0xfffffe000b271c64, stubbed in seven kexts (apfs, AppleARMPlatform, AppleARMWatchdogTimer, CoreAnalyticsFamily, IOReportFamily, IOSlowAdaptiveClockingFamily, IOStorageFamily) in the v156 report. Old body gets OSDictionary::gMetaClass (stock 0xfffffe000b7b0210), calls its vtable +0x68 (alloc), then instance vtable +0xd0 with arg, and vtable +0x28 (release) on failure; native OSDictionary::withCapacity (0xfffffff007739fc4) is the same sequence without PAC and its adrp/add resolves to native OSDictionary::gMetaClass 0xfffffff00791ea90. Old size is 156 B (0xb271c64..0xb271cff)."
+    },
+    {
+      "original": "0xfffffe000b305928",
+      "original_size": 376,
+      "original_sha256": "cac3629c3d39bef7ed21b89322a0e11014ef22c1e4f820ecec3819d0a059d1a6",
+      "native_symbol": "__ZN9IOService16resourceMatchingEPKcP12OSDictionary",
+      "evidence": "v158: the v157 rebuild dropped the v156 map's calls pairing of this old address to native IOService::resourceMatching, making it stubbed again in AppleARMPlatform, AppleARMWatchdogTimer, apfs, IOCryptoAcceleratorFamily and AppleImage4. Old 0xb305928 calls old 0xb2a5360 (OSSymbol::withCString) and 0xb2a5104 (OSSymbol::withString); native 0xfffffff0077acbb4 calls OSSymbol::withCString 0xfffffff007759664 and OSSymbol::withString 0xfffffff0077594a8 and then OSDictionary::withCapacity. Old size 376 B."
+    },
+    {
+      "original": "0xfffffe000b305b14",
+      "original_size": 404,
+      "original_sha256": "47c9276767de58dca83949105d8427520c3a441b09f49709d851ada44b48ebe1",
+      "native_symbol": "__ZN9IOService16propertyMatchingEPK8OSSymbolPK8OSObjectP12OSDictionary",
+      "evidence": "v158: the v157 rebuild dropped the v156 map's calls pairing of this old address to native IOService::propertyMatching, making it stubbed again in AppleARMPlatform. Old 0xb305b14 starts by allocating an OSDictionary via OSDictionary::gMetaClass (old 0xfffffe000b7b0210) and then calls dictionary methods; native 0xfffffff0077acccc uses OSDictionary::withCapacity and the same method sequence. Old size 404 B."
+    },
+    {
+      "original": "0xfffffe000b3af984",
+      "original_size": 172,
+      "original_sha256": "163eb94f1592560d55aea880aa75084c0479ad947867afacd7264d891620faa2",
+      "native_symbol": "_IOBSDNameMatching",
+      "evidence": "v158: the v157 rebuild dropped the v156 map's calls pairing of this old address to native _IOBSDNameMatching, making it stubbed again in apfs. Old 0xb3af984 calls old 0xb304f2c (IOService::serviceMatching) then old 0xb2a5360 (OSSymbol::withCString); native 0xfffffff007817cec calls IOService::serviceMatching 0xfffffff0077ac63c then OSSymbol::withCString 0xfffffff007759664. Old size 172 B."
     }
   ],
   "data": [
