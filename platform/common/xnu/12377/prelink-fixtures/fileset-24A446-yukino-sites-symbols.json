@@ -2333,6 +2333,90 @@
       "original_sha256": "6f8245ab9b1f1177398837620d2eadcd371cbd1969f6c70065c19b9ef343dee7",
       "native_symbol": "__ZN8OSObjectC1EPK11OSMetaClass",
       "evidence": "v171 Ghidra disassembly: stock 0xfffffe000b29ba90 is byte-identical to the reviewed C2 constructor at 0xfffffe000b29ba64 (44 B, sha256 6f8245ab9b1f1177398837620d2eadcd371cbd1969f6c70065c19b9ef343dee7): bti c; mov w8,#1; str w8,[x0,#8]; PAC-sign the OSObject vptr 0xfffffe0007eb3fc8; str x16,[x0]; ret. The C1/C2 constructor pair is emitted together in both the stock and native kernels (native C2 0xfffffff007736928, C1 0xfffffff007736950); bind both so the complete-object entry does not turn into another soft stub once APFS construction proceeds past the v171 panic."
+    },
+    {
+      "original": "0xfffffe000b29b1c0",
+      "original_size": 160,
+      "original_sha256": "6fdda04d3cc648595ea0b562cd473e162cdcf6f8ff9c4bcb530342414955b8eb",
+      "native_symbol": "__ZNK8OSNumber9isEqualToEPK15OSMetaClassBase",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0x50 points to stock 0xfffffe000b29b1c0. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0x50 is __ZNK8OSNumber9isEqualToEPK15OSMetaClassBase at 0xfffffff007754d84. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b150",
+      "original_size": 112,
+      "original_sha256": "c26f76f6e76e4be8bfc621e032cc10774ca4a690fda637eefcff92b2caae97bd",
+      "native_symbol": "__ZN8OSNumber4freeEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0x80 points to stock 0xfffffe000b29b150. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0x80 is __ZN8OSNumber4freeEv at 0xfffffff0077549c8. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b120",
+      "original_size": 48,
+      "original_sha256": "c6989d94737206271b2fc9a21c4506ef365e711b7ff15d47fce83ee49f096c60",
+      "native_symbol": "__ZN8OSNumber4initEyj",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0x88 points to stock 0xfffffe000b29b120. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0x88 is __ZN8OSNumber4initEyj at 0xfffffff007754920. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b0b8",
+      "original_size": 104,
+      "original_sha256": "e118d000efca1a5eef46c27bc200a19af62ea80ee04557b719e0334f9023118b",
+      "native_symbol": "__ZN8OSNumber4initEPKcj",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0x90 points to stock 0xfffffe000b29b0b8. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0x90 is __ZN8OSNumber4initEPKcj at 0xfffffff007754984. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b0ac",
+      "original_size": 12,
+      "original_sha256": "07c5fc2f8e1bb5c562700ff4b6a42239028d68fb00635645161d97304664a79a",
+      "native_symbol": "__ZNK8OSNumber12numberOfBitsEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0x98 points to stock 0xfffffe000b29b0ac. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0x98 is __ZNK8OSNumber12numberOfBitsEv at 0xfffffff007754c10. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b098",
+      "original_size": 20,
+      "original_sha256": "4992f3b12cb9a5f0e46edc664d00231fb5dc5ba250b4a5f01145b14230c91212",
+      "native_symbol": "__ZNK8OSNumber13numberOfBytesEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xa0 points to stock 0xfffffe000b29b098. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xa0 is __ZNK8OSNumber13numberOfBytesEv at 0xfffffff007754c18. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b068",
+      "original_size": 48,
+      "original_sha256": "c4f087d65e6a0f898ab1113338bce54fed0d4e7766f5ccc329857558a6023add",
+      "native_symbol": "__ZNK8OSNumber17unsigned8BitValueEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xa8 points to stock 0xfffffe000b29b068. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xa8 is __ZNK8OSNumber17unsigned8BitValueEv at 0xfffffff007754c28. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b038",
+      "original_size": 48,
+      "original_sha256": "51e16dd843acfc9b7bd700028fcbdd9ac64327b1d7ce5bd14f7ed96fa41335fb",
+      "native_symbol": "__ZNK8OSNumber18unsigned16BitValueEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xb0 points to stock 0xfffffe000b29b038. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xb0 is __ZNK8OSNumber18unsigned16BitValueEv at 0xfffffff007754c54. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29b010",
+      "original_size": 40,
+      "original_sha256": "e89590cbf129953e7fb56de7e36cf861b227b653520bbdc326b9280e3f942634",
+      "native_symbol": "__ZNK8OSNumber18unsigned32BitValueEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xb8 points to stock 0xfffffe000b29b010. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xb8 is __ZNK8OSNumber18unsigned32BitValueEv at 0xfffffff007754c80. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29af68",
+      "original_size": 56,
+      "original_sha256": "e0028938f4075985e1588ee616d72fafc73d3d6c8f2b6cf931245977ab0dffc5",
+      "native_symbol": "__ZN8OSNumber8setValueEy",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xd0 points to stock 0xfffffe000b29af68. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xd0 is __ZN8OSNumber8setValueEy at 0xfffffff007754d0c. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29af00",
+      "original_size": 104,
+      "original_sha256": "6141b7c2968b3747e241cffbb008d4f37ed5c3e509318c6c9ee5581f471ca1ec",
+      "native_symbol": "__ZNK8OSNumber9isEqualToEPKS_",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xd8 points to stock 0xfffffe000b29af00. The adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, and OSNumber::getMetaClass at +0x48; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xd8 is __ZNK8OSNumber9isEqualToEPKS_ at 0xfffffff007754d40. This target was unpaired in the v172 map, and the vtable call from APFS 0xfffffe000a96a4e0(+0x88 vptr offset) reached the soft stub for OSNumber::initEyj; bind the inherited methods together so the remaining getter/free/dispatch slots do not become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b29afe8",
+      "original_size": 40,
+      "original_sha256": "65622fd6b59ef7cbc49b81e65d6b564859711a878272ba5a458c97d15309da1f",
+      "native_symbol": "__ZNK8OSNumber18unsigned64BitValueEv",
+      "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xc0 points to stock 0xfffffe000b29afe8. Adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, OSNumber::getMetaClass at +0x48, and the OSNumber init/getter/free family bound by the other v173 reviewed anchors; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xc0 is __ZNK8OSNumber18unsigned64BitValueEv at 0xfffffff007754ca4. This stock-kernel target was unpaired in the v172 map and is the final OSNumber vtable slot still redirected to _unixnu_fileset_unmapped after the first v173 refold; bind it so later 64-bit value reads cannot become soft stubs."
     }
   ],
   "data": [
