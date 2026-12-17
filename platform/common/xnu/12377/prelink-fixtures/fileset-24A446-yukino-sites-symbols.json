@@ -2319,6 +2319,20 @@
       "original_sha256": "1233600349aae03f2cbb59e914148ce96f9e6e99b3a9d935d88f43c051820a0b",
       "native_symbol": "__ZN5OSSet12withCapacityEj",
       "evidence": "v170 boot log 1143/1144: APFS sites 0xfffffff00a981cfc and 0xfffffff00a981d08 (same APFS function 0xfffffff00a981c94) each call thunk 0xfffffff00aa790f4 -> APFS GOT 0xfffffe0008437898 -> stock target 0xfffffe000b2a1bf0, called with x0=8 and the result stored at param_1+0xd0/+0xd8. This is the same OSSet::withCapacity(unsigned) target already named by fixture site 0xfffffe000837b738 in IOStorageFamily; the APFS GOT slot was not covered by that per-site binding. Stock function size is 156 B (0xb2a1bf0..0xb2a1c8b), matching the native __ZN5OSSet12withCapacityEj at prelinked 0xfffffff00b0976c4. v170 hit both as soft stubs returning NULL."
+    },
+    {
+      "original": "0xfffffe000b29ba64",
+      "original_size": 44,
+      "original_sha256": "6f8245ab9b1f1177398837620d2eadcd371cbd1969f6c70065c19b9ef343dee7",
+      "native_symbol": "__ZN8OSObjectC2EPK11OSMetaClass",
+      "evidence": "v171 boot log 1142/1144: APFS function 0xfffffe000a982220 allocates 0x18 bytes from kalloc-type 0xfffffe0008431438, then at 0xa982254 calls auth thunk 0xaa79144 (APFS GOT 0xfffffe00084378c0) with x0=object, x1=&apfs global metaclass 0xfffffe000b9bd288; the return address 0xa982258 is the reported YU site, and its soft stub returned x0=0 so str x16,[x0] at 0xa982270 data-aborted. Stock target 0xb29ba64 (44 B) is bti c; mov w8,#1; str w8,[x0,#8]; PAC-sign vptr 0xfffffe0007eb3fc8; str x16,[x0]; ret, i.e. OSObject::OSObject(const OSMetaClass *) (retainCount=1 plus vtable installed during construction, libkern/c++/OSObject.cpp:433). Native C2 is 0xfffffff007736928; the sibling at 0xfffffe000b29ba90 has identical bytes and is C1. This target was the only apfs stubbed holder at 0xfffffff00b29ba64 in the v171 prelink report."
+    },
+    {
+      "original": "0xfffffe000b29ba90",
+      "original_size": 44,
+      "original_sha256": "6f8245ab9b1f1177398837620d2eadcd371cbd1969f6c70065c19b9ef343dee7",
+      "native_symbol": "__ZN8OSObjectC1EPK11OSMetaClass",
+      "evidence": "v171 Ghidra disassembly: stock 0xfffffe000b29ba90 is byte-identical to the reviewed C2 constructor at 0xfffffe000b29ba64 (44 B, sha256 6f8245ab9b1f1177398837620d2eadcd371cbd1969f6c70065c19b9ef343dee7): bti c; mov w8,#1; str w8,[x0,#8]; PAC-sign the OSObject vptr 0xfffffe0007eb3fc8; str x16,[x0]; ret. The C1/C2 constructor pair is emitted together in both the stock and native kernels (native C2 0xfffffff007736928, C1 0xfffffff007736950); bind both so the complete-object entry does not turn into another soft stub once APFS construction proceeds past the v171 panic."
     }
   ],
   "data": [
