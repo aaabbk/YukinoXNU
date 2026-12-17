@@ -2291,6 +2291,20 @@
       "original_sha256": "2b614929faef27f16d179a45310a4333297c229bd2397ea89b2e8b8c534664b1",
       "native_symbol": "_IOSimpleLockFree",
       "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1123) YU at site 0xfffffff00a31f15c (x0=0xfffffff6262856b0 x1=0xfffffff6261c21c0). Ghidra: the containing function is the synchronous IOStorage::read wrapper at 0xa31f0ac; it allocates its lock with _IOSimpleLockAlloc at 0xa31f0e8, calls the read vtable method, waits through 0xa31f1dc, then at 0xa31f158 calls bl 0xfffffe000a321714 -> GOT slot 0xfffffe000837b628 (chained fixup 0x80110000042d123c) -> 0xfffffe000b2d523c. The target clears the lock, touches IOLockGroup, and releases it, matching native _IOSimpleLockFree. Soft 0 skips the free and leaks the lock. Stubbed once (IOStorageFamily). Old size 80 B (0xb2d523c..0xb2d528c)."
+    },
+    {
+      "original": "0xfffffe000b2e84ac",
+      "original_size": 1428,
+      "original_sha256": "882b7701f7cc6f365f91d83aa8f013736f645c9f9d77260fab2885c5fe907982",
+      "native_symbol": "__ZN9IOService6detachEPS_",
+      "evidence": "v169: the rebuilt kernel.macho (source commit 9f2850f with I/O trace logging) lost this calls-based match, so 0xb2e84ac reappeared in the v169 prelink stubbed set for 11 kexts (AppleARMPlatform, AppleARMWatchdogTimer, AppleEffaceableStorage, apfs, CoreAnalyticsFamily, IOCryptoAcceleratorFamily, IOReportFamily, IOSlowAdaptiveClockingFamily, IOStorageFamily, AppleImage4, Image4). The v168 map paired stock 0xb2e84ac to native 0xfffffff0077a0870 IOService::detach(IOService*) with how=calls; bind it as reviewed so the rebuilt kernel does not regress on this common import. Old size 1428 B (0xb2e84ac..0xb2e8a40)."
+    },
+    {
+      "original": "0xfffffe000adc6174",
+      "original_size": 116,
+      "original_sha256": "66f80637c6b08fff52ca79f86c1652936d28cabb04a4fca9d1e6877c56ddaa6a",
+      "native_symbol": "_vfs_unmountbyfsid",
+      "evidence": "v169: the rebuilt kernel.macho lost this calls-based match, so 0xadc6174 reappeared in the v169 prelink stubbed set for apfs. The v168 map paired stock 0xadc6174 to native 0xfffffff007387a0c _vfs_unmountbyfsid with how=calls; bind it as reviewed so the rebuilt kernel does not regress on this import. Old size 116 B (0xadc6174..0xadc61e8)."
     }
   ],
   "data": [
