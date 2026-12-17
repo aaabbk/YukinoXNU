@@ -653,6 +653,84 @@ yukino_io_media_is_whole(IOService *media)
     return whole != nullptr && whole->isTrue();
 }
 
+/* v176: the v175 boot reached a whole IOMedia but still reported
+ * identity_skip=1 and no IOStorageFamily stub was hit, so the BSD identity
+ * (BSD Major/Minor/Name) was never published by IOMediaBSDClient.  This dump
+ * separates the two candidate causes: the client never matched (class missing,
+ * IOBSD resource absent, no IOMediaBSDClient service) or it matched but did not
+ * publish the properties.  Output is bounded so the ring log stays small. */
+static unsigned g_yukino_media_identity_dumps;
+
+static const char *
+yukino_io_media_class_name(IOService *service)
+{
+    const OSMetaClass *meta = service ? service->getMetaClass() : nullptr;
+    const char *name = meta ? meta->getClassName() : nullptr;
+    return name ? name : "?";
+}
+
+static const char *
+yukino_io_media_string_property(IOService *service, const char *key)
+{
+    OSString *value = OSDynamicCast(OSString, service->getProperty(key));
+    const char *cstring = value ? value->getCStringNoCopy() : nullptr;
+    return (cstring && cstring[0]) ? cstring : "-";
+}
+
+static void
+yukino_io_media_dump_identity(IOService *media, unsigned waited)
+{
+    if (!media || g_yukino_media_identity_dumps >= 4) {
+        return;
+    }
+    g_yukino_media_identity_dumps++;
+
+    OSObject *majorObject = media->getProperty("BSD Major");
+    OSObject *minorObject = media->getProperty("BSD Minor");
+    OSObject *nameObject = media->getProperty("BSD Name");
+    OSNumber *major = OSDynamicCast(OSNumber, majorObject);
+    OSNumber *minor = OSDynamicCast(OSNumber, minorObject);
+    IOService *provider = media->getProvider();
+    unsigned depth = yukino_io_media_depth_to_device(media, (IOService *)g_yukino_media_device);
+
+    YMEDIA_LOG("find_whole: t=%u identity media=%p class=%s depth=%u provider=%s content=%s\n",
+               waited, media, yukino_io_media_class_name(media), depth,
+               yukino_io_media_class_name(provider),
+               yukino_io_media_string_property(media, "Content"));
+    YMEDIA_LOG("find_whole: t=%u identity bsd major=%p(%u) minor=%p(%u) name=%p(%s)\n",
+               waited, majorObject, major ? major->unsigned32BitValue() : 0,
+               minorObject, minor ? minor->unsigned32BitValue() : 0,
+               nameObject, yukino_io_media_string_property(media, "BSD Name"));
+
+    unsigned clients = 0;
+    unsigned attached = 0;
+    OSDictionary *matching = IOService::serviceMatching("IOMediaBSDClient");
+    OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
+    if (matching) matching->release();
+    if (iterator) {
+        while (OSObject *object = iterator->getNextObject()) {
+            IOService *client = OSDynamicCast(IOService, object);
+            if (!client) {
+                continue;
+            }
+            clients++;
+            if (client->getProvider() == media) {
+                attached++;
+            }
+        }
+        iterator->release();
+    }
+    const OSSymbol *clientSymbol = OSSymbol::withCString("IOMediaBSDClient");
+    const OSMetaClass *clientClass = clientSymbol
+        ? OSMetaClass::getMetaClassWithName(clientSymbol) : nullptr;
+    if (clientSymbol) clientSymbol->release();
+    IOService *resources = IOService::getResourceService();
+    OSObject *iobsd = resources ? resources->getProperty("IOBSD") : nullptr;
+    YMEDIA_LOG("find_whole: t=%u identity IOMediaBSDClient class=%p services=%u attached=%u"
+               " resources=%p IOBSD=%p\n",
+               waited, clientClass, clients, attached, resources, iobsd);
+}
+
 static bool
 yukino_io_media_find_whole(unsigned timeoutMs)
 {
@@ -688,6 +766,9 @@ yukino_io_media_find_whole(unsigned timeoutMs)
                 char name[sizeof(g_yukino_media_whole_name)];
                 if (!yukino_io_media_identity(media, &device, name, sizeof(name))) {
                     identitySkip++;
+                    if (identitySkip == 1 && (waited % 100U) == 0) {
+                        yukino_io_media_dump_identity(media, waited);
+                    }
                     continue;
                 }
                 g_yukino_media_whole_dev = device;
@@ -919,11 +1000,14 @@ yukino_io_media_rootdev(dev_t *device)
         YMEDIA_TRACE("rootdev: waiting for whole media\n");
         if (!yukino_io_media_find_whole(500)) {
             if (!g_yukino_media_whole_timeout_logged) {
-                unsigned media = 0, drivers = 0;
+                unsigned media = 0, drivers = 0, clients = 0;
                 yukino_io_media_count_services("IOMedia", &media);
                 yukino_io_media_count_services("IOBlockStorageDriver", &drivers);
-                YMEDIA_LOG("whole media did not appear within 500 ms (IOMedia=%u IOBlockStorageDriver=%u)\n",
-                           media, drivers);
+                yukino_io_media_count_services("IOMediaBSDClient", &clients);
+                IOService *resources = IOService::getResourceService();
+                OSObject *iobsd = resources ? resources->getProperty("IOBSD") : nullptr;
+                YMEDIA_LOG("whole media did not appear within 500 ms (IOMedia=%u IOBlockStorageDriver=%u IOMediaBSDClient=%u IOBSD=%p)\n",
+                           media, drivers, clients, iobsd);
                 yukino_bootlog_flush();
                 g_yukino_media_whole_timeout_logged = true;
             }

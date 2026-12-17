@@ -2445,6 +2445,20 @@
       "original_sha256": "b264641811def0a61dc4655e5e212ceedd749c29e3472992b0f57f58fff7d562",
       "native_symbol": "_IOLog",
       "evidence": "v174 matched _IOLog by calls (0xfffffe000b2d46a8 -> native 0xfffffff007793eb0); after v175 added the IOService::start reviewed anchor the calls propagation dropped it and it became a stub in eight kexts (AppleARMPlatform, AppleARMWatchdogTimer, apfs, CoreAnalyticsFamily, IOCryptoAcceleratorFamily, IOSlowAdaptiveClockingFamily, IOStorageFamily, AppleImage4). Pin it explicitly: stock body is pacibsp + stp x22/x21... + the same format-string dispatch as native _IOLog (identical except the PAC prologue)."
+    },
+    {
+      "original": "0xfffffe000b271f98",
+      "original_size": 56,
+      "original_sha256": "852b4cd7a1780f34944b80ee731a7bfde49c036075f0087303857b9fe98c4677",
+      "native_symbol": "__ZN12OSDictionary9setObjectEPKcRK11OSSharedPtrIK15OSMetaClassBaseE",
+      "evidence": "v175 boot 194757: YU sites 0xfffffff00a980ed8, 0xfffffff00a980f2c and 0xfffffff00a981240 (one hit each) inside APFS FUN_fffffe000a980d88 (container scheme start). Every hit follows bl 0xfffffe000aa78ff4, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437818; the slot's stock chained bind decodes to old target 0xfffffe000b271f98, listed as stubbed in apfs (single holder) in the v175 report. x0 is the OSDictionary built just before by OSDictionary::withCapacity(3) and x1 is one of the string constants 0xfffffe0007d7782a / 0xfffffe0007d7783e / 0xfffffe0007d77929 = 'Physical Block Size' / 'Logical Block Size' / 'EncryptionBlockSize'; the value comes from OSNumber::withNumber(...,32). Stock body (56 B, arm64e PAC): bti c; ldr x2,[x2]; ldr x16,[x0]; autda x16 with the vtable key; add x16,x16,#0x100; ldr x8,[x16]; blraa x16,x17 - i.e. dereference the OSSharedPtr argument and tail-call the virtual OSDictionary::setObject(const char*, const OSMetaClassBase*) at vtable slot +0x100. Native __ZN12OSDictionary9setObjectEPKcRK11OSSharedPtrIK15OSMetaClassBaseE at 0xfffffff00773a958 is the same 16-byte wrapper (ldr x2,[x2]; ldr x8,[x0]; ldr x3,[x8,#0x100]; blr x3); the next function starts at 0xfffffff00773a968. With the soft stub the dictionary stayed empty, so the container scheme published no block-size characteristics."
+    },
+    {
+      "original": "0xfffffe000abd2f94",
+      "original_size": 48,
+      "original_sha256": "38750e238d2a0333fbfd0bd711f6abda042c9478ce6d2b69432441c3686d5b36",
+      "native_symbol": "_lck_grp_attr_alloc_init",
+      "evidence": "v175 boot 194757: YU site 0xfffffff00a968a70 (single hit) at the end of APFS FUN_fffffe000a9689e0, the lock-group setup that references 'apfs-lock-group', 'apfs-lock-rw-group', 'apfs-lock-spin-group' and reads hw.ncpu. The call is bl 0xfffffe000aa79e94, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437f68; the slot's stock chained bind decodes to old target 0xfffffe000abd2f94, listed as stubbed in apfs (single holder) in the v175 report. Stock body (48 B): pacibsp; stp x29,x30,[sp,#-0x10]!; mov x29,sp; adrp x0,<lock group attr zone>; add x0,x0,#0x158; mov w1,#0; bl 0xfffffe000abce8c4 (the zone allocator); adrp x8,<lock group defaults>; ldr w8,[x8,#0xb0]; str w8,[x0]; ldp x29,x30,[sp],#0x10; retab. Native _lck_grp_attr_alloc_init at 0xfffffff007217194 is the same sequence without the PAC instructions (adrp x0; add; mov w1,#0; bl allocator; adrp x8; ldr w8,[x8,#0xb0]; str w8,[x0]; ret). The soft stub returned 0, so the lock group allocation was skipped and no further stubs were hit."
     }
   ],
   "data": [
