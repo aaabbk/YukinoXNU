@@ -758,6 +758,35 @@ yukino_io_media_dump_identity(IOService *media, unsigned waited)
         YMEDIA_LOG("find_whole: t=%u identity bsdclient globals anchors=%p minors=%p"
                    " major=%#x anchor_slots=%u minor_slots=%u\n",
                    waited, anchors, minors, majorID, anchorSlots, minorSlots);
+
+        /* v178: the slot counts alone cannot say which insert failed.  insert()
+         * grows the anchor table before it calls anchor->registerInterest(),
+         * and createNodes() zeroes the new slot again (anchors->remove) when a
+         * later step fails, so "count=2" covers both.  Read the anchor table's
+         * slot 0 (AnchorSlot {flags, anchor, key, notifier}, 0x20 bytes; the
+         * isAssigned bit is flags & 1, anchor at +8, key at +0x10) and the
+         * minor table's bucket pointer: MinorTable::insert() returns
+         * kInvalidMinorID without growing when buckets == 0. */
+        const void *anchorTable = nullptr;
+        const void *minorBuckets = nullptr;
+        unsigned anchor0Flags = 0;
+        const void *anchor0 = nullptr;
+        const void *key0 = nullptr;
+        if ((unsigned long)anchors >= 0xffffff0000000000UL) {
+            anchorTable = *(const void *const *)(const void *)anchors;
+            if ((unsigned long)anchorTable >= 0xffffff0000000000UL) {
+                anchor0Flags = *(const unsigned *)(const void *)anchorTable;
+                anchor0 = *(const void *const *)((const unsigned char *)anchorTable + 8);
+                key0 = *(const void *const *)((const unsigned char *)anchorTable + 0x10);
+            }
+        }
+        if ((unsigned long)minors >= 0xffffff0000000000UL) {
+            minorBuckets = *(const void *const *)(const void *)minors;
+        }
+        YMEDIA_LOG("find_whole: t=%u identity tables anchor_table=%p anchor0_flags=%#x"
+                   " anchor0=%p key0=%p provider=%p minor_buckets=%p\n",
+                   waited, anchorTable, anchor0Flags, anchor0, key0, provider,
+                   minorBuckets);
     }
 }
 

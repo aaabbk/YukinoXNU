@@ -2487,6 +2487,20 @@
       "original_sha256": "9a82bd6c02f8c6be07d72cb446cbd1d99295aeaa377c5b07ad919bd5518ae27b",
       "native_symbol": "_lck_grp_free",
       "evidence": "v176 boot 211205: YU sites 0xfffffff00a9ec564, 0xfffffff00a9ec578 and 0xfffffff00a9ec58c in APFS FUN_fffffe000a9ec530 (lock-group cleanup), one hit each for the three groups. All three calls are bl 0xfffffe000aa79eb4, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437f78; the slot's stock chained bind decodes to old target 0xfffffe000abd3050, listed as stubbed in apfs (single holder) in the v176 report. Stock body (116 B): pacibsp; stp x20,x19; stp x29,x30; ldr w8,[x0,#4]; tbz w8,#0x1f -> return; mov w8,#-1; ldaddl w8,w8,[x0]; cbz/cmp #1 -> destroy path; ldrh w1,[x0,#4]; ... i.e. lck_grp_deallocate inlined: lck_grp_attr_id at +4 with LCK_GRP_ATTR_ALLOCATED (0x80000000) in bit 31, os_ref_release on the refcount at +0 (lck_grp_t starts with os_ref_atomic_t lck_grp_refcnt, lock_group.h:173). Native _lck_grp_free at 0xfffffff007217354 has the same shape (ldr w8,[x0,#4]; tbz; os_ref_release; lck_grp_destroy)."
+    },
+    {
+      "original": "0xfffffe000abd4898",
+      "original_size": 172,
+      "original_sha256": "47ae7d091d7d89904bb14034f786d4d91c949074a91792fd34c53b12eb742339",
+      "native_symbol": "_lck_rw_alloc_init",
+      "evidence": "v177 boot 223033: two YU at site 0xfffffff00a968c1c in APFS FUN_fffffe000a9689e0 (lock-group setup, same function as _lck_attr_alloc_init); the call is bl 0xfffffe000aa79f14, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437fa8; the slot's stock chained bind decodes to 0xfffffe000abd4898, listed as stubbed with a single apfs holder in the v177 report. The caller has just built 'apfs-lock-group' 0x7d8e8ff, 'apfs-lock-rw-group' 0x7d8e90f and 'apfs-lock-spin-group' 0x7d8e922 (lck_grp_alloc_init 0xabd3000 three times) plus the lck_attr from _lck_attr_alloc_init, reads hw.ncpu (0x7d8e98b, default 4), allocates ncpu*2 pointers (the vnoflush hash) and stores each call result: 0xaa79f14(grp at +0x590 = the rw group, attr at +0x580). Stock body (172 B): zalloc from kalloc view 0xfffffe0007efa258 with count 4, default attr 0xfffffe0007de60f8, tests attr bits 0x10000/0x20000 to build 0x2|0x40 (native: lsr #16 /and 2 and 0x40), writes the same lck_rw_t header (d0 from 0xfffffe000700dae8, type bytes at +8/+0xa, 0 at +0xc) and inlines lck_grp_reference at grp+0x14; byte-for-byte the same shape as native _lck_rw_alloc_init (0xfffffff00721c8f0). A rw lock factory, not the mutex one."
+    },
+    {
+      "original": "0xfffffe000b12f50c",
+      "original_size": 80,
+      "original_sha256": "2eecec14605533c5a63f0f5b05d22781e780f7cf00c94f75e8868a234b06cd08",
+      "native_symbol": "_microuptime",
+      "evidence": "v177 boot 223033: YU at site 0xfffffff00aa4913c in APFS FUN_fffffe000aa48f40 (apfs_obj_mem_mgr init; strings 0x7da6646 = hw.memsize and 0x7da66a4 = apfs_obj_mem_mgr); the call at 0xfffffe000aa49138 is bl 0xfffffe000aa7a124, whose stub loads GOT slot 0xfffffe00084380b0 and the slot's stock bind decodes to 0xfffffe000b12f50c (not stubbed). The caller zeroes a 16-byte local and passes its address in x0, then keeps the first 8 bytes as the manager's +0x68 field. Stock body (80 B): reads the non-speculative timebase (mrs s3_4_c15_c10_6 = KERNEL_CNTVCTSS_EL0, retrying while tpidr_el1[0x1b8]->[0x58] changes, plus that base), divides by the two 32-bit words of the timebase info pair at 0xfffffe000b710000 (udiv / msub / udiv) and writes tv_sec (8 B) at [x0] and tv_usec (4 B) at [x0+8]. That is native _microuptime (0xfffffff007641cbc), which stores tv_sec/tv_usec from clock_get_system_microtime; other call sites in the stock image are _buf_biodone, _soflow_get_flow and _add_fsevent, same timestamp usage."
     }
   ],
   "data": [
@@ -2618,6 +2632,24 @@
         "com.apple.iokit.IOCryptoAcceleratorFamily": 1,
         "com.apple.iokit.IOStorageFamily": 1
       }
+    },
+    {
+      "original": "0xfffffe000b7b2e40",
+      "native_symbol": "_gIOGeneralInterest",
+      "addend": 0,
+      "evidence": "v177: IOStorageFamily unresolved closure pointer (report missing 0xfffffff00b7b2e40 x1), i.e. the kext GOT slot 0xfffffe000837ba78 still holds the stock chain target. AnchorTable::insert 0xfffffe000a318678 calls IOService::registerInterest at 0xfffffe000a318758: adrp x8,0xfffffe000837b000; ldr x8,[x8,#0xa78]; ldr x1,[x8] -> typeOfInterest. IOService.cpp registerInterestForNotifier only accepts the five gIO*Interest symbols (typeOfInterest != gIOGeneralInterest && ... -> kIOReturnBadArgument) and IOMediaBSDClient.cpp passes gIOGeneralInterest, so this variable is gIOGeneralInterest. Unmatched, the value read is the stock (never-initialized) BSS word 0, registerInterest returns 0, anchors->insert fails and createNodes aborts before the minor table - the v177 anchor_slots=2 / minor_slots=0 observation."
+    },
+    {
+      "original": "0xfffffe000b7b1750",
+      "native_symbol": "__ZN18IOMemoryDescriptor10gMetaClassE",
+      "addend": 0,
+      "evidence": "v177: IOStorageFamily unresolved closure pointer (0xfffffff00b7b1750 x2). IODeblocker's constructor 0xfffffe000a30df1c (class name string 0x7a1782c = IODeblocker) calls OSMetaClass::OSMetaClass(this, 'IODeblocker', third, 0x148) with the superclass metaclass loaded from GOT slot 0xfffffe000837ba00; that slot's stock chain target decodes to 0xfffffe000b7b1750. Apple IOStorageFamily source declares 'class IODeblocker : public IOMemoryDescriptor' (and IOBreaker : public IOSubMemoryDescriptor), so this metaclass is IOMemoryDescriptor's: native __ZN18IOMemoryDescriptor10gMetaClassE at 0xfffffff0079243f8."
+    },
+    {
+      "original": "0xfffffe000b7b1728",
+      "native_symbol": "__ZN21IOSubMemoryDescriptor10gMetaClassE",
+      "addend": 0,
+      "evidence": "v177: IOStorageFamily unresolved closure pointer (0xfffffff00b7b1728 x2). IOBreaker's constructor 0xfffffe000a30f52c (class name string 0x7a17873 = IOBreaker) calls OSMetaClass::OSMetaClass(this, 'IOBreaker', third, 0x118) with the superclass metaclass loaded from GOT slot 0xfffffe000837ba10, whose stock target decodes to 0xfffffe000b7b1728. Apple IOStorageFamily declares 'class IOBreaker : public IOSubMemoryDescriptor', so this is IOSubMemoryDescriptor's metaclass: native __ZN21IOSubMemoryDescriptor10gMetaClassE at 0xfffffff007924500."
     }
   ]
 }
