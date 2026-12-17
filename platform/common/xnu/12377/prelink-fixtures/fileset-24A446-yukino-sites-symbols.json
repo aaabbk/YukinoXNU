@@ -2228,6 +2228,41 @@
       "original_sha256": "4bfbedbfb6f2beaef0f9cc401c238de41e9ea869c4f453649bbe429d8e9d8edc",
       "native_symbol": "__ZN24IOBufferMemoryDescriptor12withCapacityEmjb",
       "evidence": "v167: v166 log (xnu-boot-20261217-062955.log:1119-1121) has three YU at sites 0xfffffff00a313574, 0xfffffff00a311460 and 0xfffffff00a308710, all with x0=0x1000 x1=0x1; each stock call at site-4 is bl 0xfffffe000a321914 -> GOT slot 0xfffffe000837b728 -> stock chained fixup 0x80110000043354a4 -> 0xfffffe000b3394a4. Ghidra: the containing functions are IOGUIDPartitionScheme::scan (0xfffffe000a313470), IOFDiskPartitionScheme::scan (0xfffffe000a311380) and IOApplePartitionScheme::scan (0xfffffe000a308628); source IOGUIDPartitionScheme.cpp:369, IOFDiskPartitionScheme.cpp:333 and IOApplePartitionScheme.cpp:327 are all IOBufferMemoryDescriptor::withCapacity(bufferSize, kIODirectionIn), with x0=4096 and x1=1. Old 0xb3394a4 allocates through global metaClass slot 0xfffffe000b7b2b78 (+0x68) and calls the instance vtable +0x128 with (kernel_task, direction|kIOMemoryPhysicallyContiguous=0x10 when contig, capacity, contig?capacity:1, 0), matching IOBufferMemoryDescriptor::withCapacity(vm_size_t, IODirection, bool) at iokit/Kernel/IOBufferMemoryDescriptor.cpp:625-633 (withOptions inlined). Soft 0 makes withCapacity return NULL, so all three partition-scheme scans go to scanErr. Stubbed in five kexts in the v166 report (com.apple.filesystems.apfs, com.apple.iokit.IOCryptoAcceleratorFamily, com.apple.iokit.IOStorageFamily, com.apple.security.AppleImage4, com.apple.security.Image4). Old size 212 B (0xb3394a4..0xb339578)."
+    },
+    {
+      "original": "0xfffffe000ad517b8",
+      "original_size": 60,
+      "original_sha256": "761c0576aebb7f31b0ce201035848df01bf04f3ed7d28c155e4a31104135d30b",
+      "native_symbol": "_lck_spin_lock",
+      "evidence": "v168: v167 log (xnu-boot-20261217-073757.log:1119) YU at site 0xfffffff00a30ab1c (x0=0xfffffff51a9a6530 x1=0); the stock call at 0xa30ab18 is bl 0xfffffe000a321724 -> GOT slot 0xfffffe000837b630 (chained fixup 0x8011000003d4d7b8) -> 0xfffffe000ad517b8. Ghidra: the containing function is IOBlockStorageDriver::allocateContext (0xfffffe000a30aaf8), whose source IOBlockStorageDriver.cpp:648 calls IOSimpleLockLock(_contextsLock); stock compiles this to lck_spin_lock. Old 0xad517b8 is the 60-byte lock-acquire routine using the per-CPU preemption count at tpidr_el1+0x1c0, matching native _lck_spin_lock 0xfffffff007335388 (IOSimpleLockLock alias). Soft 0 turns the lock into a no-op. Stubbed in five kexts in the v167 report (AppleARMPlatform, AppleARMWatchdogTimer, apfs, IOStorageFamily, AppleImage4). Old size 60 B (0xad517b8..0xad517f4)."
+    },
+    {
+      "original": "0xfffffe000ad51840",
+      "original_size": 8,
+      "original_sha256": "a93386f4f9c725d467c314a0283db14ee64622827c57445edbdcad23ece43eaa",
+      "native_symbol": "_lck_spin_unlock",
+      "evidence": "v168: v167 log (xnu-boot-20261217-073757.log:1120) YU at site 0xfffffff00a30ab70 (x0=0xfffffff51a9a6530 x1=0xfffffff51aa2e1c0); the stock call at 0xa30ab6c is bl 0xfffffe000a321734 -> GOT slot 0xfffffe000837b638 (chained fixup 0x8011000003d4d840) -> 0xfffffe000ad51840. Ghidra: the containing function is IOBlockStorageDriver::allocateContext (0xfffffe000a30aaf8), whose source IOBlockStorageDriver.cpp:658 calls IOSimpleLockUnlock(_contextsLock); stock compiles this to lck_spin_unlock. Old 0xad51840 is an 8-byte thunk to 0xabd9724, which clears the lock and decrements the per-CPU preemption count at tpidr_el1+0x1c0 and restores DAIF, matching native _lck_spin_unlock 0xfffffff0073353a8 (IOSimpleLockUnlock alias). Soft 0 makes the unlock a no-op. Stubbed in five kexts in the v167 report (AppleARMPlatform, AppleARMWatchdogTimer, apfs, IOStorageFamily, AppleImage4). Old size 8 B (0xad51840..0xad51848)."
+    },
+    {
+      "original": "0xfffffe000b3b7b84",
+      "original_size": 248,
+      "original_sha256": "5f8e3b5a0a5b624fa97f02cd35747c078aac7ebf273e8a88ff1b6a9c5d27c079",
+      "native_symbol": "__ZN19IOPerfControlClient15copyWorkContextEv",
+      "evidence": "v168: v167 log (xnu-boot-20261217-073757.log:1121) YU at site 0xfffffff00a30ab94 (x0=0xfffffff51a9cb180 x1=0x80); the stock call at 0xa30ab90 is bl 0xfffffe000a3218a4 -> GOT slot 0xfffffe000837b6f0 (chained fixup 0x80110000043b3b84) -> 0xfffffe000b3b7b84. Ghidra: the containing function is IOBlockStorageDriver::allocateContext (0xfffffe000a30aaf8), whose source IOBlockStorageDriver.cpp:666 calls _perfControlClient->copyWorkContext(); x0 is non-NULL because the v166 copyClient binding populated _perfControlClient. Old 0xb3b7b84 allocates a 0x50-byte work-context object, installs vtable 0xfffffe0007ef45d0, calls vtable+0x68 and releases it on failure, matching IOPerfControlClient::copyWorkContext() at 0xfffffff00781cda8. Soft 0 returns NULL, leaving context->perfControlContext NULL. Stubbed once (IOStorageFamily). Old size 248 B (0xb3b7b84..0xb3b7c7c)."
+    },
+    {
+      "original": "0xfffffe000ab84524",
+      "original_size": 52,
+      "original_sha256": "964bde8ab9402cea559d37b4392e351f2ce9065ecd5d9339d68ed93421373201",
+      "native_symbol": "_clock_get_uptime",
+      "evidence": "v168: v167 log (xnu-boot-20261217-073757.log:1123) YU at site 0xfffffff00a31062c (x0=0xfffffff51a9ca950 x1=0x2); the stock call at 0xa310628 is bl 0xfffffe000a321bf4 -> GOT slot 0xfffffe000837b898 (chained fixup 0x8011000003b80524) -> 0xfffffe000ab84524. Ghidra: the containing function is IOBlockStorageDriver::prepareRequest (0xfffffe000a3104e0), whose source IOBlockStorageDriver.cpp:3558 calls clock_get_uptime(&context->timeStart). Old 0xab84524 reads CNTVCT_EL0 in a per-CPU generation loop and writes counter+offset, matching native _clock_get_uptime 0xfffffff0071fffec. Soft 0 leaves timeStart unwritten. Stubbed in two kexts in the v167 report (AppleARMPlatform, IOStorageFamily). Old size 52 B (0xab84524..0xab84558)."
+    },
+    {
+      "original": "0xfffffe000ab8d024",
+      "original_size": 20,
+      "original_sha256": "e95b72250be8d296b8c8be2a5d1453eec61a597be285a5c055c27e90073753f4",
+      "native_symbol": "_io_rate_update",
+      "evidence": "v168: v167 log (xnu-boot-20261217-073757.log:1124) YU at site 0xfffffff00a30c604 (x0=0x1 x1=0x1); the stock call at 0xa30c600 is bl 0xfffffe000a321c84 -> GOT slot 0xfffffe000837b8e0 (chained fixup 0x8011000003b89024) -> 0xfffffe000ab8d024. Ghidra: the containing function is IOBlockStorageDriver::executeRequest (0xfffffe000a30c4e4), whose source IOBlockStorageDriver.cpp:1221-1223 calls io_rate_update in the read path. Old 0xab8d024 is a 20-byte thunk through io_rate_update_cb (PTR_DAT_0xb7140a8), matching native _io_rate_update 0xfffffff007206e48; the caller ignores its return value. Soft 0 is non-fatal at this call site. Stubbed once (IOStorageFamily). Old size 20 B (0xab8d024..0xab8d038)."
     }
   ],
   "data": [
