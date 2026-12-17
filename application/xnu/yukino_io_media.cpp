@@ -665,16 +665,29 @@ yukino_io_media_find_whole(unsigned timeoutMs)
         OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
         if (matching) matching->release();
         bool found = false;
+        unsigned total = 0;
+        unsigned whole = 0;
+        unsigned depthSkip = 0;
+        unsigned identitySkip = 0;
         if (iterator) {
             while (OSObject *object = iterator->getNextObject()) {
                 IOService *media = OSDynamicCast(IOService, object);
-                if (!media || !yukino_io_media_is_whole(media) ||
-                    yukino_io_media_depth_to_device(media, (IOService *)g_yukino_media_device) > 2) {
+                if (!media) {
+                    continue;
+                }
+                total++;
+                if (!yukino_io_media_is_whole(media)) {
+                    continue;
+                }
+                whole++;
+                if (yukino_io_media_depth_to_device(media, (IOService *)g_yukino_media_device) > 2) {
+                    depthSkip++;
                     continue;
                 }
                 dev_t device = 0;
                 char name[sizeof(g_yukino_media_whole_name)];
                 if (!yukino_io_media_identity(media, &device, name, sizeof(name))) {
+                    identitySkip++;
                     continue;
                 }
                 g_yukino_media_whole_dev = device;
@@ -686,8 +699,8 @@ yukino_io_media_find_whole(unsigned timeoutMs)
             iterator->release();
         }
         if ((waited % 100U) == 0) {
-            YMEDIA_TRACE("find_whole: t=%u scan end found=%d\n",
-                         waited, found ? 1 : 0);
+            YMEDIA_TRACE("find_whole: t=%u scan end found=%d total=%u whole=%u depth_skip=%u identity_skip=%u\n",
+                         waited, found ? 1 : 0, total, whole, depthSkip, identitySkip);
         }
         if (found) {
             YMEDIA_TRACE("whole media ready: %s dev=0x%x\n",

@@ -2305,6 +2305,20 @@
       "original_sha256": "66f80637c6b08fff52ca79f86c1652936d28cabb04a4fca9d1e6877c56ddaa6a",
       "native_symbol": "_vfs_unmountbyfsid",
       "evidence": "v169: the rebuilt kernel.macho lost this calls-based match, so 0xadc6174 reappeared in the v169 prelink stubbed set for apfs. The v168 map paired stock 0xadc6174 to native 0xfffffff007387a0c _vfs_unmountbyfsid with how=calls; bind it as reviewed so the rebuilt kernel does not regress on this import. Old size 116 B (0xadc6174..0xadc61e8)."
+    },
+    {
+      "original": "0xfffffe000b2af9b4",
+      "original_size": 12,
+      "original_sha256": "b50fe8a1f6bf8076998832a62b68f8eeaa6a572fb9b0f229eb0e6f7ac7e2ac58",
+      "native_symbol": "_uuid_clear",
+      "evidence": "v170 boot log 1141: APFS site 0xfffffff00a981cdc in function 0xfffffff00a981c94 calls thunk 0xfffffff00aa7a804 -> APFS GOT 0xfffffe0008438420 -> stock target 0xfffffe000b2af9b4. Stock body is bti c; stp xzr,xzr,[x0]; ret, immediately followed by uuid_compare (mov w2,#0x10; b memcmp) and uuid_copy (ldr q0,[x1]; str q0,[x0]), which is the UUID helper trio in libkern/uuid/uuid.c. Native _uuid_clear at prelinked 0xfffffff00b0a3a1c has the same body and is followed by _uuid_compare and _uuid_copy. Caller passes param_1+0x98 (x0=0xfffffff5d19547d8), so this is the APFS 16-byte UUID clear that was previously a soft no-op."
+    },
+    {
+      "original": "0xfffffe000b2a1bf0",
+      "original_size": 156,
+      "original_sha256": "1233600349aae03f2cbb59e914148ce96f9e6e99b3a9d935d88f43c051820a0b",
+      "native_symbol": "__ZN5OSSet12withCapacityEj",
+      "evidence": "v170 boot log 1143/1144: APFS sites 0xfffffff00a981cfc and 0xfffffff00a981d08 (same APFS function 0xfffffff00a981c94) each call thunk 0xfffffff00aa790f4 -> APFS GOT 0xfffffe0008437898 -> stock target 0xfffffe000b2a1bf0, called with x0=8 and the result stored at param_1+0xd0/+0xd8. This is the same OSSet::withCapacity(unsigned) target already named by fixture site 0xfffffe000837b738 in IOStorageFamily; the APFS GOT slot was not covered by that per-site binding. Stock function size is 156 B (0xb2a1bf0..0xb2a1c8b), matching the native __ZN5OSSet12withCapacityEj at prelinked 0xfffffff00b0976c4. v170 hit both as soft stubs returning NULL."
     }
   ],
   "data": [
