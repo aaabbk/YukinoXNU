@@ -2417,6 +2417,34 @@
       "original_sha256": "65622fd6b59ef7cbc49b81e65d6b564859711a878272ba5a458c97d15309da1f",
       "native_symbol": "__ZNK8OSNumber18unsigned64BitValueEv",
       "evidence": "v172 boot 144021: APFS OSNumber class vtable 0xfffffe000842d8d0 slot +0xc0 points to stock 0xfffffe000b29afe8. Adjacent slots align with native __ZTV8OSNumber (0xfffffff0071679d0), including reviewed OSObject methods at +0x20..+0x38, OSNumber::serialize at +0x40, OSNumber::getMetaClass at +0x48, and the OSNumber init/getter/free family bound by the other v173 reviewed anchors; exclude the four APFS overrides at +0x10/+0x18/+0x40/+0xc8. Native slot +0xc0 is __ZNK8OSNumber18unsigned64BitValueEv at 0xfffffff007754ca4. This stock-kernel target was unpaired in the v172 map and is the final OSNumber vtable slot still redirected to _unixnu_fileset_unmapped after the first v173 refold; bind it so later 64-bit value reads cannot become soft stubs."
+    },
+    {
+      "original": "0xfffffe000b2af9cc",
+      "original_size": 16,
+      "original_sha256": "a80496f17e576dc4bc6f97dca9ff6ac148d8a25c159d8ccb2ded7c03cccee1f4",
+      "native_symbol": "_uuid_copy",
+      "evidence": "v174 boot 174855: YU site 0xfffffff00a981b5c after the APFS __auth_stubs entry 0xfffffff00aa7a824 loads APFS __auth_got slot 0xfffffe0008438430; its stock chained fixup 0x8011000003b42aa4 decodes to old target 0xfffffe000b2af9cc, listed as stubbed in apfs in the v174 report. Stock body is bti c; ldr q0,[x1]; str q0,[x0]; ret (16-byte copy); the caller copies the APFS container superblock's 16-byte UUID (superblock+0x48) into the scheme field at +0x98 after the NXSB magic check (0x4253584e). Native _uuid_copy at 0xfffffff007763a2c has the identical body; the soft stub left the container UUID zero."
+    },
+    {
+      "original": "0xfffffe000b29babc",
+      "original_size": 16,
+      "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+      "native_symbol": "__ZN15OSMetaClassBaseD2Ev",
+      "evidence": "v174 boot 174855: YU site 0xfffffff00a9821ec (4 hits) after the APFS __auth_stubs entry 0xfffffff00aa79154 loads APFS __got slot 0xfffffe00084378c8; its stock chained fixup 0x8011000004297abc decodes to old target 0xfffffe000b29babc, listed as stubbed in apfs in the v174 report. Stock body is bti c; movn x8,#0; str x8,[x0]; ret (writes -1 to [x0]). The caller FUN_fffffe000a9821d0 is the APFS OSNumber-class vtable 0xfffffe000842d8d0 slot +0x8 and then tail-calls OSObject::typed_operator_delete (0xfffffe000b268c20) with (0xfffffe0008431438, this, 0x18), i.e. OSMetaClassBase's destructor poisoning mMetaClass before delete. Native __ZN15OSMetaClassBaseD2Ev at 0xfffffff00773476c has the identical body."
+    },
+    {
+      "original": "0xfffffe000b2f08f8",
+      "original_size": 212,
+      "original_sha256": "a73f298376342caedeef7f6ea2ddc920bd12ea2f39fabaa2f2b7a3f69ddec43a",
+      "native_symbol": "__ZN9IOService5startEPS_",
+      "evidence": "v174 boot 174855: YU site 0xfffffff00a980de8 in the APFS container-scheme start FUN_fffffe000a980d88. It loads APFS GOT 0xfffffe0008438940 -> stock IOStorage-family vtable 0xfffffe000837a558 and calls slot +0x2c0, whose stock target 0xfffffe000b2f08f8 is listed as stubbed in apfs and IOStorageFamily (5 holders) in the v174 report. The slot aligns with native __ZTV9IOService (0xfffffff007169f20): +0x2c0 is __ZN9IOService5startEPS_ and +0x2c8 is IOService::stop in both; the stock body contains the MAC start check string '%s (%s): FAILED MAC check in ::start()' (0xfffffe00070c15a2) and returns iokit_check_start's result. Soft 0 makes the scheme take the failure branch and log 'start:942: APFS container scheme failed to start'. Native IOService::start at 0xfffffff00779fee4 returns true, which is the correct base start for this kernel."
+    },
+    {
+      "original": "0xfffffe000b2d46a8",
+      "original_size": 280,
+      "original_sha256": "b264641811def0a61dc4655e5e212ceedd749c29e3472992b0f57f58fff7d562",
+      "native_symbol": "_IOLog",
+      "evidence": "v174 matched _IOLog by calls (0xfffffe000b2d46a8 -> native 0xfffffff007793eb0); after v175 added the IOService::start reviewed anchor the calls propagation dropped it and it became a stub in eight kexts (AppleARMPlatform, AppleARMWatchdogTimer, apfs, CoreAnalyticsFamily, IOCryptoAcceleratorFamily, IOSlowAdaptiveClockingFamily, IOStorageFamily, AppleImage4). Pin it explicitly: stock body is pacibsp + stp x22/x21... + the same format-string dispatch as native _IOLog (identical except the PAC prologue)."
     }
   ],
   "data": [
