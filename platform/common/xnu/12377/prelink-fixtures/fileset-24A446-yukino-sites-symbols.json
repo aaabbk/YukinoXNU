@@ -2459,6 +2459,34 @@
       "original_sha256": "38750e238d2a0333fbfd0bd711f6abda042c9478ce6d2b69432441c3686d5b36",
       "native_symbol": "_lck_grp_attr_alloc_init",
       "evidence": "v175 boot 194757: YU site 0xfffffff00a968a70 (single hit) at the end of APFS FUN_fffffe000a9689e0, the lock-group setup that references 'apfs-lock-group', 'apfs-lock-rw-group', 'apfs-lock-spin-group' and reads hw.ncpu. The call is bl 0xfffffe000aa79e94, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437f68; the slot's stock chained bind decodes to old target 0xfffffe000abd2f94, listed as stubbed in apfs (single holder) in the v175 report. Stock body (48 B): pacibsp; stp x29,x30,[sp,#-0x10]!; mov x29,sp; adrp x0,<lock group attr zone>; add x0,x0,#0x158; mov w1,#0; bl 0xfffffe000abce8c4 (the zone allocator); adrp x8,<lock group defaults>; ldr w8,[x8,#0xb0]; str w8,[x0]; ldp x29,x30,[sp],#0x10; retab. Native _lck_grp_attr_alloc_init at 0xfffffff007217194 is the same sequence without the PAC instructions (adrp x0; add; mov w1,#0; bl allocator; adrp x8; ldr w8,[x8,#0xb0]; str w8,[x0]; ret). The soft stub returned 0, so the lock group allocation was skipped and no further stubs were hit."
+    },
+    {
+      "original": "0xfffffe000abd3158",
+      "original_size": 48,
+      "original_sha256": "e835654985bbf236362c41580e3ef2ec06734fe3f0a57345254d6627cdc547b3",
+      "native_symbol": "_lck_attr_alloc_init",
+      "evidence": "v176 boot 211205: YU site 0xfffffff00a968a8c in APFS FUN_fffffe000a9689e0 (lock-group init). The call is bl 0xfffffe000aa79e64, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437f50; the slot's stock chained bind decodes to old target 0xfffffe000abd3158, listed as stubbed in apfs (single holder) in the v176 report. Stock body (48 B): pacibsp; stp x29,x30,[sp,#-0x10]!; mov x29,sp; adrp x0,<zone>; add x0,x0,#0x1d8; mov w1,#0; bl 0xfffffe000abce8c4 (the zone allocator); adrp x8,<defaults>; ldr w8,[x8,#0xf8]; str w8,[x0]; ldp; retab - allocate a lock attribute and copy the default into it. Native _lck_attr_alloc_init at 0xfffffff0072177b0 is the same sequence without the PAC instructions (adrp x0; add x0,x0,#0x668; mov w1,#0; bl allocator; adrp x8; ldr w8,[x8,#0xf4]; str w8,[x0]; ret). The soft stub returned 0, so the caller's sanity check on attr/lck_attr/three groups failed, the lock-group init aborted and its cleanup called _lck_grp_attr_free and _lck_grp_free."
+    },
+    {
+      "original": "0xfffffe000abd3198",
+      "original_size": 20,
+      "original_sha256": "c803da470da32790b437a04f5138dfa32fba5ef728dac2c2804d88a68f471130",
+      "native_symbol": "_lck_attr_free",
+      "evidence": "v176 boot 211205: not hit yet, but the same APFS lock-group cleanup FUN_fffffe000a9ec530 calls it through __auth_stubs 0xfffffe000aa79e74 (APFS GOT 0xfffffe0008437f58 -> stock 0xfffffe000abd3198, stubbed in apfs, single holder) whenever the lck_attr pointer is non-zero; pin it now so the next boot's cleanup path does not stall there. Stock body (20 B): bti c; mov x1,x0; adrp x0,<zone>; add x0,x0,#0x1d8; b 0xfffffe000ac47530 - the same zone (#0x1d8) that _lck_attr_alloc_init allocates from, i.e. the attribute free wrapper. Native _lck_attr_free at 0xfffffff007217800 is the identical wrapper (mov x1,x0; adrp x0; add x0,x0,#0x668; b <free>)."
+    },
+    {
+      "original": "0xfffffe000abd2fec",
+      "original_size": 20,
+      "original_sha256": "2d06b2c5e09ad970314da3c1a17498ea544995bc579b0839fe59b8a065b68542",
+      "native_symbol": "_lck_grp_attr_free",
+      "evidence": "v176 boot 211205: YU site 0xfffffff00a9ec550 in APFS FUN_fffffe000a9ec530 (lock-group cleanup), single hit. The call is bl 0xfffffe000aa79ea4, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437f70; the slot's stock chained bind decodes to old target 0xfffffe000abd2fec, listed as stubbed in apfs (single holder) in the v176 report. Stock body (20 B): bti c; mov x1,x0; adrp x0,<zone>; add x0,x0,#0x158; b 0xfffffe000ac47530 - the attribute-zone free wrapper; zone #0x158 is the one _lck_grp_attr_alloc_init (0xfffffe000abd2f94) allocates from. Native _lck_grp_attr_free at 0xfffffff0072171e0 is the identical wrapper (mov x1,x0; adrp x0; add x0,x0,#0x5f8; b <free>)."
+    },
+    {
+      "original": "0xfffffe000abd3050",
+      "original_size": 116,
+      "original_sha256": "9a82bd6c02f8c6be07d72cb446cbd1d99295aeaa377c5b07ad919bd5518ae27b",
+      "native_symbol": "_lck_grp_free",
+      "evidence": "v176 boot 211205: YU sites 0xfffffff00a9ec564, 0xfffffff00a9ec578 and 0xfffffff00a9ec58c in APFS FUN_fffffe000a9ec530 (lock-group cleanup), one hit each for the three groups. All three calls are bl 0xfffffe000aa79eb4, the APFS __auth_stubs entry that loads APFS GOT slot 0xfffffe0008437f78; the slot's stock chained bind decodes to old target 0xfffffe000abd3050, listed as stubbed in apfs (single holder) in the v176 report. Stock body (116 B): pacibsp; stp x20,x19; stp x29,x30; ldr w8,[x0,#4]; tbz w8,#0x1f -> return; mov w8,#-1; ldaddl w8,w8,[x0]; cbz/cmp #1 -> destroy path; ldrh w1,[x0,#4]; ... i.e. lck_grp_deallocate inlined: lck_grp_attr_id at +4 with LCK_GRP_ATTR_ALLOCATED (0x80000000) in bit 31, os_ref_release on the refcount at +0 (lck_grp_t starts with os_ref_atomic_t lck_grp_refcnt, lock_group.h:173). Native _lck_grp_free at 0xfffffff007217354 has the same shape (ldr w8,[x0,#4]; tbz; os_ref_release; lck_grp_destroy)."
     }
   ],
   "data": [

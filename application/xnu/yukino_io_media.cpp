@@ -693,10 +693,12 @@ yukino_io_media_dump_identity(IOService *media, unsigned waited)
     IOService *provider = media->getProvider();
     unsigned depth = yukino_io_media_depth_to_device(media, (IOService *)g_yukino_media_device);
 
-    YMEDIA_LOG("find_whole: t=%u identity media=%p class=%s depth=%u provider=%s content=%s\n",
+    YMEDIA_LOG("find_whole: t=%u identity media=%p class=%s depth=%u provider=%s content=%s"
+               " content_hint=%s\n",
                waited, media, yukino_io_media_class_name(media), depth,
                yukino_io_media_class_name(provider),
-               yukino_io_media_string_property(media, "Content"));
+               yukino_io_media_string_property(media, "Content"),
+               yukino_io_media_string_property(media, "Content Hint"));
     YMEDIA_LOG("find_whole: t=%u identity bsd major=%p(%u) minor=%p(%u) name=%p(%s)\n",
                waited, majorObject, major ? major->unsigned32BitValue() : 0,
                minorObject, minor ? minor->unsigned32BitValue() : 0,
@@ -729,6 +731,34 @@ yukino_io_media_dump_identity(IOService *media, unsigned waited)
     YMEDIA_LOG("find_whole: t=%u identity IOMediaBSDClient class=%p services=%u attached=%u"
                " resources=%p IOBSD=%p\n",
                waited, clientClass, clients, attached, resources, iobsd);
+
+    /* v177: IOMediaBSDClient::start() calls createNodes() and ignores its result,
+     * then registers the service anyway - which is why v176 saw services=1
+     * attached=1 with no BSD identity.  createNodes() gives up when the anchor
+     * table insert (anchor->registerInterest) or the minor table insert
+     * (devfs_make_node) fails, so read the kext's own globals: the
+     * IOMediaBSDClientGlobals object sits 0x80 bytes above the IOMediaBSDClient
+     * OSMetaClass in the same __DATA image ({anchors, minors, majorID, ...}),
+     * and each table starts with {slots, slotCount}.  Only the two slot counts
+     * are dereferenced, behind a kernel-pointer check; everything else is the
+     * raw global value. */
+    if (clientClass) {
+        const unsigned char *globals = (const unsigned char *)clientClass + 0x80;
+        const void *anchors = *(const void *const *)(const void *)globals;
+        const void *minors = *(const void *const *)(const void *)(globals + 8);
+        unsigned majorID = *(const unsigned *)(const void *)(globals + 0x10);
+        unsigned anchorSlots = 0xffffffffU;
+        unsigned minorSlots = 0xffffffffU;
+        if ((unsigned long)anchors >= 0xffffff0000000000UL) {
+            anchorSlots = *(const unsigned *)((const unsigned char *)anchors + 8);
+        }
+        if ((unsigned long)minors >= 0xffffff0000000000UL) {
+            minorSlots = *(const unsigned *)((const unsigned char *)minors + 8);
+        }
+        YMEDIA_LOG("find_whole: t=%u identity bsdclient globals anchors=%p minors=%p"
+                   " major=%#x anchor_slots=%u minor_slots=%u\n",
+                   waited, anchors, minors, majorID, anchorSlots, minorSlots);
+    }
 }
 
 static bool
