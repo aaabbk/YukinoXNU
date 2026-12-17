@@ -322,10 +322,13 @@ int yukino_OSKextLoadKextWithIdentifierStartMatching(const char *bundle_id);
 }
 
 #define YMEDIA_LOG(...) yukino_bootlog_printf("YukinoXNU: IOMedia: " __VA_ARGS__)
-#define YMEDIA_TRACE(...) do { \
-    YMEDIA_LOG(__VA_ARGS__); \
-    (void)yukino_bootlog_flush(); \
-} while (0)
+/* v170: never flush the persistent boot log from inside a storage request.
+ * The v98/v102 bring-up already showed that a successful block write followed
+ * by another block write from the same probe sequence can strand the second
+ * one (the line is on disk, the next flush never returns).  Keep these traces
+ * in the ring; the periodic bootlog worker and the explicit safe-point flushes
+ * in rootdev commit them. */
+#define YMEDIA_TRACE(...) YMEDIA_LOG(__VA_ARGS__)
 
 class YukinoBlockDevice : public IOBlockStorageDevice {
     OSDeclareDefaultStructors(YukinoBlockDevice)
@@ -590,9 +593,10 @@ YukinoBlockDevice::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block,
     if (error != 0) {
         result = (error == EROFS) ? kIOReturnNotWritable : kIOReturnIOError;
     }
-    YMEDIA_TRACE("bdev rw: completion target=%p parameter=%p result=0x%x done=%llu\n",
-                 completion->target, completion->parameter, (unsigned)result,
-                 (unsigned long long)done);
+    /* Do not dereference completion fields here: this trace must be able to
+     * report an invalid completion pointer instead of faulting on it. */
+    YMEDIA_TRACE("bdev rw: completion enter completion=%p result=0x%x done=%llu\n",
+                 completion, (unsigned)result, (unsigned long long)done);
     completion->action(completion->target, completion->parameter, result, done);
     YMEDIA_TRACE("bdev rw: completion returned\n");
     return kIOReturnSuccess;
