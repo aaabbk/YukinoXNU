@@ -2525,6 +2525,29 @@
       "clients": {
         "com.apple.driver.AppleARMPlatform": 1
       }
+    },
+    {
+      "original": "0xfffffe0007ef7288",
+      "native_symbol": "_kOSBooleanFalse",
+      "evidence": "v174: APFS 0xa981c94 sets the APFSComposited property through GOT slot 0xfffffe0008438998 (stock chain word 0x10000000ef3288 -> old 0xfffffe0007ef7288); at 0xa981e64 it loads the GOT slot, then at 0xa981e68/0xa981e6c dereferences twice before calling setProperty. That double dereference is libkern's `OSBoolean * const & kOSBooleanFalse = gOSBooleanFalse` reference: the slot holds the address 0xfffffe000b856180 of the static gOSBooleanFalse variable (zero in file), and one load yields the OSBoolean object. The sibling slot 0xfffffe0007ef80c0 holds 0xb856178 (= gOSBooleanTrue). AppleARMPlatform 0x868cd50 compares an object against the 0x7ef7288 object and clears the result to false, while equality with the 0x7ef80c0 object sets it true; APFS 0xa96dae8 tests bit 4 and selects 0x7ef7288 when clear and 0x7ef80c0 when set before setting 'System content'. Native _kOSBooleanFalse is 0xfffffff007166638 (unique).",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.driver.AppleARMWatchdogTimer": 1,
+        "com.apple.filesystems.apfs": 1,
+        "com.apple.iokit.IOStorageFamily": 1
+      }
+    },
+    {
+      "original": "0xfffffe0007ef80c0",
+      "native_symbol": "_kOSBooleanTrue",
+      "evidence": "v174: the sibling of the 0xfffffe0007ef7288 reference. Its stock chain word in APFS GOT slot 0xfffffe00084389a0 is 0x10000000ef40c0 -> old 0xfffffe0007ef80c0, whose value is 0xb856178 (the adjacent static variable gOSBooleanTrue, zero in file). APFS 0xa96dae8 loads both slots, tests bit 4 and csel-selects 0x7ef80c0 when the bit is set before setProperty('System content', object); the same pair appears in AppleSmartBatteryManagerEmbedded 0x971787c as the true/false choice. Native _kOSBooleanTrue is 0xfffffff007166630 (unique).",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.filesystems.apfs": 1,
+        "com.apple.iokit.CoreAnalyticsFamily": 1,
+        "com.apple.iokit.IOCryptoAcceleratorFamily": 1,
+        "com.apple.iokit.IOStorageFamily": 1
+      }
     }
   ]
 }
