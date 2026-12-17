@@ -2273,10 +2273,10 @@
     },
     {
       "original": "0xfffffe000abf7c30",
-      "original_size": 1732,
-      "original_sha256": "ff07bdba516874d3be237222710d0756fa2530696f45c4e1ced77cdbaca44272",
+      "original_size": 236,
+      "original_sha256": "76e22a18c80e57e56823090c785b14c9718d40795ac2ddd99c084d8face709ef",
       "native_symbol": "_thread_wakeup_prim",
-      "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1120) YU at site 0xfffffff00a30addc (x0=0xfffffff4330dfb98 x1=0). That site is the LR from IOBlockStorageDriver::prepareRequestCompletion (0xa30ac74) -> bl 0xa31f058 (IOStorage::complete); the completion action is storageCompletion at 0xa31f178, whose tail b 0xa321df4 -> GOT slot 0xfffffe000837b998 (chained fixup 0x8011000003bf3c30) -> 0xfffffe000abf7c30. Source IOStorage.cpp:142-154 storageCompletion calls IOStorageSyncer::signal, whose wakeup at IOStorage.cpp:95 expands thread_wakeup(event) to thread_wakeup_prim(event, FALSE, THREAD_AWAKENED). Target hashes the event, calls waitq_wakeup64_nthreads, and returns 0 (KERN_SUCCESS) or 0x30 (KERN_NOT_WAITING), matching native _thread_wakeup_prim. Soft 0 returns success but does not wake; the completion sets _wakeup before the wait, so this is not an immediate hang. Stubbed once (IOStorageFamily). Old size 1732 B (0xabf7c30..0xabf82f4)."
+      "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1120) YU at site 0xfffffff00a30addc (x0=0xfffffff4330dfb98 x1=0). That site is the LR from IOBlockStorageDriver::prepareRequestCompletion (0xa30ac74) -> bl 0xa31f058 (IOStorage::complete); the completion action is storageCompletion at 0xa31f178, whose tail b 0xa321df4 -> GOT slot 0xfffffe000837b998 (chained fixup 0x8011000003bf3c30) -> 0xfffffe000abf7c30. Source IOStorage.cpp:142-154 storageCompletion calls IOStorageSyncer::signal, whose wakeup at IOStorage.cpp:95 expands thread_wakeup(event) to thread_wakeup_prim(event, FALSE, THREAD_AWAKENED). Target hashes the event, calls waitq_wakeup64_nthreads, and returns 0 (KERN_SUCCESS) or 0x30 (KERN_NOT_WAITING), matching native _thread_wakeup_prim. Soft 0 returns success but does not wake; the completion sets _wakeup before the wait, so this is not an immediate hang. Stubbed once (IOStorageFamily). Old size 236 B (0xabf7c30..0xabf7d1c)."
     },
     {
       "original": "0xfffffe000b3b8090",
