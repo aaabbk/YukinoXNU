@@ -2263,6 +2263,34 @@
       "original_sha256": "e95b72250be8d296b8c8be2a5d1453eec61a597be285a5c055c27e90073753f4",
       "native_symbol": "_io_rate_update",
       "evidence": "v168: v167 log (xnu-boot-20261217-073757.log:1124) YU at site 0xfffffff00a30c604 (x0=0x1 x1=0x1); the stock call at 0xa30c600 is bl 0xfffffe000a321c84 -> GOT slot 0xfffffe000837b8e0 (chained fixup 0x8011000003b89024) -> 0xfffffe000ab8d024. Ghidra: the containing function is IOBlockStorageDriver::executeRequest (0xfffffe000a30c4e4), whose source IOBlockStorageDriver.cpp:1221-1223 calls io_rate_update in the read path. Old 0xab8d024 is a 20-byte thunk through io_rate_update_cb (PTR_DAT_0xb7140a8), matching native _io_rate_update 0xfffffff007206e48; the caller ignores its return value. Soft 0 is non-fatal at this call site. Stubbed once (IOStorageFamily). Old size 20 B (0xab8d024..0xab8d038)."
+    },
+    {
+      "original": "0xfffffe000b3b7c7c",
+      "original_size": 224,
+      "original_sha256": "8e1f49dbc45af6d5d81e167ca73addf3c79ebd15e8d8a68348070b4a13370b44",
+      "native_symbol": "__ZN19IOPerfControlClient29workSubmitAndBeginWithContextEP9IOServiceP8OSObjectPNS_14WorkSubmitArgsEPNS_13WorkBeginArgsE",
+      "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1119) YU at site 0xfffffff00a310754 (x0=0xfffffff62625dc80 x1=0xfffffff4f2fbef80); the stock call at 0xa310750 is bl 0xfffffe000a3218c4 -> GOT slot 0xfffffe000837b700 (chained fixup 0x80110000043b3c7c) -> 0xfffffe000b3b7c7c. Ghidra: the containing function is IOBlockStorageDriver::prepareRequest (0xfffffe000a3104e0), whose source IOBlockStorageDriver.cpp:3586 calls _perfControlClient->workSubmitAndBeginWithContext(device, context->perfControlContext, &submitArgs, nullptr). The target takes (this, IOService*, OSObject*, WorkSubmitArgs*, WorkBeginArgs*), calls workSubmitWithContext and then workBegin, matching native __ZN19IOPerfControlClient29workSubmitAndBeginWithContextEP9IOServiceP8OSObjectPNS_14WorkSubmitArgsEPNS_13WorkBeginArgsE. Soft 0 returns false, but this caller ignores it. Stubbed once (IOStorageFamily). Old size 224 B (0xb3b7c7c..0xb3b7d5c)."
+    },
+    {
+      "original": "0xfffffe000abf7c30",
+      "original_size": 1732,
+      "original_sha256": "ff07bdba516874d3be237222710d0756fa2530696f45c4e1ced77cdbaca44272",
+      "native_symbol": "_thread_wakeup_prim",
+      "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1120) YU at site 0xfffffff00a30addc (x0=0xfffffff4330dfb98 x1=0). That site is the LR from IOBlockStorageDriver::prepareRequestCompletion (0xa30ac74) -> bl 0xa31f058 (IOStorage::complete); the completion action is storageCompletion at 0xa31f178, whose tail b 0xa321df4 -> GOT slot 0xfffffe000837b998 (chained fixup 0x8011000003bf3c30) -> 0xfffffe000abf7c30. Source IOStorage.cpp:142-154 storageCompletion calls IOStorageSyncer::signal, whose wakeup at IOStorage.cpp:95 expands thread_wakeup(event) to thread_wakeup_prim(event, FALSE, THREAD_AWAKENED). Target hashes the event, calls waitq_wakeup64_nthreads, and returns 0 (KERN_SUCCESS) or 0x30 (KERN_NOT_WAITING), matching native _thread_wakeup_prim. Soft 0 returns success but does not wake; the completion sets _wakeup before the wait, so this is not an immediate hang. Stubbed once (IOStorageFamily). Old size 1732 B (0xabf7c30..0xabf82f4)."
+    },
+    {
+      "original": "0xfffffe000b3b8090",
+      "original_size": 456,
+      "original_sha256": "33db1c46df07393f6ce333390c785416fbe9898469a8b00e5349556f3a637732",
+      "native_symbol": "__ZN19IOPerfControlClient18workEndWithContextEP9IOServiceP8OSObjectPNS_11WorkEndArgsEb",
+      "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1121) YU at site 0xfffffff00a30ae6c (x0=0xfffffff62625dc80 x1=0xfffffff4f2fbef80); the stock call at 0xa30ae68 is bl 0xfffffe000a3218b4 -> GOT slot 0xfffffe000837b6f8 (chained fixup 0x80110000043b4090) -> 0xfffffe000b3b8090. Ghidra: the containing function is IOBlockStorageDriver::prepareRequestCompletion (0xfffffe000a30ac74), whose source IOBlockStorageDriver.cpp:790 calls perfControlClient->workEndWithContext(device, context->perfControlContext, &endArgs). The target takes (this, IOService*, OSObject*, WorkEndArgs*, bool done=1), matches native __ZN19IOPerfControlClient18workEndWithContextEP9IOServiceP8OSObjectPNS_11WorkEndArgsEb, and returns void. Soft 0 is non-fatal. Stubbed once (IOStorageFamily). Old size 456 B (0xb3b8090..0xb3b8258)."
+    },
+    {
+      "original": "0xfffffe000b2d523c",
+      "original_size": 80,
+      "original_sha256": "2b614929faef27f16d179a45310a4333297c229bd2397ea89b2e8b8c534664b1",
+      "native_symbol": "_IOSimpleLockFree",
+      "evidence": "v169: v168 log (xnu-boot-20261217-083500.log:1123) YU at site 0xfffffff00a31f15c (x0=0xfffffff6262856b0 x1=0xfffffff6261c21c0). Ghidra: the containing function is the synchronous IOStorage::read wrapper at 0xa31f0ac; it allocates its lock with _IOSimpleLockAlloc at 0xa31f0e8, calls the read vtable method, waits through 0xa31f1dc, then at 0xa31f158 calls bl 0xfffffe000a321714 -> GOT slot 0xfffffe000837b628 (chained fixup 0x80110000042d123c) -> 0xfffffe000b2d523c. The target clears the lock, touches IOLockGroup, and releases it, matching native _IOSimpleLockFree. Soft 0 skips the free and leaks the lock. Stubbed once (IOStorageFamily). Old size 80 B (0xb2d523c..0xb2d528c)."
     }
   ],
   "data": [

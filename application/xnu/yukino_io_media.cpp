@@ -322,6 +322,10 @@ int yukino_OSKextLoadKextWithIdentifierStartMatching(const char *bundle_id);
 }
 
 #define YMEDIA_LOG(...) yukino_bootlog_printf("YukinoXNU: IOMedia: " __VA_ARGS__)
+#define YMEDIA_TRACE(...) do { \
+    YMEDIA_LOG(__VA_ARGS__); \
+    (void)yukino_bootlog_flush(); \
+} while (0)
 
 class YukinoBlockDevice : public IOBlockStorageDevice {
     OSDeclareDefaultStructors(YukinoBlockDevice)
@@ -498,10 +502,15 @@ YukinoBlockDevice::free()
 IOReturn
 YukinoBlockDevice::doSynchronizeCache()
 {
-    if (!_ioLock) return kIOReturnNotReady;
+    if (!_ioLock) {
+        YMEDIA_TRACE("bdev flush: no lock\n");
+        return kIOReturnNotReady;
+    }
+    YMEDIA_TRACE("bdev flush: enter\n");
     IOLockLock(_ioLock);
     int error = yukino_storage_media_flush();
     IOLockUnlock(_ioLock);
+    YMEDIA_TRACE("bdev flush: done error=%d\n", error);
     if (error == 0) return kIOReturnSuccess;
     return error == EOPNOTSUPP ? kIOReturnUnsupported : kIOReturnIOError;
 }
@@ -514,11 +523,17 @@ YukinoBlockDevice::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block,
     (void)attributes;
     if (!buffer || !completion || !completion->action || nblks == 0 ||
         block >= _blocks || nblks > _blocks - block) {
+        YMEDIA_TRACE("bdev rw: invalid args block=%llu nblks=%llu blocks=%llu buffer=%p completion=%p\n",
+                     (unsigned long long)block, (unsigned long long)nblks,
+                     (unsigned long long)_blocks, buffer, completion);
         return kIOReturnBadArgument;
     }
 
     UInt64 bytes = nblks * (UInt64)_blockSize;
     if (bytes == 0 || bytes > buffer->getLength()) {
+        YMEDIA_TRACE("bdev rw: invalid bytes=%llu length=%llu\n",
+                     (unsigned long long)bytes,
+                     (unsigned long long)buffer->getLength());
         return kIOReturnBadArgument;
     }
 
@@ -526,14 +541,21 @@ YukinoBlockDevice::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block,
     bool reading = direction == kIODirectionIn;
     bool writing = direction == kIODirectionOut;
     if (!reading && !writing) {
+        YMEDIA_TRACE("bdev rw: invalid direction=%d\n", (int)direction);
         return kIOReturnBadArgument;
     }
     if (writing && !_writable) {
+        YMEDIA_TRACE("bdev rw: write on read-only device\n");
         return kIOReturnNotWritable;
     }
     if (!_ioLock || !_bounce) {
+        YMEDIA_TRACE("bdev rw: not ready lock=%p bounce=%p\n", _ioLock, _bounce);
         return kIOReturnNotReady;
     }
+
+    YMEDIA_TRACE("bdev rw: enter block=%llu nblks=%llu bytes=%llu dir=%d\n",
+                 (unsigned long long)block, (unsigned long long)nblks,
+                 (unsigned long long)bytes, (int)direction);
 
     UInt64 offset = block * (UInt64)_blockSize;
     UInt64 done = 0;
@@ -561,12 +583,18 @@ YukinoBlockDevice::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block,
         done += chunk;
     }
     IOLockUnlock(_ioLock);
+    YMEDIA_TRACE("bdev rw: media done done=%llu error=%d\n",
+                 (unsigned long long)done, error);
 
     IOReturn result = kIOReturnSuccess;
     if (error != 0) {
         result = (error == EROFS) ? kIOReturnNotWritable : kIOReturnIOError;
     }
+    YMEDIA_TRACE("bdev rw: completion target=%p parameter=%p result=0x%x done=%llu\n",
+                 completion->target, completion->parameter, (unsigned)result,
+                 (unsigned long long)done);
     completion->action(completion->target, completion->parameter, result, done);
+    YMEDIA_TRACE("bdev rw: completion returned\n");
     return kIOReturnSuccess;
 }
 
@@ -624,7 +652,11 @@ yukino_io_media_is_whole(IOService *media)
 static bool
 yukino_io_media_find_whole(unsigned timeoutMs)
 {
+    YMEDIA_TRACE("find_whole: enter timeout=%u\n", timeoutMs);
     for (unsigned waited = 0; waited < timeoutMs; waited += 10) {
+        if ((waited % 100U) == 0) {
+            YMEDIA_TRACE("find_whole: t=%u scan begin\n", waited);
+        }
         OSDictionary *matching = IOService::serviceMatching("IOMedia");
         OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
         if (matching) matching->release();
@@ -649,13 +681,18 @@ yukino_io_media_find_whole(unsigned timeoutMs)
             }
             iterator->release();
         }
+        if ((waited % 100U) == 0) {
+            YMEDIA_TRACE("find_whole: t=%u scan end found=%d\n",
+                         waited, found ? 1 : 0);
+        }
         if (found) {
-            YMEDIA_LOG("whole media ready: %s dev=0x%x\n",
-                       g_yukino_media_whole_name, (unsigned)g_yukino_media_whole_dev);
+            YMEDIA_TRACE("whole media ready: %s dev=0x%x\n",
+                         g_yukino_media_whole_name, (unsigned)g_yukino_media_whole_dev);
             return true;
         }
         IOSleep(10);
     }
+    YMEDIA_TRACE("find_whole: exit timeout=%u\n", timeoutMs);
     return false;
 }
 
@@ -669,7 +706,11 @@ yukino_io_media_volume_is_system(IOService *media)
 static bool
 yukino_io_media_find_volume(unsigned timeoutMs)
 {
+    YMEDIA_TRACE("find_volume: enter timeout=%u\n", timeoutMs);
     for (unsigned waited = 0; waited < timeoutMs; waited += 10) {
+        if ((waited % 100U) == 0) {
+            YMEDIA_TRACE("find_volume: t=%u scan begin\n", waited);
+        }
         OSDictionary *matching = IOService::serviceMatching("IOMedia");
         OSIterator *iterator = matching ? IOService::getMatchingServices(matching) : nullptr;
         if (matching) matching->release();
@@ -706,18 +747,23 @@ yukino_io_media_find_volume(unsigned timeoutMs)
             }
             iterator->release();
         }
+        if ((waited % 100U) == 0) {
+            YMEDIA_TRACE("find_volume: t=%u scan end chosen=%d visible=%u\n",
+                         waited, chosen ? 1 : 0, visible);
+        }
         if (chosen) {
             g_yukino_media_volume_dev = chosenDevice;
             strlcpy(g_yukino_media_volume_name, chosenName,
                     sizeof(g_yukino_media_volume_name));
             g_yukino_media_volume_ready = true;
-            YMEDIA_LOG("apfs volume ready: %s dev=0x%x system=%d visible=%u\n",
-                       g_yukino_media_volume_name, (unsigned)chosenDevice,
-                       chosenSystem ? 1 : 0, visible);
+            YMEDIA_TRACE("apfs volume ready: %s dev=0x%x system=%d visible=%u\n",
+                         g_yukino_media_volume_name, (unsigned)chosenDevice,
+                         chosenSystem ? 1 : 0, visible);
             return true;
         }
         IOSleep(10);
     }
+    YMEDIA_TRACE("find_volume: exit timeout=%u\n", timeoutMs);
     return false;
 }
 
@@ -846,11 +892,14 @@ extern "C" int
 yukino_io_media_rootdev(dev_t *device)
 {
     if (!device) return EINVAL;
+    YMEDIA_TRACE("rootdev: enter\n");
     if (!yukino_io_media_setup()) {
+        YMEDIA_TRACE("rootdev: setup failed\n");
         yukino_bootlog_flush();
         return ENXIO;
     }
     if (!g_yukino_media_whole_ready) {
+        YMEDIA_TRACE("rootdev: waiting for whole media\n");
         if (!yukino_io_media_find_whole(500)) {
             if (!g_yukino_media_whole_timeout_logged) {
                 unsigned media = 0, drivers = 0;
@@ -879,6 +928,9 @@ yukino_io_media_rootdev(dev_t *device)
     }
     *device = g_yukino_media_volume_ready ? g_yukino_media_volume_dev
                                           : g_yukino_media_whole_dev;
+    YMEDIA_TRACE("rootdev: return dev=0x%x whole=%d volume=%d\n",
+                 (unsigned)*device, g_yukino_media_whole_ready ? 1 : 0,
+                 g_yukino_media_volume_ready ? 1 : 0);
     yukino_bootlog_flush();
     return 0;
 }
