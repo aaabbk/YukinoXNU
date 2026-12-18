@@ -653,6 +653,11 @@
       "site": "0xfffffe0008438020",
       "native_symbol": "_lck_rw_lock",
       "evidence": "APFS __DATA_CONST GOT slot 0xfffffe0008438020 behind auth stub 0xfffffe000aa7a004, stock target 0xfffffe000abd5e10, still soft-stubbed in v181. The stock routine dispatches on the mode argument in w1: type 1 enters the shared path at 0xfffffe000abd5e30 (increments shared count) and type 2 enters the exclusive path at 0xfffffe000abd5ee8 (sets WANT_EXCL); that is the generic _lck_rw_lock (native 0xfffffff00721d250)."
+    },
+    {
+      "site": "0xfffffe0008438860",
+      "native_symbol": "_zalloc",
+      "evidence": "v182 boot 121834: APFS FUN_fffffe000a9edc40 calls at 0xfffffe000a9edc74 through auth stub 0xfffffe000aa7b084 (adrp x17,0xfffffe0008438000; add x17,#0x860) / GOT slot 0xfffffe0008438860; the YU site is the return address 0xfffffff00a9edc78 (x0=0xfffffff00b7048c0, soft=1), immediately before nx_mount:1188 'object cache bootstrap failed: 12'. The stock target 0xfffffe000ac47ce0 is stubbed under apfs in the v182 report. Stock body: bti c; ldp x8,x1,[x0]; mov x0,x8; mov w2,#0; b 0xfffffe000ac42a30. Native _zalloc at 0xfffffff00726d270 has exactly the same body and tail-call; native _zalloc_noblock differs only by mov w2,#1, so this is _zalloc. The APFS caller uses the object-cache table (APFS_4K_OBJS/APFS_8K_OBJS/APFS_INODES/...) and bzeroes the returned object, matching zalloc. Bind this APFS GOT slot to _zalloc."
     }
   ],
   "functions": [
