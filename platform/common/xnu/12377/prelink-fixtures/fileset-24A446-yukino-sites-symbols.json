@@ -658,6 +658,16 @@
       "site": "0xfffffe0008438860",
       "native_symbol": "_zalloc",
       "evidence": "v182 boot 121834: APFS FUN_fffffe000a9edc40 calls at 0xfffffe000a9edc74 through auth stub 0xfffffe000aa7b084 (adrp x17,0xfffffe0008438000; add x17,#0x860) / GOT slot 0xfffffe0008438860; the YU site is the return address 0xfffffff00a9edc78 (x0=0xfffffff00b7048c0, soft=1), immediately before nx_mount:1188 'object cache bootstrap failed: 12'. The stock target 0xfffffe000ac47ce0 is stubbed under apfs in the v182 report. Stock body: bti c; ldp x8,x1,[x0]; mov x0,x8; mov w2,#0; b 0xfffffe000ac42a30. Native _zalloc at 0xfffffff00726d270 has exactly the same body and tail-call; native _zalloc_noblock differs only by mov w2,#1, so this is _zalloc. The APFS caller uses the object-cache table (APFS_4K_OBJS/APFS_8K_OBJS/APFS_INODES/...) and bzeroes the returned object, matching zalloc. Bind this APFS GOT slot to _zalloc."
+    },
+    {
+      "site": "0xfffffe0008437828",
+      "native_symbol": "__ZN15IORegistryEntry16propertyHasValueEPKcPK8OSObject",
+      "evidence": "v183 boot 140616: APFS FUN_fffffe000a97fb64 inspects the media before accepting it and calls at 0xa97fbfc / 0xa97fc14 through auth stub 0xfffffe000aa79014 (adrp x17,0xfffffe0008437000; add x17,#0x828) = GOT slot 0xfffffe0008437828, with x1='Ejectable' (0xfffffe0007d72921) and then 'Removable' (0xfffffe0007d7292b); x2 comes from the kOSBooleanTrue global (data slot 0xfffffe0007ef80c0 -> _kOSBooleanTrue). YU return sites 0xfffffff00a97fc00 and 0xfffffff00a97fc18, x0=0xfffffff536527000, soft=1. Stock target 0xfffffe000b2e46cc is listed stubbed under apfs in the v183 report. Stock body: copyProperty via [x0 vtable+0x148], then (!found && !value) || (found && value && value->isEqualTo(found)) with release - XNU IORegistryEntry::propertyHasValue(const char*, const OSObject*); the native symbol 0xfffffff00779dff0 has the same body (same vtable offsets 0x148 and 0x40). Bind this APFS GOT slot to it."
+    },
+    {
+      "site": "0xfffffe0008437e20",
+      "native_symbol": "_fs_buffer_cache_gc_register",
+      "evidence": "v183 boot 140616: APFS FUN_fffffe000aa42f2c (the vfs mount path) at 0xaa441f4 calls through auth stub 0xfffffe000aa79c04 (adrp x17,0xfffffe0008437000; add x17,#0xe20) = GOT slot 0xfffffe0008437e20; YU return site 0xfffffff00aa441f8, x0=0xfffffff00aa4a4c8 (PAC-signed APFS callback), x1=0xfffffff49ccc9d00 (context), soft=1. Stock target 0xfffffe000ad958dc is listed stubbed under apfs in the v183 report. It reads a per-thread tag at tpidr_el1+0x4f8, CAS-tests the global 0xfffffe000b847bd0, scans 16 (callout, context) pairs at 0xfffffe000b77a1e0.. and returns 0 or ENOMEM(12): XNU fs_buffer_cache_gc_register. Native 0xfffffff007368468 has the same 16-slot table and ENOMEM path; the native build calls out-of-line lck_mtx_lock/unlock where the stock LTO inlined the same lock (the CAS/tpidr sequence), so the shape match is 49/60 mnemonics with the next candidate at 20. Bind to _fs_buffer_cache_gc_register."
     }
   ],
   "functions": [
