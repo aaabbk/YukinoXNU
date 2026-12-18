@@ -623,6 +623,11 @@
       "site": "0xfffffe000837b978",
       "native_symbol": "_thread_call_allocate",
       "evidence": "IOStorageFamily __DATA_CONST GOT slot behind auth thunk 0xfffffe000a321db4; called from 0xa30efd8 / 0xa30ff6c / 0xa3214c8 (source calls at IOBlockStorageDriver.cpp:200/2599/3275, the first in start). Stock chained fixup 0x8011000003c2642c resolves to 0xfffffe000ac2a42c: pacibsp; sub sp,sp,#0x30; mov x19,x1; mov x20,x0; kalloc_type_impl(zone,0); stores x20/x19 at +0x50/+0x60, flags 0x20100000001 - same shape as native _thread_call_allocate 0xfffffff0072557b4. Not reached in v163."
+    },
+    {
+      "site": "0xfffffe0008437ff0",
+      "native_symbol": "_lck_rw_lock_shared",
+      "evidence": "v180 boot 074316: APFS FUN_fffffe000aa4d6a0 calls lck_rw_lock_shared at 0xfffffe000aa4d9fc (bl 0xfffffe000aa79fa4, the APFS __auth_stubs entry that adds #0xff0) and YU reports unmapped site=0xfffffff00aa4da00 (soft=1, x0=0xfffffff5df398300 x1=0), immediately followed by PANIC 'Releasing non-exclusive RW lock without a reader refcount!' @lock_rw_old.c:1807. The auth stub loads this APFS __DATA_CONST GOT slot 0xfffffe0008437ff0; the stock chained fixup there resolves to 0xfffffe000abd4c74, listed as stubbed under com.apple.filesystems.apfs only in the v180 report. Stock body 172 B (sha256 602bb2eed268d6b1871b4e3d69ec85106340fc0458d5e606d1ec77c030a3b588): pacibsp; reads lock->lck_rw_can_sleep at +0xa bit 6; if clear and preemption is disabled it increments the per-cpu preemption/lock counter at tpidr_el1+0x22c; the fast path atomically tests the WANT_EXCL/WANT_UPGRADE/INTERLOCK bits in lock->lck_rw_data at +8 and adds one shared reader; on contention it calls 0xfffffe000abd4d20 (lck_rw_lock_shared_gen). Native _lck_rw_lock_shared in the rebuilt kernel is 0xfffffff00721cda0 (same address as the _IORWLockRead alias); the LTO reference kernel variant 0xfffffff00724c7dc has the same 172-byte shape and call to lck_rw_lock_shared_gen 0xfffffff00724c8ac. The missing call leaves the lock unacquired (no reader refcount), so the later lck_rw_done/lck_rw_unlock_shared observes a zero shared count and panics at lock_rw_old.c:1807. Bound as a per-site APFS GOT binding instead of a global reviewed function anchor: a global anchor makes call-edge validation drop 68 unrelated call-derived pairs."
     }
   ],
   "functions": [
