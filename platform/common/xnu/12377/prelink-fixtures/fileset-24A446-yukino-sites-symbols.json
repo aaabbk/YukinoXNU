@@ -681,8 +681,8 @@
     },
     {
       "site": "0xfffffe00084378d8",
-      "native_symbol": "__ZN8OSSymbol11withCStringEPKc",
-      "evidence": "v184 boot 171318: APFS FUN_fffffe000a96a948 calls at 0xa96af0c through auth stub 0xfffffe000aa79174 (adrp x17,0xfffffe0008437000; add x17,#0x8d8) = GOT 0xfffffe00084378d8; YU return site 0xfffffff00a96af10, x0='System' (0xfffffff007d73b17 / stock 0xfffffe0007d73b17), x1=0xfffffff00b749190, soft=1; the call is followed by a vtable +0xe8 call on the enclosing IOService and release via +0x28. Stock target 0xfffffe000b2a3254 (stubbed under apfs) gets the OSSymbol pool via +0x68 of a global, looks up/creates a symbol via +0x88, and releases on failure via +0x28: OSSymbol::withCString(const char*), native 0xfffffff00775d924 (same 1-arg string factory; strnlen + symbol pool lookup/alloc). Bind to __ZN8OSSymbol11withCStringEPKc."
+      "native_symbol": "__ZN8OSString17withCStringNoCopyEPKc",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000a96a948 calls at 0xa96af0c through auth stub 0xfffffe000aa79174 (adrp x17,0xfffffe0008437000; add x17,#0x8d8) = GOT 0xfffffe00084378d8; YU return site 0xfffffff00a96af10, x0 points at 'System'/'Installer'/'Backup' (0xfffffe0007d73b17/0xb34/0xb5f), x1=0xfffffff00b749190, soft=1; the returned object is passed to a vtable+0xe8 method of the enclosing IOService and released via +0x28. Stock target 0xfffffe000b2a3254 (stubbed under apfs in the v184 report) is exactly alloc (metaClass vtable +0x68) then initWithCStringNoCopy (vtable +0x88), releasing on failure: XNU OSString::withCStringNoCopy(const char*); native __ZN8OSString17withCStringNoCopyEPKc at 0xfffffff00775c6a0 has the identical body. (Not OSSymbol::withCString: that one is pool-based and native uses the +0x80 init path.) Bind to __ZN8OSString17withCStringNoCopyEPKc."
     },
     {
       "site": "0xfffffe0008437d00",
