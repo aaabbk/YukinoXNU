@@ -668,6 +668,36 @@
       "site": "0xfffffe0008437e20",
       "native_symbol": "_fs_buffer_cache_gc_register",
       "evidence": "v183 boot 140616: APFS FUN_fffffe000aa42f2c (the vfs mount path) at 0xaa441f4 calls through auth stub 0xfffffe000aa79c04 (adrp x17,0xfffffe0008437000; add x17,#0xe20) = GOT slot 0xfffffe0008437e20; YU return site 0xfffffff00aa441f8, x0=0xfffffff00aa4a4c8 (PAC-signed APFS callback), x1=0xfffffff49ccc9d00 (context), soft=1. Stock target 0xfffffe000ad958dc is listed stubbed under apfs in the v183 report. It reads a per-thread tag at tpidr_el1+0x4f8, CAS-tests the global 0xfffffe000b847bd0, scans 16 (callout, context) pairs at 0xfffffe000b77a1e0.. and returns 0 or ENOMEM(12): XNU fs_buffer_cache_gc_register. Native 0xfffffff007368468 has the same 16-slot table and ENOMEM path; the native build calls out-of-line lck_mtx_lock/unlock where the stock LTO inlined the same lock (the CAS/tpidr sequence), so the shape match is 49/60 mnemonics with the next candidate at 20. Bind to _fs_buffer_cache_gc_register."
+    },
+    {
+      "site": "0xfffffe0008438040",
+      "native_symbol": "_lck_spin_init",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000aa20d34 calls at 0xaa21018 through auth stub 0xfffffe000aa7a044 (adrp x17,0xfffffe0008438000; add x17,#0x40) = GOT 0xfffffe0008438040; YU return site 0xfffffff00aa2101c, x0=0xfffffff4db6c84a8, x1=0xfffffff4db58fe20, soft=1. Stock target 0xfffffe000ad515fc (stubbed under apfs in the v184 report) is bti c; mov w8,#0x11; str x8,[x0,#8]; str xzr,[x0]; then if x1 (lck_grp_t) does ldadd on grp+8, optional refgrp retain (grp[4] bit31), and os_ref overflow check with 0xf0000001 - XNU's lck_spin_init(lock, grp), whose native 0xfffffff0073391e4 starts with the same mov w8,#0x11; str x8,[x0,#8] and group attach. Bind this APFS GOT slot to _lck_spin_init."
+    },
+    {
+      "site": "0xfffffe0008438298",
+      "native_symbol": "_thread_call_allocate_with_options",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000a95847c calls at 0xa9584e0 through auth stub 0xfffffe000aa7a4f4 (adrp x17,0xfffffe0008438000; add x17,#0x298) = GOT 0xfffffe0008438298; YU return site 0xfffffff00a9584e4, x0=0xfffffff00a9580f4 (PAC-signed callback), x1=0xfffffff4db6c8000 (param), soft=1; w2=w3=1. Stock target 0xfffffe000ac2a230 (stubbed under apfs) is the 4-arg (func, param, pri, options) allocator: zalloc(thread_call_zone), zeroed 0x80-byte call, stores (func,param) at +0x58, pri<5 sets tc_index, options picks 0x201/0x221/0x231, tc_refs=1, tcp_... - XNU thread_call_allocate_with_options, native 0xfffffff0072595ac has the same 4-arg shape and zalloc from its thread_call_zone. Bind to _thread_call_allocate_with_options."
+    },
+    {
+      "site": "0xfffffe00084378d8",
+      "native_symbol": "__ZN8OSSymbol11withCStringEPKc",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000a96a948 calls at 0xa96af0c through auth stub 0xfffffe000aa79174 (adrp x17,0xfffffe0008437000; add x17,#0x8d8) = GOT 0xfffffe00084378d8; YU return site 0xfffffff00a96af10, x0='System' (0xfffffff007d73b17 / stock 0xfffffe0007d73b17), x1=0xfffffff00b749190, soft=1; the call is followed by a vtable +0xe8 call on the enclosing IOService and release via +0x28. Stock target 0xfffffe000b2a3254 (stubbed under apfs) gets the OSSymbol pool via +0x68 of a global, looks up/creates a symbol via +0x88, and releases on failure via +0x28: OSSymbol::withCString(const char*), native 0xfffffff00775d924 (same 1-arg string factory; strnlen + symbol pool lookup/alloc). Bind to __ZN8OSSymbol11withCStringEPKc."
+    },
+    {
+      "site": "0xfffffe0008437d00",
+      "native_symbol": "_current_thread",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000aa45c04 calls at 0xaa45c44 through auth stub 0xfffffe000aa799c4 (adrp x17,0xfffffe0008437000; add x17,#0xd00) = GOT 0xfffffe0008437d00; YU return site 0xfffffff00aa45c48, x0=0x1, x1=0xdffff, soft=1; result is stored at [x19+0x278] (per-thread owner). Stock target 0xfffffe000ad578e8 (stubbed under apfs) is exactly 'bti c; mrs x0,tpidr_el1; ret' = XNU current_thread(); native _current_thread 0xfffffff007344acc is the same two instructions. Bind to _current_thread."
+    },
+    {
+      "site": "0xfffffe0008438870",
+      "native_symbol": "_zfree",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000aa48d80 / FUN_fffffe000aa4948c call through auth stub 0xfffffe000aa7b0a4 (adrp x17,0xfffffe0008438000; add x17,#0x870) = GOT 0xfffffe0008438870; YU return sites 0xfffffff00aa48df0 (x7 instances) and 0xfffffff00aa49508 (x3 instances), x0=0xfffffff00b7048c0 / 0xfffffff00b704bc0 (zone pointers), x1=object, soft=1. Stock target 0xfffffe000ac4710c (stubbed under apfs) is 'stp x22,x21,...; ldp x20,x21,[x0]; ldrh w22,[x20,#0x34]; bl zone_...; mov x0,x20; mov x1,x21; mov x2,x19; mov x3,x22; tail b 0xac41d64' - XNU zfree(zone, elem), native _zfree 0xfffffff00726c418 has the identical body and tail-call to 0x26b658. Bind to _zfree."
+    },
+    {
+      "site": "0xfffffe0008437e28",
+      "native_symbol": "_fs_buffer_cache_gc_unregister",
+      "evidence": "v184 boot 171318: APFS FUN_fffffe000aa45c04 calls at 0xaa45f68 through auth stub 0xfffffe000aa79c14 (adrp x17,0xfffffe0008437000; add x17,#0xe28) = GOT 0xfffffe0008437e28; YU return site 0xfffffff00aa45f6c, x0=0xfffffff00aa4a4c8 (PAC-signed callback from v183 fs_buffer_cache_gc_register site), x1=0xfffffff574df1200 (context), soft=1. Stock target 0xfffffe000ad95a88 (stubbed under apfs) is the companion unregister: same inline lck_mtx_lock CAS/tpidr fast path and 16-slot scan over 0xfffffe000b77a1e0, comparing (callout,context) and zeroing the slot = XNU fs_buffer_cache_gc_unregister, native 0xfffffff007368644 likewise scans 16 slots with the lock out-of-line. Bind to _fs_buffer_cache_gc_unregister."
     }
   ],
   "functions": [
