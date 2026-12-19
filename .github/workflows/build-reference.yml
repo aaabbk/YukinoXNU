@@ -29,6 +29,7 @@ jobs:
       - name: Build the comparison kernel
         env:
           YUKINO_XNU_SOURCE: '12377'
+          YUKINO_XNU_ARCH: 'arm64e'
           YUKINO_XNU_REFERENCE: '1'
         run: |
           python3 build/xnu-linux.py reference \
