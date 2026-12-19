@@ -67,7 +67,7 @@ MACOS_ARM64E_NO_PAC_FLAGS = (
     # real functions have no ptrauth instructions. Both passes are optional
     # size optimizations; disabling them keeps production at zero PAC hits.
     " -mno-outline"
-    " -fno-split-cold-code"
+    " -Xclang -fno-split-cold-code"
 )
 
 
