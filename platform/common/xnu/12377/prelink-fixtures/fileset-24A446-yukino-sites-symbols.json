@@ -1118,6 +1118,66 @@
       "site": "0xfffffe0008438780",
       "native_symbol": "_vnode_mount",
       "evidence": "v193 boot 140853 line 1978: APFS apfs_vnop_ioctl (function 0xfffffff00a9cf47c; vnodeop descriptor name `vnop_ioctl` at 0xfffffff007067078; x19 = struct vnop_ioctl_args) at 0xfffffff00a9cf4b8 (`bl 0xfffffff00aa7aec4`, x0=[x19+8]=a_vp) -> stub 0xfffffff00aa7aec4 -> GOT 0xfffffe0008438780 -> stock 0xfffffe000ade7d1c. Ghidra on stock: bti c; ldr x16,[x0,#0xd8]!; cbz -> return 0; autda; ret, matching native _vnode_mount 0xfffffff0073a62c0 (`ldr x0,[x0,#0xd8]; ret`; v_mount at vnode+0xd8, with native _vnode_fsnode 0xfffffff0073a6368 reading v_data at 0xe0). The soft stub returned 0, and the next instruction 0xfffffff00a9cf4bc calls already-bound _vfs_fsprivate with x0=0, which data-aborts at pc 0xfffffff00ace12d8 (native _vfs_fsprivate 0xfffffff0073a52d8: `ldr x0,[x0,#0x8f8]`) — line 1979 PANIC pc 0xace12d8 lr 0xa9cf4c0 x0=0. Only this APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008438140",
+      "native_symbol": "_proc_is_forcing_hfs_case_sensitivity",
+      "evidence": "v195 boot 144547 line 1973: APFS lookup function 0xa9aa668 at 0xa9aa7e8 calls stub 0xaa7a954 (GOT 0x84384c8 = _vfs_context_proc) with x0=[x21+0x20], and at 0xa9aa7ec (x0=returned proc_t) calls stub 0xaa7a244 -> GOT 0xfffffe0008438140 -> stock 0xfffffe000b0f8590. Ghidra: bti c; ldrh w8,[x0,#0x616]; and w0,w8,#1; ret. Native _proc_is_forcing_hfs_case_sensitivity 0xfffffff0076146fc is byte-identical with the same +0x616 bit-0 load, in a cluster of proc flag accessors for bits 0/5/6/8/9/10. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437b50",
+      "native_symbol": "_cache_lookup",
+      "evidence": "v195 boot 144547 line 1983: APFS lookup function 0xa9aa668 at 0xa9aa824 calls stub 0xaa79664 with x0=dvp, x1=&vp and x2=componentname -> GOT 0xfffffe0008437b50 -> stock 0xfffffe000ad99918. Stock target is bti c; mov w3,#0; b 0xad99448; Ghidra on 0xad99448 shows *vpp=0, cnp->cn_nameptr/cn_namelen hashing into cn_hash and a namecache walk with NC_VALID/negative checks. Native _cache_lookup 0xfffffff00736b298 is the same tail wrapper over _cache_lookup_ext 0xfffffff00736af0c. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437fd8",
+      "native_symbol": "_lck_rw_gate_open",
+      "evidence": "v195 boot 144547 lines 2008/2019/2026/2037/2043/2054: APFS function 0xa992210 at 0xa992a50 calls stub 0xfffffff00aa79f74 with x0=lock and x1=gate -> GOT 0xfffffe0008437fd8 -> stock 0xfffffe000abdbd20. Stock thunk bti c; mov x0,x1; b 0xabdbd2c drops the assert_only lock; the body checks gate gt_type bits 0x60000, cmpxchg gt_data from current thread to 0, then handles turnstile waiters. Matches native _lck_rw_gate_open 0xfffffff007223734 exactly; adjacent stock 0xabdbed0 is the handoff thunk and native _lck_rw_gate_handoff is 0xfffffff007223864. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe00084383c0",
+      "native_symbol": "_uio_resid",
+      "evidence": "v195 boot 144547 line 2055 (site 0xa9a4cb0): APFS read function 0xa9a4c7c at 0xa9a4cac calls stub 0xfffffff00aa7a744 with x0=[param_1+0x10]=a_uio -> GOT 0xfffffe00084383c0 -> stock 0xfffffe000b10b24c. Ghidra: bti c; cbz x0; ldr x0,[x0,#0x28]; ret. Native _uio_resid 0xfffffff007623cd4 is identical; struct uio uio_resid_64 is at +0x28 and native _uio_setresid 0xfffffff007624054 writes +0x28. Same stub is called at 0xa9a50d4 and 0xa9a5114. The soft stub returned 0 so the read returned early at `if (uio_resid == 0) return 0`; only this APFS slot, and the full-kext sweep also binds IOStorageFamily 0xfffffe000837b9b8."
+    },
+    {
+      "site": "0xfffffe00084383b0",
+      "native_symbol": "_uio_offset",
+      "evidence": "v195 boot 144547 line 2056 (site 0xa9a4cbc): APFS read function 0xa9a4c7c at 0xa9a4cb8 calls stub 0xfffffff00aa7a724 with x0=[param_1+0x10]=a_uio -> GOT 0xfffffe00084383b0 -> stock 0xfffffe000b10b724. Ghidra: bti c; cbz x0; ldr x0,[x0,#0x18]; ret. Native _uio_offset 0xfffffff0076240b4 is identical; uio_offset is at +0x18 and native _uio_setoffset 0xfffffff0076240c0 writes +0x18. Only APFS slot; full-kext sweep also binds IOStorageFamily 0xfffffe000837b9b0."
+    },
+    {
+      "site": "0xfffffe000837b9b8",
+      "native_symbol": "_uio_resid",
+      "evidence": "v195 full-kext slot sweep: the same stock target 0xfffffe000b10b24c (_uio_resid, native 0xfffffff007623cd4) is also the still-unbound com.apple.iokit.IOStorageFamily GOT slot 0xfffffe000837b9b8 (stubbed under IOStorageFamily in the v194 prelink report alongside APFS). Bind to the same native _uio_resid."
+    },
+    {
+      "site": "0xfffffe000837b9b0",
+      "native_symbol": "_uio_offset",
+      "evidence": "v195 full-kext slot sweep: the same stock target 0xfffffe000b10b724 (_uio_offset, native 0xfffffff0076240b4) is also the still-unbound com.apple.iokit.IOStorageFamily GOT slot 0xfffffe000837b9b0 (stubbed under IOStorageFamily in the v194 prelink report alongside APFS). Bind to the same native _uio_offset."
+    },
+    {
+      "site": "0xfffffe0008437b58",
+      "native_symbol": "_cache_purge",
+      "evidence": "v195 pre-bind, same APFS lookup function 0xa9aa668: after cache_lookup returns -1, the 0xa9aa840 path calls _vnode_fsnode(dvp) and tests fsnode byte +0x98 & 0x18; the 0xa9aa85c call is stub 0xfffffff00aa79674 with x0=vnode ([x29,#-0x70]) -> GOT 0xfffffe0008437b58 -> stock 0xfffffe000ad9a588. Ghidra: checks vnode+0x40/+0x30/+0x98/+0xc0 (v_nclinks/v_ncchildren/v_cred/v_parent), takes NAME_CACHE_LOCK, dequeues all nclinks/ncchildren, bumps v_parent+0xa8 (v_nc_generation), clears v_cred/v_authorized_actions, unlocks, then kauth_cred_unrefs the saved cred. Native _cache_purge 0xfffffff00736c1e8 has the same field checks, loops and trailing cred unref. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe00084380f8",
+      "native_symbol": "_os_pcpu_ref_release",
+      "evidence": "v195 pre-bind, same APFS lookup/read functions: 0xa9aadb8 (lookup cleanup) and 0xa9a523c (read cleanup) call stub 0xfffffff00aa7a1b4 with x0=ref and x1=0 -> GOT 0xfffffe00084380f8 -> stock 0xfffffe000b2b443c. Ghidra: reads the cpu number from tpidr_el1+0x1b0, indexes rc+cpu<<14, does ldaddl #-4 on the per-cpu word and returns 0xfffffff when the live bit is set; the slow path inlines the kill/wakeup refcount logic. Native _os_pcpu_ref_release 0xfffffff00776b824 calls cpu_number() then matches the same ubfiz/ldadd/fast path and slow path (libkern/os/refcnt.c os_pcpu_ref_release). Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d10",
+      "native_symbol": "_decmpfs_cnode_cmp_type",
+      "evidence": "v195 pre-bind, same APFS read function 0xa9a4c7c: calls stub 0xfffffff00aa799e4 with x0=*(inode+0xb0) at 0xa9a4e54, 0xa9a4e9c and 0xa9a4ec0 -> GOT 0xfffffe0008437d10 -> stock 0xfffffe000ae03bb8. Stock body is bti c; ldr w0,[x0,#4]; ret, which is decmpfs_cnode_cmp_type: in struct decmpfs_cnode the cmp_state and cmp_minimal_xattr bytes are at 0/1 and uint32 cmp_type is at +4 (bsd/sys/decmpfs.h:186-197), and decmpfs_cnode_cmp_type returns cp->cmp_type (decmpfs.c:493). The caller compares the result to 5 and to DATALESS_CMPFS_TYPE 0x80000001 (decmpfs.h:102), confirming the symbol. Native _decmpfs_cnode_cmp_type 0xfffffff0073bb1d0 is the same ldr w0,[x0,#4]; ret. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008438740",
+      "native_symbol": "_vnode_israge",
+      "evidence": "v195 pre-bind, same APFS function 0xa992210: at 0xa99235c stub 0xfffffff00aa7ae44 is called with x0=[x22] (vnode) when [x24+0x5c4] is nonzero -> GOT 0xfffffe0008438740 -> stock 0xfffffe000ade7f5c. Ghidra: ldr w8,[x0,#0x54]; ubfx w0,w8,#4,#1; ret. Native _vnode_israge 0xfffffff0073a6408 is byte-identical (v_flag bit VRAGE=0x10 at vnode+0x54). Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe00084387e0",
+      "native_symbol": "_vnode_setmultipath",
+      "evidence": "v195 pre-bind, same APFS function 0xa992210: at 0xa992988 stub 0xfffffff00aa7af84 is called with x0=[x22] (vnode) -> GOT 0xfffffe00084387e0 -> stock 0xfffffe000ad9804c. Ghidra: inlined vnode_lock_spin on vp+8, ldr w8,[x0,#0x54]; orr #0x100000; str, then unlock and return; 0x100000 is VISHARDLINK (bsd/sys/vnode_internal.h:306). Native _vnode_setmultipath 0xfffffff007369e9c is vnode_lock_spin + orr VISHARDLINK + vnode_unlock. Only APFS closure slot."
     }
   ],
   "functions": [
