@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build XNU's experimental source-only ARM64 profile entirely on Linux."""
+"""Build XNU's source-only ARM64 profile on Linux or macOS."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
@@ -45,6 +45,32 @@ PATCH_FUZZ = "0"
 PINNED_ARCH = os.environ.get("YUKINO_XNU_ARCH", "arm64")
 if PINNED_ARCH not in ("arm64", "arm64e"):
     raise SystemExit("YUKINO_XNU_ARCH must be arm64 or arm64e")
+# The release kernel and the XnuPrelink naming reference both target Apple's
+# LTO layout once built on macOS.  YUKINO_XNU_LTO=0 is a diagnostic escape
+# hatch only; the production workflow sets it to 1 explicitly.
+LTO_BUILD = REFERENCE_BUILD or os.environ.get(
+    "YUKINO_XNU_LTO", "1" if IS_DARWIN else "0") == "1"
+# Keep the current native-PAC kernel ABI: kexts carry their own PAC, while the
+# kernel C code is built without Apple's ptrauth instrumentation.  Upstream
+# clang uses YUKINO_NO_APPLE_PAC for this; Apple clang needs the feature flags
+# disabled explicitly on an arm64e target.
+MACOS_ARM64E_NO_PAC_FLAGS = (
+    " -DYUKINO_NO_APPLE_PAC=1"
+    " -fno-ptrauth-calls"
+    " -fno-ptrauth-returns"
+    " -fno-ptrauth-intrinsics"
+    " -fno-ptrauth-indirect-gotos"
+    " -fno-ptrauth-auth-traps"
+)
+
+
+def target_ptrauth_flags():
+    """Keep the kernel's existing native-PAC/no-Apple-PAC ABI on Darwin arm64e."""
+    if IS_DARWIN and PINNED_ARCH == "arm64e":
+        return MACOS_ARM64E_NO_PAC_FLAGS
+    return ""
+
+
 sys.path.insert(0, str(ROOT / "build"))
 from config import configuration, products
 from functools import lru_cache
@@ -651,7 +677,8 @@ def make_options(source, jobs):
                # it whenever XNU_KERNEL_CHAINED_FIXUPS=1.
                "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64": "-Wl,-kernel,-threaded_starts_section",
                "LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e": "-Wl,-add_split_seg_info,-kernel,-threaded_starts_section",
-               "BUILD_LTO": "0", "BUILD_DSYM": "0", "DO_CTFMERGE": "0", "CTFCONVERT": "", "CTFMERGE": "",
+               "BUILD_LTO": "1" if LTO_BUILD else "0", "BUILD_DSYM": "0",
+               "DO_CTFMERGE": "0", "CTFCONVERT": "", "CTFMERGE": "",
                "CTFINSERT": "", "CTFDUMP": "", "GIT": "git", "SCAN_BUILD": "",
                "MEMORY_SIZE": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
                "SYSCTL_HW_PHYSICALCPU": jobs, "SYSCTL_HW_LOGICALCPU": jobs, "MAKEJOBS": f"-j{jobs}",
@@ -661,10 +688,11 @@ def make_options(source, jobs):
     config = native_configuration(str(selected_device()))
     generation = "" if PINNED_SOURCE == "8796" else (" -DYUKINO_XNU_" + PINNED_SOURCE)
     compat = ""
+    ptrauth = target_ptrauth_flags()
     if IS_DARWIN:
         compat = (" -DYUKINO_EXPERIMENTAL_CLANG=1 -include "
                   + str(ROOT / "build/linux/compiler-compat.h"))
-    options["OTHER_CFLAGS"] = (compat + generation +
+    options["OTHER_CFLAGS"] = (compat + ptrauth + generation +
                               " -DYUKINO_BUILD_ABI_HASH=" + build_fingerprint()[:16] +
                               " -I" + str(ROOT / "application/include") +
                               " -I" + str(ROOT / "platform/common/include") +
@@ -700,44 +728,31 @@ def make_options(source, jobs):
             ["sw_vers", "-productVersion"], text=True).strip()
         # The Linux recipe injects these from build/linux/target-cc.py; xcrun
         # clang gets no wrapper, so the compat profile has to be spelled out.
-        options["OTHER_CXXFLAGS"] = "-mllvm -disable-atexit-based-global-dtor-lowering"
+        options["OTHER_CXXFLAGS"] = (
+            "-mllvm -disable-atexit-based-global-dtor-lowering" + ptrauth)
         options["HOST_SDKROOT_RESOLVED"] = subprocess.check_output(
             ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
-        # The reference kernel is never booted; it only has to carry symbols and
-        # split-segment records for XnuPrelink, and an LTO link.
-        # ld64 compiles the LTO module before it meets the non-LTO objects that
-        # arm_init belongs to, so a memcmp that only the bitcode defines is not
-        # emitted and the link stops with "reference to bitcode symbol
-        # '_memcmp' which LTO has not compiled in". Force it out.
-        # -u alone did not help: ld64 runs the LTO compile before it resolves the
-        # non-LTO objects, so the symbol is internalised. An exported symbol is
-        # kept in the module regardless of what the bitcode itself references.
-        # Any function that only the non-LTO objects call would be compiled out
-        # of the LTO module the same way _memcmp was, so keep the whole set of
-        # C-runtime helpers the kernel already defines (checked against the
-        # built kernel's symbol table) rather than fixing them one at a time.
-        keep = ("memcmp", "memcpy", "memmove", "memset", "bzero", "bcopy",
-                "strlen", "strcmp", "strncmp", "strlcpy", "strlcat", "memchr", "strchr")
-        exports = "".join(f",-exported_symbol,_{name}" for name in keep)
+        # The comparison kernel is never loaded: it exists so the prelink
+        # matcher can read its symbols and layout. Keep its reference-only
+        # exports and libc escapes out of the production LTO kernel.
+        exports = ""
         extra = ""
         if REFERENCE_BUILD:
-            # The comparison kernel is never loaded: it exists so the prelink
-            # matcher can read its symbols and layout. Apple's profile runtime
-            # wants libc (fprintf/__stderrp) and the kernel has no libc, so let
-            # those two lookups stay dynamic instead of failing the link.
+            keep = ("memcmp", "memcpy", "memmove", "memset", "bzero", "bcopy",
+                    "strlen", "strcmp", "strncmp", "strlcpy", "strlcat", "memchr", "strchr")
+            exports = "".join(f",-exported_symbol,_{name}" for name in keep)
             extra = ",-undefined,dynamic_lookup"
-        # ld-prime (the default ld in Xcode 16) is the one that internalises the
-        # bitcode memcmp. The classic ld64 has the older, well-tested LTO path,
-        # and UniXNU's own arm64e patch reaches for it too.
+        # ld-prime (the default ld in Xcode 16) internalises the bitcode memcmp.
+        # Classic ld64 has the tested LTO and split-segment path.
         linker = ""
-        if REFERENCE_BUILD:
-            try:
-                linker = "-fuse-ld=" + subprocess.check_output(
-                    ["xcrun", "--find", "ld-classic"], text=True).strip() + " "
-            except (OSError, subprocess.CalledProcessError):
-                linker = ""
+        try:
+            linker = "-fuse-ld=" + subprocess.check_output(
+                ["xcrun", "--find", "ld-classic"], text=True).strip() + " "
+        except (OSError, subprocess.CalledProcessError):
+            linker = ""
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
-            linker + "-Wl,-add_split_seg_info,-kernel" + exports + extra)
+            linker + "-Wl,-add_split_seg_info,-kernel,-threaded_starts_section" +
+            exports + extra)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
@@ -782,15 +797,16 @@ def make_options(source, jobs):
         sdk_kernel = OUT / "sdk/usr/local/lib/kernel"
         archives = [f"-L{sdk_kernel}", f"-L{sdk_kernel / 'platform'}", "-lfirehose_kernel",
                     *[str(path) for path in found]]
-        if REFERENCE_BUILD:
-            # osfmk/device/subrs.c defines memcmp, but under LTO ld64 still
-            # reported the reference from arm_init as "bitcode symbol ... not
+        if LTO_BUILD:
+            # osfmk/device/subrs.c defines memcmp, but under LTO ld64 can still
+            # report the reference from arm_init as "bitcode symbol ... not
             # compiled in". A CI scan of the objects (nm) showed the definition
             # sitting in osfmk/RELEASE/subrs.o, so force that object into the
             # link: a real definition wins over the internalised bitcode one.
             subrs = OUT / "obj/RELEASE_ARM64_VMAPPLE/osfmk/RELEASE/subrs.o"
             if subrs.is_file():
                 archives.append(f"-Wl,-force_load,{subrs}")
+        if REFERENCE_BUILD:
             # libclang_rt.profile_ios.a is a userland runtime: it references
             # __stderrp and fprintf, and a kernel has no libc to satisfy them.
             # The comparison kernel is never loaded, so two empty definitions
@@ -807,29 +823,20 @@ def make_options(source, jobs):
                             "-c", str(stubs), "-o", str(stub_object)], check=True)
             archives.append(str(stub_object))
         options["LD_KERNEL_ARCHIVES"] = " ".join(archives)
-    if REFERENCE_BUILD:
-        # Apple's iOS kernel enables jetsam and the macOS-side doconf run does not
-        # pick it up from config/MASTER the way the Linux run does (observed in
-        # the macOS compile line: CONFIG_MEMORYSTATUS present, CONFIG_JETSAM
-        # absent, vm_compressor.c then fails on memorystatus_swap_all_apps).
-        # The reference must look like Apple's kernel, so state it explicitly.
-        options["OTHER_CFLAGS"] += " -DCONFIG_JETSAM=1"
-        # LTO is what UniXNU's reference normally uses, but ld64 16.4 refuses
-        # the link: arm_init.o is compiled without LTO (XNU marks the pre-C
-        # files that way) and memcmp only exists in the LTO module, so the link
-        # stops with "reference to bitcode symbol '_memcmp' which LTO has not
-        # compiled in". -u and -exported_symbol do not change it. Build the
-        # comparison kernel with Apple's clang/SDK and no LTO first; the symbol
-        # naming still comes from our source, and LTO parity is a follow-up.
-        # libsa (which owns arm_init.o and the string helpers) is built without LTO
-        # by default so setsegname sees Mach-O, and that is exactly why ld64 refused
-        # _memcmp. YUKINO_LTO_LIBSA (patch 0002) lifts that only when asked.
-        options["BUILD_LTO"] = "1"
+    if LTO_BUILD:
+        # Both the release kernel and the comparison reference use Apple's LTO
+        # layout.  The existing source patch keeps osfmk/device/subrs.o as real
+        # machine code so non-LTO arm_init can resolve _memcmp.
         options["LDFLAGS_KERNEL_LTO"] = "-Wl,-mllvm,-inline-threshold=100"
-        # (The LTO link is made to work by patch 0002's non-LTO subrs.o, not by
-        # suppressing the builtin transform: -fno-builtin-memcmp/-bcmp was tried
-        # and the same ld64 error stayed.)
         options["BUILD_DSYM"] = "0"
+    if IS_DARWIN:
+        # The macOS-side doconf run does not pick CONFIG_JETSAM from
+        # config/MASTER the way the Linux run does (observed in the macOS
+        # compile line: CONFIG_MEMORYSTATUS present, CONFIG_JETSAM absent, and
+        # vm_compressor.c then fails on memorystatus_swap_all_apps).  The booted
+        # kernel has the same requirement as the comparison kernel.
+        options["OTHER_CFLAGS"] += " -DCONFIG_JETSAM=1"
+        options["OTHER_CXXFLAGS"] += " -DCONFIG_JETSAM=1"
     return options
 
 
@@ -940,7 +947,8 @@ def finish(kernel, manifest, fingerprint):
     if build_fingerprint()!=fingerprint:
         raise ValueError('source changed during the build; rerun before publishing artifacts')
     checker = OUT / "check-xnu"
-    run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-fsanitize=address,undefined",
+    host_cc = os.environ.get("HOST_CC", "cc")
+    run([host_cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-fsanitize=address,undefined",
          "-I" + str(ROOT / "application/include"), ROOT / "build/check-xnu.c",
          ROOT / "application/xnu/macho.c", ROOT / "application/memory/ranges.c",
          "-o", checker], "check-xnu-build")
@@ -951,7 +959,7 @@ def finish(kernel, manifest, fingerprint):
         # segment it refused; carry it into the failure instead of a file the
         # runner discards.
         detail = (inspection.stdout + inspection.stderr).strip()
-        raise ValueError("Linux XNU does not pass the production lk Mach-O inspector: "
+        raise ValueError("source-only XNU does not pass the production lk Mach-O inspector: "
                          + (detail[-1200:] or "no diagnostic from the inspector"))
     layout = json.loads(inspection.stdout)
     output = OUT / "kernel"
@@ -960,7 +968,13 @@ def finish(kernel, manifest, fingerprint):
     run([sys.executable, ROOT / "build/pack-xnu.py", "--kernel", output, "--output", OUT / "payload.bin",
          "--report", OUT / "payload.json"], "pack-xnu")
     patches = patch_series()
+    compiler = (subprocess.check_output(
+        ["xcrun", "--find", "clang"], text=True).strip() if IS_DARWIN
+        else str(LLVM / "clang"))
+    compiler_version = subprocess.check_output(
+        [compiler, "--version"], text=True).splitlines()[0]
     receipt = {"success": True, "profile": manifest["profile"], "loader_inspection": layout,
+               "arch": PINNED_ARCH, "lto": LTO_BUILD,
                "xnu_source": json.loads(SOURCE_MANIFEST.read_text()),
                "manifest_sha256": digest(MANIFEST),
                "build_fingerprint": fingerprint,
@@ -969,12 +983,12 @@ def finish(kernel, manifest, fingerprint):
                "patches": {str(path.relative_to(ROOT)): digest(path) for path in patches},
                "provider_patches": {str(path.relative_to(ROOT)): digest(path)
                                     for path in pthread_patches() + crypto_patches() + hfs_patches() + hid_patches()},
-               "compiler": subprocess.check_output([str(LLVM / "clang"), "--version"], text=True).splitlines()[0],
+               "compiler": compiler_version,
                "undefined_symbols": [], "hardware_boot_verified": False, "ios_boot_verified": False,
                "artifacts": {str(path.relative_to(OUT)): {"size": path.stat().st_size, "sha256": digest(path)}
                              for path in (output, OUT / "payload.bin")}}
     (OUT / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    print(f"Linux source-only XNU: {output}")
+    print(f"source-only XNU ({PINNED_ARCH}, lto={LTO_BUILD}): {output}")
     print("Mach-O inspection and payload packaging passed; hardware boot is not verified.")
 
 
@@ -1039,6 +1053,13 @@ def main():
                 source_image = unstripped[0] if unstripped else kernel
                 output = OUT / "reference-kernel"
                 shutil.copy2(source_image, output)
+                receipt = {"success": True, "kind": "reference",
+                           "arch": PINNED_ARCH, "lto": LTO_BUILD,
+                           "source_image": source_image.name,
+                           "manifest_sha256": digest(MANIFEST),
+                           "build_fingerprint": fingerprint,
+                           "sha256": digest(output), "size": output.stat().st_size}
+                (OUT / "reference.json").write_text(json.dumps(receipt, indent=2) + "\n")
                 print(f"reference kernel: {output} (from {source_image.name})")
             else:
                 finish(kernel, manifest, fingerprint)

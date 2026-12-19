@@ -23,14 +23,30 @@ TOOLS = {
             "fusermount3": "fuse3", "curl": "curl"},
     "qemu": {"qemu-system-aarch64": "qemu-system-arm"},
 }
+# macOS builds use Xcode's clang/SDK and the checksummed Arm GNU toolchain;
+# the Linux package names above are not requirements on Darwin.
+DARWIN_TOOLS = {
+    "base": {"make": "make", "git": "git", "tar": "tar", "gzip": "gzip", "xz": "xz",
+             "cp": "coreutils", "sed": "sed", "awk": "awk", "grep": "grep", "find": "findutils"},
+    "native": {"make": "make", "git": "git", "perl": "perl", "patch": "patch",
+               "python3": "python", "xcrun": "Xcode Command Line Tools",
+               "xcodebuild": "Xcode Command Line Tools"},
+}
 NATIVE_LIBRARIES = {"libffi.so.8": "libffi8", "libedit.so.2": "libedit2", "libzstd.so.1": "libzstd1",
                     "libtinfo.so.6": "libtinfo6", "libxml2.so.2": "libxml2"}
+
+
+def host_tools():
+    # Keep the auxiliary profiles visible on macOS even though only base and
+    # native are used by the macOS build jobs; the production jobs override
+    # both of those with Darwin-native requirements above.
+    return {**TOOLS, **DARWIN_TOOLS} if platform.system() == "Darwin" else TOOLS
 
 
 def profiles(targets, toolchain="gnu", all_deps=False):
     selected = {"base"}
     if all_deps:
-        return set(TOOLS)
+        return set(host_tools())
     if toolchain == "llvm" or any(t.startswith("xnu-linux") for t in targets):
         selected.add("native")
     if "test" in targets:
@@ -61,13 +77,15 @@ def library_available():
 
 def missing(selected):
     result = {}
+    tools = host_tools()
     for profile in sorted(selected):
-        for tool, package in TOOLS[profile].items():
+        for tool, package in tools[profile].items():
             if tool == "qemu-system-aarch64" and (ROOT / "build/tools/llvm/usr/bin" / tool).is_file():
                 continue
             if not shutil.which(tool):
                 result[tool] = package
-    if selected & {"native", "test", "ios"} and not library_available():
+    if (platform.system() == "Linux" and selected & {"native", "test", "ios"}
+            and not library_available()):
         result["zlib headers/library"] = "zlib1g-dev"
     if "native" in selected and platform.system() == "Linux":
         for library, package in NATIVE_LIBRARIES.items():
@@ -91,6 +109,12 @@ def ensure(selected, install=True):
     if not install:
         raise ValueError("missing packages: " + " ".join(packages))
     if platform.system() != "Linux" or not shutil.which("apt-get"):
+        if platform.system() == "Darwin":
+            raise ValueError(
+                "missing macOS host tools: " + " ".join(packages)
+                + "; install Xcode Command Line Tools and the missing Homebrew packages "
+                + "(for example: brew install " + " ".join(
+                    sorted(p for p in packages if "Command Line Tools" not in p)) + ")")
         raise ValueError("automatic host package installation currently requires Debian/Ubuntu apt-get; missing: " + " ".join(packages))
     prefix = []
     if os.geteuid() != 0:

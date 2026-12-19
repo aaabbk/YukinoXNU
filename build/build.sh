@@ -11,7 +11,7 @@ done
 base=$(cd -P -- "$(dirname -- "$entry")" && pwd)
 if ! command -v python3 >/dev/null 2>&1; then
     if ! command -v apt-get >/dev/null 2>&1; then
-        echo 'python3 is required; automatic bootstrap supports Debian/Ubuntu apt-get.' >&2
+        echo 'python3 is required (install Xcode Command Line Tools on macOS, or python3 on Debian/Ubuntu).' >&2
         exit 1
     fi
     installer=()

@@ -1,9 +1,8 @@
 name: build-reference
 
 # The symbol-bearing, LTO comparison kernel that XnuPrelink matches Apple's
-# kernelcache against. It has to be linked by Apple's ld64 because libLTO only
-# ships with Xcode, so this job runs on a macOS runner while the boot image
-# stays on the Linux pipeline.
+# kernelcache against. It is linked by Apple's ld64/LTO on macOS; the boot
+# image pipeline also runs on macOS and uses this reference separately.
 on:
   workflow_dispatch:
   push:
@@ -20,6 +19,11 @@ jobs:
       - name: Check out the source
         uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Show the toolchain
         run: |
           xcodebuild -version
@@ -30,6 +34,7 @@ jobs:
         env:
           YUKINO_XNU_SOURCE: '12377'
           YUKINO_XNU_ARCH: 'arm64e'
+          YUKINO_XNU_LTO: '1'
           YUKINO_XNU_REFERENCE: '1'
         run: |
           python3 build/xnu-linux.py reference \
@@ -67,14 +72,38 @@ jobs:
         run: |
           k=out/RE6022L1/xnu/linux/reference-kernel
           ls -l "$k"
-          sha256sum "$k"
-          xcrun nm -gU "$k" 2>/dev/null | wc -l
-          xcrun otool -l "$k" | grep -c LC_SEGMENT_SPLIT_INFO || true
+          shasum -a 256 "$k"
+
+      - name: Verify arm64e LTO reference
+        run: |
+          set -eu
+          k=out/RE6022L1/xnu/linux/reference-kernel
+          test -s "$k"
+          python3 - "$k" <<'PY'
+          import json, struct, sys
+          path = sys.argv[1]
+          with open(path, "rb") as stream:
+              header = stream.read(12)
+          magic, cpu, subtype = struct.unpack("<Iii", header)
+          assert magic == 0xFEEDFACF, hex(magic)
+          assert cpu == 0x0100000C, hex(cpu)
+          assert (subtype & 0xFFFFFF) == 2, hex(subtype)
+          meta = json.load(open("out/RE6022L1/xnu/linux/reference.json"))
+          assert meta["success"] and meta["arch"] == "arm64e" and meta["lto"] is True, meta
+          print(f"Mach-O arm64e, lto={meta['lto']}, bytes={meta['size']}")
+          PY
+          xcrun nm -gU "$k" > out/RE6022L1/xnu/linux/reference.symbols
+          test "$(wc -l < out/RE6022L1/xnu/linux/reference.symbols)" -gt 1000
+          test -z "$(xcrun nm -u "$k" 2>/dev/null)"
+          xcrun otool -l "$k" | grep -q LC_SEGMENT_SPLIT_INFO
 
       - name: Upload the comparison kernel
         uses: actions/upload-artifact@v4
         with:
           name: reference-kernel
-          path: out/RE6022L1/xnu/linux/reference-kernel
+          path: |
+            out/RE6022L1/xnu/linux/reference-kernel
+            out/RE6022L1/xnu/linux/reference.json
+            out/RE6022L1/xnu/linux/reference.symbols
           if-no-files-found: error
           retention-days: 30

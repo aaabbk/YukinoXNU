@@ -13,6 +13,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class LinuxXnuTests(unittest.TestCase):
+    def test_darwin_arm64e_ptrauth_flags(self):
+        spec = importlib.util.spec_from_file_location("xnu_linux", ROOT / "build/xnu-linux.py")
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        with patch.object(builder, "IS_DARWIN", True), patch.object(builder, "PINNED_ARCH", "arm64e"):
+            flags = builder.target_ptrauth_flags()
+            for flag in ("-DYUKINO_NO_APPLE_PAC=1", "-fno-ptrauth-calls",
+                         "-fno-ptrauth-returns", "-fno-ptrauth-intrinsics",
+                         "-fno-ptrauth-indirect-gotos", "-fno-ptrauth-auth-traps"):
+                self.assertIn(flag, flags)
+        with patch.object(builder, "IS_DARWIN", True), patch.object(builder, "PINNED_ARCH", "arm64"):
+            self.assertEqual(builder.target_ptrauth_flags(), "")
+        with patch.object(builder, "IS_DARWIN", False), patch.object(builder, "PINNED_ARCH", "arm64e"):
+            self.assertEqual(builder.target_ptrauth_flags(), "")
+
     def test_patch_scope_order_and_config_validation(self):
         spec = importlib.util.spec_from_file_location("xnu_linux", ROOT / "build/xnu-linux.py")
         builder = importlib.util.module_from_spec(spec)

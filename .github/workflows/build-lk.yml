@@ -1,10 +1,9 @@
 name: build-lk
 
-# Cross-builds the loader for one product on an x86_64 runner (the pinned Arm
-# GNU toolchain only ships for x86_64 Linux and macOS; the aarch64 dev box
-# cannot run it). The XNU job compiles the source-only ARM64 kernel with the
-# same rule: its cctools/mig/LLVM package recipe also requires Linux x86_64.
-# No device is touched: this only produces a boot image and a kernel.
+# Builds the loader and the source-only ARM64 XNU kernel on macOS runners.
+# The loader uses the pinned Arm GNU toolchain for macOS; XNU uses Apple
+# clang/ld64 and its LTO layout. No device is touched: this only produces a
+# boot image and a kernel.
 
 on:
   push:
@@ -62,6 +61,7 @@ env:
   # source tree by accident.
   YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || (github.ref_name == 'ios27-lk' && 'arm64e' || 'arm64') }}
   YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || (github.ref_name == 'ios27-lk' && '12377' || '8796') }}
+  YUKINO_XNU_LTO: "1"
 
 concurrency:
   group: build-lk-${{ github.ref }}
@@ -70,7 +70,7 @@ concurrency:
 jobs:
   build:
     name: Build RE6022L1 loader
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - name: Check out the source
@@ -84,14 +84,14 @@ jobs:
       - name: Cache the pinned Arm GNU toolchain
         uses: actions/cache@v4
         with:
-          path: build/tools
-          key: arm-gnu-13.3-rel1-x86_64
+          path: build/tools/arm-gnu-toolchain-13.3.rel1-*
+          key: arm-gnu-13.3-rel1-${{ runner.os }}-${{ runner.arch }}
 
-      # All the cores the runner has: the standard ubuntu-24.04 image exposes
-      # 4 vCPUs, so this is 4 today, but it scales if the job ever moves to a
-      # larger runner instead of pinning a number that silently underuses it.
       - name: Build the loader and pack the v2 boot image
-        run: ./build.sh RE6022L1 noxnu -j"$(nproc)" --target all --target boot-v2 --target boot-v4
+        run: |
+          set -eu
+          jobs=$(sysctl -n hw.ncpu)
+          ./build.sh RE6022L1 noxnu -j"$jobs" --target all --target boot-v2 --target boot-v4
 
       - name: Show the packing report
         run: |
@@ -115,7 +115,7 @@ jobs:
 
   xnu:
     name: Build RE6022L1 XNU kernel
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the source
@@ -126,31 +126,38 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install native build dependencies
+      - name: Check Xcode and host tools
+        id: xcode
         run: |
-          # The hosted image ships third-party sources (packages.microsoft.com
-          # among them) whose indexes now answer 403, and apt-get update fails
-          # the whole step on that alone. Drop the foreign sources: nothing
-          # here needs them, and the Ubuntu archives are enough.
-          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \
-            \( -name '*microsoft*' -o -name '*azure*' -o -name '*google*' \) -delete || true
-          sudo apt-get update
-          # uuid-dev: xnu's SETUP/config links with -luuid. The reference
-          # host is a full Ubuntu install; a bare runner is not.
-          sudo apt-get install -y --no-install-recommends \
-            bison flex m4 perl patch dpkg-dev build-essential uuid-dev
+          set -eu
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "version=$(xcodebuild -version | awk '/^Xcode /{print $2}')" >> "$GITHUB_OUTPUT"
+          for tool in make git perl patch python3; do
+            command -v "$tool"
+          done
+          if ! command -v xz >/dev/null 2>&1; then
+            brew install xz
+            echo "$(brew --prefix xz)/bin" >> "$GITHUB_PATH"
+          fi
 
-      - name: Cache the XNU Linux package recipe
+      - name: Cache the pinned Arm GNU toolchain
         uses: actions/cache@v4
         with:
-          path: build/tools
-          key: xnu-linux-tools-${{ hashFiles('build/xnu-linux.json') }}
+          path: build/tools/arm-gnu-toolchain-13.3.rel1-*
+          key: arm-gnu-13.3-rel1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Cache the XNU source recipe
+        uses: actions/cache@v4
+        with:
+          path: build/tools/xnu-linux
+          key: xnu-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build/xnu-linux.json') }}
 
       - name: Cache the pinned XNU checkout
         uses: actions/cache@v4
         with:
           path: xnu/upstream
-          key: xnu-source-${{ env.YUKINO_XNU_SOURCE }}-${{ hashFiles('xnu/source*.json') }}
+          key: xnu-source-${{ runner.os }}-${{ runner.arch }}-${{ env.YUKINO_XNU_SOURCE }}-${{ hashFiles('xnu/source*.json') }}
 
       # The generated source tree, the object tree and the SDK are what make a
       # second XNU build cheap: patch application, header export and every
@@ -165,16 +172,16 @@ jobs:
             out/RE6022L1/xnu/linux/source
             out/RE6022L1/xnu/linux/obj
             out/RE6022L1/xnu/linux/sdk
-          key: xnu-build-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-${{ hashFiles('xnu/source*.json', 'build/xnu-linux.json', 'build/xnu.mk', 'build/config.mk', 'build/xnu-linux.py', 'application/**', 'platform/common/xnu/**', 'platform/mediatek/MT6989/**', 'platform/mediatek/MT6985/**', 'devices/realme/RE6022L1/**') }}
+          key: xnu-build-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.version }}-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-lto-${{ env.YUKINO_XNU_LTO }}-${{ hashFiles('xnu/source*.json', 'build/xnu-linux.json', 'build/xnu.mk', 'build/config.mk', 'build/xnu-linux.py', 'application/**', 'platform/common/xnu/**', 'platform/mediatek/MT6989/**', 'platform/mediatek/MT6985/**', 'devices/realme/RE6022L1/**') }}
           restore-keys: |
-            xnu-build-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-
+            xnu-build-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.xcode.outputs.version }}-${{ env.YUKINO_XNU_SOURCE }}-${{ env.YUKINO_XNU_ARCH }}-lto-${{ env.YUKINO_XNU_LTO }}-
 
       # The kernel build writes its own log and the interesting line is never in
       # the runner output, which turns every failure into a guessing round.
       - name: Build the source-only ARM64 kernel
         run: |
           set +e
-          ./build.sh RE6022L1 noxnu -j"$(nproc)" --target xnu-linux
+          ./build.sh RE6022L1 noxnu -j"$(sysctl -n hw.ncpu)" --target xnu-linux
           status=$?
           if [ $status -ne 0 ]; then
             echo "::group::xnu-kernel.log (errors)"
@@ -194,7 +201,7 @@ jobs:
           exit $status
 
       - name: Pack the payload with this device's boot arguments
-        run: ./build.sh RE6022L1 release -j"$(nproc)" --target xnu-ufs-payload
+        run: ./build.sh RE6022L1 release -j"$(sysctl -n hw.ncpu)" --target xnu-ufs-payload
 
       # One image, both entries: the Android Image is LZMA in a YKAL container
       # (10.4 MB) and the XNU payload is gzip (4.5 MB), so the kernel slot stays
@@ -206,21 +213,24 @@ jobs:
       # LK_XNU_BOOTSTRAP && LK_DEBUG), and the first entry into a new kernel is
       # exactly when that trace is the only output left.
       - name: Build the combined loader with both payloads embedded
-        run: >-
-          ./build.sh RE6022L1 debug -j"$(nproc)" --xnu-bootstrap
-          --xnu-bundle out/RE6022L1/xnu-ufs-root.bin
-          --set BOOT_IMAGE_SUFFIX=-xnu
-          --set XNU_COLLECTION=1
-          --target all --target boot-v4
+        run: |
+          set -eu
+          ./build.sh RE6022L1 debug -j"$(sysctl -n hw.ncpu)" --xnu-bootstrap \
+            --xnu-bundle out/RE6022L1/xnu-ufs-root.bin \
+            --set BOOT_IMAGE_SUFFIX=-xnu \
+            --set XNU_COLLECTION=1 \
+            --target all --target boot-v4
 
       - name: Show the kernel receipt
         run: |
           set -eu
           ls -l out/RE6022L1/xnu/linux/kernel out/RE6022L1/xnu/linux/payload.bin
           python3 - <<'PY'
-          import json
+          import json, os
           d = json.load(open("out/RE6022L1/xnu/linux/build.json"))
-          print(json.dumps({k: d[k] for k in ("success", "device_config", "hardware_boot_verified",
+          assert d["success"] and d["lto"] is True, d
+          assert d["arch"] == os.environ["YUKINO_XNU_ARCH"], d
+          print(json.dumps({k: d[k] for k in ("success", "arch", "lto", "device_config", "hardware_boot_verified",
                                              "build_fingerprint", "compiler")}, indent=2))
           print(json.dumps(d["artifacts"], indent=2))
           PY
@@ -237,7 +247,7 @@ jobs:
           xz --version | head -1
           xz -T0 -9 -k -f "$img"
           ls -l "$img.xz"
-          sha256sum "$img" "$img.xz" > out/RE6022L1-boot-image.sha256
+          shasum -a 256 "$img" "$img.xz" > out/RE6022L1-boot-image.sha256
           cat out/RE6022L1-boot-image.sha256
 
       - name: Upload the boot image

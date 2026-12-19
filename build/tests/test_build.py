@@ -112,6 +112,19 @@ class DependencyInstall(unittest.TestCase):
             self.assertEqual(run.call_args_list[1].args[0], ["apt-get", "install", "-y", "--no-install-recommends", "bison", "flex"])
             self.assertTrue(run.call_args_list[1].kwargs["check"])
 
+    def test_darwin_requirements_and_no_apt(self):
+        def which(tool):
+            return None if tool == "xz" else "/usr/bin/" + tool
+
+        with patch.object(dependencies.platform, "system", return_value="Darwin"), \
+             patch.object(dependencies.shutil, "which", side_effect=which):
+            self.assertEqual(dependencies.missing({"base", "native"}), {"xz": "xz"})
+            with patch.object(dependencies.subprocess, "run") as run, \
+                 patch.object(dependencies, "missing", return_value={"xz": "xz"}):
+                with self.assertRaisesRegex(ValueError, r"brew install xz"):
+                    dependencies.ensure({"base", "native"})
+                run.assert_not_called()
+
     def test_check_only_does_not_install(self):
         with patch.object(dependencies, "missing", return_value={"flex": "flex"}), \
              patch.object(dependencies.subprocess, "run") as run:
