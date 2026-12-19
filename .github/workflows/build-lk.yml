@@ -50,6 +50,13 @@ on:
         options:
           - "8796"
           - "12377"
+      xnu_lto:
+        description: XNU LTO mode
+        type: choice
+        default: "1"
+        options:
+          - "1"
+          - "0"
 
 permissions:
   contents: read
@@ -61,7 +68,7 @@ env:
   # source tree by accident.
   YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || (github.ref_name == 'ios27-lk' && 'arm64e' || 'arm64') }}
   YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || (github.ref_name == 'ios27-lk' && '12377' || '8796') }}
-  YUKINO_XNU_LTO: "1"
+  YUKINO_XNU_LTO: ${{ inputs.xnu_lto || '1' }}
 
 concurrency:
   group: build-lk-${{ github.ref }}
