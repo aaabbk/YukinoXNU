@@ -698,6 +698,31 @@
       "site": "0xfffffe0008437e28",
       "native_symbol": "_fs_buffer_cache_gc_unregister",
       "evidence": "v184 boot 171318: APFS FUN_fffffe000aa45c04 calls at 0xaa45f68 through auth stub 0xfffffe000aa79c14 (adrp x17,0xfffffe0008437000; add x17,#0xe28) = GOT 0xfffffe0008437e28; YU return site 0xfffffff00aa45f6c, x0=0xfffffff00aa4a4c8 (PAC-signed callback from v183 fs_buffer_cache_gc_register site), x1=0xfffffff574df1200 (context), soft=1. Stock target 0xfffffe000ad95a88 (stubbed under apfs) is the companion unregister: same inline lck_mtx_lock CAS/tpidr fast path and 16-slot scan over 0xfffffe000b77a1e0, comparing (callout,context) and zeroing the slot = XNU fs_buffer_cache_gc_unregister, native 0xfffffff007368644 likewise scans 16 slots with the lock out-of-line. Bind to _fs_buffer_cache_gc_unregister."
+    },
+    {
+      "site": "0xfffffe00084377c0",
+      "native_symbol": "_VNOP_IOCTL",
+      "evidence": "v185 boot 083318: APFS nx_dev_init at 0xfffffe000a94bc04 / 0xfffffe000a94bd38 calls through auth stub 0xfffffe000aa78f44 (adrp x17,0xfffffe0008437000; add x17,#0x7c0) = GOT 0xfffffe00084377c0 with x1 = DKIOCGETBLOCKCOUNT (0x40086419) / DKIOCGETBLOCKSIZE (0x40046418); YU return sites 0xfffffff00a94bc08 / 0xfffffff00a94bd3c, x0 = device vnode, x2 = &out, x3 = 0, x4 = vfs context, soft=1. Stock target 0xfffffe000adea7c0 (stubbed under apfs in the v185 report) is XNU VNOP_IOCTL from bsd/vfs/kpi_vfs.c: ctx == NULL ? vfs_context_current() : ctx; then the vnode_ischr/vnode_isblk + vnode_vfs64bitready check (returns ENOTTY); then the DKIOCISSOLIDSTATE / rootvp / rootvp_is_ssd special case (0x4004644f -> *data = 1); else (*vp->v_op[...])(&args). Native _VNOP_IOCTL at 0xfffffff0073a7f04 has the same 5-argument prologue, current_thread_ro fallback and v_op dispatch at +0xd0. Bind this APFS GOT slot to _VNOP_IOCTL."
+    },
+    {
+      "site": "0xfffffe0008438480",
+      "native_symbol": "_vfs_context_current",
+      "evidence": "v185 boot 083318: APFS apfs_vfsop_mountroot at 0xfffffe000a96ed94 calls through auth stub 0xfffffe000aa7a8c4 (adrp x17,0xfffffe0008438000; add x17,#0x480) = GOT 0xfffffe0008438480 with no arguments; YU return site 0xfffffff00a96ed98 (x0=0xfffffffb08973880, x1=0xfffffff4fe18cf00 = device vnode, soft=1), result stored at [sp+0x60] and later passed as the vfs_context to VNOP_IOCTL. Stock target 0xfffffe000ade5ad0 is bti c; b 0xfffffe000ac4b0f0; 0xac4b0f0 is XNU current_thread_ro() with current_thread inlined (tpidr_el1 -> thread->t_tro at +0x420, zone_require_ro class/index check, tro_owner == thread, else circularity panic). Native _vfs_context_current 0xfffffff0073a4928 is a thunk b current_thread_ro 0xfffffff0072757ac. Bind this APFS GOT slot to _vfs_context_current."
+    },
+    {
+      "site": "0xfffffe00084384b8",
+      "native_symbol": "_vfs_context_kernel",
+      "evidence": "v185 boot 083318: after nx_mount:992 device initialization failed (22), the APFS error path at 0xfffffe000a97dc24 calls through auth stub 0xfffffe000aa7a934 (adrp x17,0xfffffe0008438000; add x17,#0x4b8) = GOT 0xfffffe00084384b8; YU return site 0xfffffff00a97dc28, x0=0, x1=0xfffffff597c5b0e0, soft=1. Stock target 0xfffffe000ade7a40 is bti c; adrp x0, ...; add x0, x0, #0x4b8; ret, returning 0xfffffe0007e944b8 = XNU vfs_context_kernel() (&vfs_context0). Native _vfs_context_kernel 0xfffffff0073a6064 has the same body and returns 0xfffffff00714cca0. Bind this APFS GOT slot to _vfs_context_kernel."
+    },
+    {
+      "site": "0xfffffe00084384d0",
+      "native_symbol": "_vfs_context_rele",
+      "evidence": "v185 boot 083318: APFS nx_dev_init at 0xfffffe000a94bcdc and 0xfffffe000a94bd98 calls through auth stub 0xfffffe000aa7a964 (adrp x17,0xfffffe0008438000; add x17,#0x4d0) = GOT 0xfffffe00084384d0 with x0 = the vfs_context returned by vfs_context_create(NULL) (GOT 0xfffffe0008438478, already bound to _vfs_context_create); YU return sites 0xfffffff00a94bce0 / 0xfffffff00a94bd9c, soft=1. Stock target 0xfffffe000ade7a50 (stubbed under apfs in the v185 report) is XNU vfs_context_rele: NULL -> return 0; IS_VALID_CRED(vc_ucred) -> kauth_cred_unref(&ctx->vc_ucred); if (vc_thread & 1) thread_deallocate(vc_thread & ~1) (refcount at +0x228); zfree(KT_VFS_CONTEXT, ctx). Native _vfs_context_rele 0xfffffff0073a6070 has the same ldr [x0,#8]/cmp #2 / tbz w8,#0 / refcount / zfree shape. Bind this APFS GOT slot to _vfs_context_rele."
+    },
+    {
+      "site": "0xfffffe00080d51d0",
+      "native_symbol": "_vfs_context_kernel",
+      "evidence": "v185 full-kext slot sweep: the same stock target 0xfffffe000ade7a40 (vfs_context_kernel) is also the still-unbound GOT slot 0xfffffe00080d51d0 in AppleImage4 __DATA_CONST (stubbed under com.apple.security.AppleImage4 in the v185 report). Bind it to the same native _vfs_context_kernel 0xfffffff0073a6064 so the AppleImage4 call sites do not soft-stub later."
     }
   ],
   "functions": [
