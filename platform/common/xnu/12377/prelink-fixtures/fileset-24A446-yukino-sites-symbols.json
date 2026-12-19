@@ -3107,6 +3107,391 @@
       "original_sha256": "8d75639fb7f8720ea66b0af33418aba20a0a0e672d660f00bdaf4069063b7cfb",
       "native_symbol": "__ZN18IORegistryIterator11iterateOverEP15IORegistryEntryPK15IORegistryPlanej",
       "evidence": "v179 boot 062521: YU unmapped site=0xfffffff00a3191bc (soft=1, x0=0xfffffff557f534a0 x1=0xfffffff558022bc0) inside IOStorageFamily FUN_fffffe000a319144 = _IOMediaBSDClientGetThrottleMask (source IOMediaBSDClient.cpp:810 calls IORegistryIterator::iterateOver(media, gIOServicePlane, kIORegistryIterateParents=2); the decompile also matches the throttle-unit property and IOMedia-class lookups). Site is the return address of 0xfffffe000a3191b8: bl 0xfffffe000a321884 (IOStorageFamily __auth_stubs, adrp/add x17,#0x6e0; ldr x16,[x17]; braa) -> GOT slot 0xfffffe000837b6e0 -> stock chain 0x80110000042d9d58 -> target 0xfffffe000b2ddd58 (stubbed under IOStorageFamily in the v179 report). Stock body 344 B (sha256 8d75639fb7f8720ea66b0af33418aba20a0a0e672d660f00bdaf4069063b7cfb): if entry and plane are non-null allocates 0x50 bytes (kalloc_type_var 0x7eb5b28 flags 0x41004, or kalloc_type_impl 0x7f09e98 flags 4), sets retain count 1 at +8 and vtable 0x7eb5ea0 at +0, runs the vtable+0x68 init, on success retains the entry via vtable+0x20 then stores entry at +0x18, object+0x10 at +0x28, entry at +0x30, plane at +0x40 and options&0x7fffffff at +0x48; on failure releases and returns 0. Native __ZN18IORegistryIterator11iterateOverEP15IORegistryEntryPK15IORegistryPlanej 0xfffffff00779d844 is identical in structure: 0x50-byte allocation, vtable __ZTV18IORegistryIterator 0xfffffff00716dda8, same init/retain calls and the same +0x18/+0x28/+0x30/+0x40/+0x48 stores. In the log x1=0xfffffff558022bc0 is gIOServicePlane (native _gIOServicePlane 0xfffffff007923b28, already mapped)."
+    },
+    {
+      "original": "0xfffffe000b10a470",
+      "original_size": 8,
+      "original_sha256": "224d4df0836ae187285a713f6eab38d506f106d5205135a58ab1548d5684fce9",
+      "native_symbol": "_uiomove",
+      "evidence": "v197 boot 171253: YU unmapped site=0xfffffff00aa76664 (soft=1, x0=0xfffffff5f7772bea x1=0x10), then 2036 launchd exec errno 8. The site is the return of 0xfffffff00aa76660 bl 0xfffffff00aa7a784; the APFS auth stub loads GOT 0xfffffff0084383e0 (stock slot 0xfffffe00084383e0), whose stock chained bind targets 0xfffffe000b10a470. Stock function at 0xfffffe000b10a470 (8 B, sha256 224d4df0...): bti c; b 0xfffffe000b10a478. The target 0xb10a478 starts pacibsp; stp x29,x30... and matches native _uiomove64 0xfffffff0076231ac; the 8-byte wrapper matches native _uiomove 0xfffffff0076231a8 (b 0xfffffff0076231ac), consistent with bsd/kern/kern_subr.c:224-229 where uiomove calls uiomove64. The target is stubbed only in APFS inside the current closure; stock also has non-closure slots in AppleEmbeddedGPS, AppleOnboardSerial, AppleStockholmControl, lifs and tmpfs. Bind the wrapper target to native _uiomove."
+    },
+    {
+      "original": "0xfffffe000b10a478",
+      "original_size": 204,
+      "original_sha256": "228d638a9e0e433d6c4da2d619cf5082159585909d7da4e1f905d2fcdb5610f4",
+      "native_symbol": "_uiomove64",
+      "evidence": "v197 boot 171253: the same UIOMove thunk at stock 0xfffffe000b10a470 branches to 0xfffffe000b10a478; the target function at 0xfffffe000b10a478 (204 B, sha256 228d638a...) starts pacibsp; stp x29,x30... and matches native _uiomove64 0xfffffff0076231ac (176 B, same body with PAC prologue stripped), consistent with bsd/kern/kern_subr.c:229-355. Pin it so call-graph matching through uiomove64 stays stable."
+    },
+    {
+      "original": "0xfffffe000abf8f74",
+      "original_size": 12,
+      "original_sha256": "142b8b2d7e3e32904f4630fc028a4c839e36535d98f6e83f68044e7f38c58a04",
+      "native_symbol": "_thread_block_parameter",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000abf8f74 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000abf8f74 to a reference function named _thread_block_parameter (stock->reference match via calls); native named_functions [_thread_block_parameter] is 0xfffffff007233c6c."
+    },
+    {
+      "original": "0xfffffe000ac1835c",
+      "original_size": 604,
+      "original_sha256": "d5af7c5a707300da2430e6abda2a7f6d69232c016d96bb6aaae1772bf5728018",
+      "native_symbol": "_task_update_logical_writes",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ac1835c is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000ac1835c to a reference function named _task_update_logical_writes (stock->reference match via calls); native named_functions [_task_update_logical_writes] is 0xfffffff00724d6c4; both the macOS and non-LTO reference-derived maps choose the same native address."
+    },
+    {
+      "original": "0xfffffe000ac20df8",
+      "original_size": 68,
+      "original_sha256": "011699c07c8331548e70aaa6bf04a70e6831f2f47d5ff838799e7dc8a0333ee9",
+      "native_symbol": "_thread_deallocate",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ac20df8 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000ac20df8 to a reference function named _thread_deallocate (stock->reference match via calls); native named_functions [_thread_deallocate] is 0xfffffff007253794."
+    },
+    {
+      "original": "0xfffffe000ac24e18",
+      "original_size": 32,
+      "original_sha256": "d02bb143f84656c1c97da03a0be11d941efd3de67bb8a9410c5fb662b6a7b552",
+      "native_symbol": "_thread_set_thread_name",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ac24e18 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000ac24e18 to a reference function named _thread_set_thread_name (stock->reference match via calls); native named_functions [_thread_set_thread_name] is 0xfffffff007256968."
+    },
+    {
+      "original": "0xfffffe000ac2a8f0",
+      "original_size": 12,
+      "original_sha256": "74dc7686bd7175edbf3f63240a019a9039612d428efb370d20e32dddf0a0c811",
+      "native_symbol": "_thread_call_enter",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ac2a8f0 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 2-word stock body and the 2-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ac2f150",
+      "original_size": 280,
+      "original_sha256": "fc802c08f6b601aabc95bd6f9e5b23b5a45b8fc566b852e81b8133ede64d343b",
+      "native_symbol": "_thread_policy_set",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ac2f150 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000ac2f150 to a reference function named _thread_policy_set (stock->reference match via calls); native named_functions [_thread_policy_set] is 0xfffffff00725db18."
+    },
+    {
+      "original": "0xfffffe000ad4e6bc",
+      "original_size": 24,
+      "original_sha256": "1bec1c8f5f901f7945dd6897dbe0a73e731df228f6a8a9c21be168fda352dfd7",
+      "native_symbol": "_cpu_xcall",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ad4e6bc is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 5-word stock body and the 5-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ad924cc",
+      "original_size": 8,
+      "original_sha256": "224d4df0836ae187285a713f6eab38d506f106d5205135a58ab1548d5684fce9",
+      "native_symbol": "_buf_flushdirtyblks",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ad924cc is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 1-word stock body and the 1-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ad94254",
+      "original_size": 1072,
+      "original_sha256": "db81847842689a83d99155e64be2eb1e9a0924f96c5c1c1198d374c5c8ec3b2c",
+      "native_symbol": "_buf_bwrite",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ad94254 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000ad94254 to a reference function named _buf_bwrite (stock->reference match via calls); native named_functions [_buf_bwrite] is 0xfffffff007366758."
+    },
+    {
+      "original": "0xfffffe000adb1cb4",
+      "original_size": 116,
+      "original_sha256": "3f91d0498c358f2543fc4786c050ed50b6c72b5c0cc448ca16c06b1d6a73dee8",
+      "native_symbol": "_vnode_hold",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adb1cb4 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000adb1cb4 to a reference function named _vnode_hold (stock->reference match via calls); native named_functions [_vnode_hold] is 0xfffffff007379c10."
+    },
+    {
+      "original": "0xfffffe000adba5d8",
+      "original_size": 316,
+      "original_sha256": "1d9baac905e8c99a6646e70273c7d80fcab999401b72f10dcdf85e86763e96f2",
+      "native_symbol": "_vnode_open",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adba5d8 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000adba5d8 to a reference function named _vnode_open (stock->reference match via calls); native named_functions [_vnode_open] is 0xfffffff007382f28."
+    },
+    {
+      "original": "0xfffffe000adbcc1c",
+      "original_size": 408,
+      "original_sha256": "a61f547fb5e456d908495da35b50696218ac1fbcc4ae3b4c396f7610db707a8b",
+      "native_symbol": "_vn_authorize_unlink",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adbcc1c is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000adbcc1c to a reference function named _vn_authorize_unlink (stock->reference match via calls); native named_functions [_vn_authorize_unlink] is 0xfffffff00738456c."
+    },
+    {
+      "original": "0xfffffe000ade5e6c",
+      "original_size": 32,
+      "original_sha256": "c126c0dbae4b21910bbad1b3b994bd0679f469818b2a05671e0f8f7032667de0",
+      "native_symbol": "_vfs_iswriteupgrade",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ade5e6c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 7-word stock body and the 7-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ade5ed0",
+      "original_size": 24,
+      "original_sha256": "5dcc8454aad1d6cfd6669dcdf413379115a0b61f422221f3c128eadd2bf21949",
+      "native_symbol": "_vfs_isreload",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ade5ed0 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 5-word stock body and the 5-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ade5ee8",
+      "original_size": 16,
+      "original_sha256": "7a81c79ce95644302c9f94c95f3ea2c926d71f3ee00db380272d396928e30739",
+      "native_symbol": "_vfs_isforce",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ade5ee8 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 3-word stock body and the 3-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ade5ef8",
+      "original_size": 16,
+      "original_sha256": "b6df3c69bc7d877597e220fe15965a24d27e329f8aa42a3198f3ef7f61bdb79f",
+      "native_symbol": "_vfs_isunmount",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ade5ef8 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 3-word stock body and the 3-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ade738c",
+      "original_size": 16,
+      "original_sha256": "6c242b215f7f6dbd9e716b6fd4bc20f152c9fb658febe141eed742154f567ad6",
+      "native_symbol": "_vfs_setowner",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ade738c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 3-word stock body and the 3-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000adf1e0c",
+      "original_size": 20,
+      "original_sha256": "321329101d1747c9b4474aed0fc39cbf41bece4e77baec57a9446668c55cb768",
+      "native_symbol": "_cpx_init",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adf1e0c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 4-word stock body and the 4-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000adf1f5c",
+      "original_size": 24,
+      "original_sha256": "7f238ab87e7dafd07556d07a9c29e9a51652c98380787566c31ad99e3be95771",
+      "native_symbol": "_cpx_set_is_sep_wrapped_key",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adf1f5c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 5-word stock body and the 5-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000adf2010",
+      "original_size": 12,
+      "original_sha256": "d38b8d76b0854a096953c4d1dbcf070d10d6bebbb08ee33202c72957fb1ea7d7",
+      "native_symbol": "_cpx_max_key_len",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adf2010 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 2-word stock body and the 2-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000adf201c",
+      "original_size": 12,
+      "original_sha256": "599490615a0e09be01f8507b22122a1509b6e410dfdf7ee6b0daa4940bc4ad46",
+      "native_symbol": "_cpx_key_len",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000adf201c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 2-word stock body and the 2-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ae03b34",
+      "original_size": 12,
+      "original_sha256": "83db7d80843a2ae6f07f8c6ddba2a99bf91b4107f923ca59efc81e76259d4dcf",
+      "native_symbol": "_decmpfs_cnode_get_vnode_cached_size",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ae03b34 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 2-word stock body and the 2-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ae03b40",
+      "original_size": 12,
+      "original_sha256": "0e5e680cc2fe906f26638d2c620a78df622ac5f02640a2a55a42c167cd880229",
+      "native_symbol": "_decmpfs_cnode_get_vnode_cached_nchildren",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ae03b40 is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 2-word stock body and the 2-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000ae03b4c",
+      "original_size": 12,
+      "original_sha256": "dc8e9afd348a80d12cda8cb1dc37d30bf8b0bf7740d5400715a80970442261a7",
+      "native_symbol": "_decmpfs_cnode_get_vnode_cached_total_size",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000ae03b4c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 2-word stock body and the 2-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000b0b92dc",
+      "original_size": 152,
+      "original_sha256": "d36622fb7503ede0e4dd87f952e466643be5b3a463f81c0da1fc50e461961c7e",
+      "native_symbol": "_cs_identity_get",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b0b92dc is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b0b92dc to a reference function named _cs_identity_get (stock->reference match via calls); native named_functions [_cs_identity_get] is 0xfffffff0075e8190."
+    },
+    {
+      "original": "0xfffffe000b0f2f10",
+      "original_size": 220,
+      "original_sha256": "11ea26ab467e70e9aab769555bd309e5916106c6f472e2ef5cd810c9e04de8a1",
+      "native_symbol": "_proc_self",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b0f2f10 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b0f2f10 to a reference function named _proc_self (stock->reference match via calls); native named_functions [_proc_self] is 0xfffffff007610340."
+    },
+    {
+      "original": "0xfffffe000b10ce08",
+      "original_size": 188,
+      "original_sha256": "b2deda35a2ce9a26c1ea1ac1063be55db1f3b3d7ebab82b46431037c1198931d",
+      "native_symbol": "_msleep",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b10ce08 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b10ce08 to a reference function named _msleep (stock->reference match via calls); native named_functions [_msleep] is 0xfffffff007624f0c."
+    },
+    {
+      "original": "0xfffffe000b10cee0",
+      "original_size": 192,
+      "original_sha256": "812884256025dfbd250cc0fea498accc894ba477560bbba5203a51b6046f28d3",
+      "native_symbol": "_tsleep",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b10cee0 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b10cee0 to a reference function named _tsleep (stock->reference match via calls); native named_functions [_tsleep] is 0xfffffff007624fb8."
+    },
+    {
+      "original": "0xfffffe000b12f55c",
+      "original_size": 100,
+      "original_sha256": "f769b9dddbfed75b28fb30da7e2655317077f61abafa9fb25263638fe142daa4",
+      "native_symbol": "_timevalsub",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b12f55c is among the v197 471 unique stubbed targets. after stripping the leading BTI/PAC prologue, the 24-word stock body and the 24-word native body are instruction-for-instruction identical."
+    },
+    {
+      "original": "0xfffffe000b19addc",
+      "original_size": 232,
+      "original_sha256": "c6724febc55459f8892411df03d6acbabc9bcb3e03b4ea2f11e365fad7b0b32a",
+      "native_symbol": "_proc_pidoriginatoruuid",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b19addc is among the v197 471 unique stubbed targets. both the macOS and non-LTO reference-derived maps choose the same native address."
+    },
+    {
+      "original": "0xfffffe000b263e30",
+      "original_size": 48,
+      "original_sha256": "df76fc68dbc6a87babe5f9af126b1db914f87370e741dcf5a806e1e914d40dc8",
+      "native_symbol": "_current_proc",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b263e30 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b263e30 to a reference function named _current_proc (stock->reference match via calls); native named_functions [_current_proc] is 0xfffffff007737570."
+    },
+    {
+      "original": "0xfffffe000b26ec00",
+      "original_size": 172,
+      "original_sha256": "4a1d2c30c73b2291fe03ae9e6e1d3321cbb9a23026a90a3e1c945c58821f2437",
+      "native_symbol": "__ZN6OSData9withBytesEPKvj",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b26ec00 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b26ec00 to a reference function named __ZN6OSData9withBytesEPKvj (stock->reference match via calls); native named_functions [__ZN6OSData9withBytesEPKvj] is 0xfffffff00773d1ec."
+    },
+    {
+      "original": "0xfffffe000b2b01f4",
+      "original_size": 1416,
+      "original_sha256": "e4952793359d04d6f462c5ef0d086209400da6e0ca8ddd093658ee521e0d5738",
+      "native_symbol": "_os_log_create",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b2b01f4 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b2b01f4 to a reference function named _os_log_create (stock->reference match via calls); native named_functions [_os_log_create] is 0xfffffff007768268."
+    },
+    {
+      "original": "0xfffffe000b2bfe30",
+      "original_size": 220,
+      "original_sha256": "c58740207feda984b7b1962ae8ee4c546e99406cd4c8e2b49709647e2b04b517",
+      "native_symbol": "__Block_object_dispose",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b2bfe30 is among the v197 471 unique stubbed targets. both the macOS and non-LTO reference-derived maps choose the same native address."
+    },
+    {
+      "original": "0xfffffe000b303778",
+      "original_size": 240,
+      "original_sha256": "dc5748066b1a0606d53f2d77fcb4936c295f38dff2ab9c561033799f7439ce5d",
+      "native_symbol": "__ZN9IOService15publishResourceEPKcP8OSObject",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b303778 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b303778 to a reference function named __ZN9IOService15publishResourceEPKcP8OSObject (stock->reference match via calls); native named_functions [__ZN9IOService15publishResourceEPKcP8OSObject] is 0xfffffff0077adc88."
+    },
+    {
+      "original": "0xfffffe000b320360",
+      "original_size": 108,
+      "original_sha256": "5411fc7f4cb452a60c02898fd764028a1e2c5a1306c2c65db2a335fe73c3c7dd",
+      "native_symbol": "__ZN9IOService14activityTickleEmm",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b320360 is among the v197 471 unique stubbed targets. both the macOS and non-LTO reference-derived maps choose the same native address."
+    },
+    {
+      "original": "0xfffffe000b32f138",
+      "original_size": 248,
+      "original_sha256": "5eff33c674a6a2ffe5776475b3a89b80c005bfabd26feeb3cfdea4dc5a9e6529",
+      "native_symbol": "__ZN10IOWorkLoop8workLoopEv",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b32f138 is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b32f138 to a reference function named __ZN10IOWorkLoop8workLoopEv (stock->reference match via calls); native named_functions [__ZN10IOWorkLoop8workLoopEv] is 0xfffffff0077ce658."
+    },
+    {
+      "original": "0xfffffe000b342428",
+      "original_size": 1392,
+      "original_sha256": "db03eb3c505f57459822f68f0057bb6d63ce0b300608978e34f3caffc8410893",
+      "native_symbol": "__ZN18IOMemoryDescriptor11makeMappingEPS_P4taskyjyy",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b342428 is among the v197 471 unique stubbed targets. both the macOS and non-LTO reference-derived maps choose the same native address."
+    },
+    {
+      "original": "0xfffffe000b424b8c",
+      "original_size": 164,
+      "original_sha256": "5f4f41347f307cb921a663519bb9f54410093aaaeec876747a7ab811c59d0bf7",
+      "native_symbol": "_panic_with_options",
+      "evidence": "v198 batch (macOS reference run 50473522431, 38,331 symbols, sha256 0880b8fabc580e2afa939cb84e012f03bc19ed38858a9c44445a451be2fa9611). Stock target 0xfffffe000b424b8c is among the v197 471 unique stubbed targets. the macOS unstripped reference pair maps stock 0xfffffe000b424b8c to a reference function named _panic_with_options (stock->reference match via calls); native named_functions [_panic_with_options] is 0xfffffff00787b4a0; both the macOS and non-LTO reference-derived maps choose the same native address."
+    },
+    {
+      "original": "0xfffffe000ad91e2c",
+      "original_size": 1456,
+      "original_sha256": "6ad727658fe432bc52b25b18f78c120494f88444b172ff834d33cf23acdeb6df",
+      "native_symbol": "_buf_invalidateblks",
+      "evidence": "v198 batch regression restore: the v197 prelink map (work/v197/prelink/kernel+ref.map.json) already paired stock 0xfffffe000ad91e2c to _buf_invalidateblks 0xfffffff007365268 via `calls`; adding unrelated v198 function pins made this calls-propagated target a new APFS stub. Pin the same already-proven native mapping explicitly so the v197 binding set is preserved."
+    },
+    {
+      "original": "0xfffffe000ad94b04",
+      "original_size": 288,
+      "original_sha256": "8ec7f133a49d46dc8766ada12c6b741acd314a511f296349faeed30685ae5bb2",
+      "native_symbol": "_buf_biowait",
+      "evidence": "v198 batch regression restore: the v197 prelink map (work/v197/prelink/kernel+ref.map.json) already paired stock 0xfffffe000ad94b04 to _buf_biowait 0xfffffff0073663d0 via `calls`; adding unrelated v198 function pins made this calls-propagated target a new APFS stub. Pin the same already-proven native mapping explicitly so the v197 binding set is preserved."
+    },
+    {
+      "original": "0xfffffe000adad1a4",
+      "original_size": 380,
+      "original_sha256": "ae838ac1a685d461e9344ec6febff3a2bcced3702da1012a0913c5fcb18ca5b5",
+      "native_symbol": "_vfs_update_vfsstat",
+      "evidence": "v198 batch regression restore: the v197 prelink map (work/v197/prelink/kernel+ref.map.json) already paired stock 0xfffffe000adad1a4 to _vfs_update_vfsstat 0xfffffff007382c54 via `calls`; adding unrelated v198 function pins made this calls-propagated target a new APFS stub. Pin the same already-proven native mapping explicitly so the v197 binding set is preserved."
+    },
+    {
+      "original": "0xfffffe000adb6e60",
+      "original_size": 384,
+      "original_sha256": "c8b395a295c5a3594cf47ceeb1843b0ed1492227dd5ef986b14149abf11ae54e",
+      "native_symbol": "_vfs_mountedon",
+      "evidence": "v198 batch regression restore: the v197 prelink map (work/v197/prelink/kernel+ref.map.json) already paired stock 0xfffffe000adb6e60 to _vfs_mountedon 0xfffffff00737e914 via `calls`; adding unrelated v198 function pins made this calls-propagated target a new APFS stub. Pin the same already-proven native mapping explicitly so the v197 binding set is preserved."
+    },
+    {
+      "original": "0xfffffe000ad4e7c0",
+      "original_size": 24,
+      "original_sha256": "1d40379c40fd270d390c0228936900779ab9d1b42d3531004ddf23c914ef05ca",
+      "native_symbol": "_cpu_immediate_xcall",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000ad4e7c0 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000ad4e7c0 is identical to native _cpu_immediate_xcall 0x0xfffffff007332244; the reference map also names it _cpu_immediate_xcall (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000adb9224",
+      "original_size": 32,
+      "original_sha256": "70d4727cd358956e01006158d42c391776bb1644688a2c5dc26a81af43bd944e",
+      "native_symbol": "_vfs_shutdown_in_progress",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000adb9224 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000adb9224 is identical to native _vfs_shutdown_in_progress 0x0xfffffff00737ff04; the reference map also names it _vfs_shutdown_in_progress (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000adb9244",
+      "original_size": 16,
+      "original_sha256": "aaef2df6680df08305dd6ecf6d8b2a1db2ccf11c9621f22f586b585a1de1645a",
+      "native_symbol": "_vfs_shutdown_finished",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000adb9244 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000adb9244 is identical to native _vfs_shutdown_finished 0x0xfffffff00737ff20; the reference map also names it _vfs_shutdown_finished (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b0b43d0",
+      "original_size": 20,
+      "original_sha256": "51f282b28136a9e45bc6492afd0e3a705be1f17822d5aeb7318a5cd3c14fc69b",
+      "native_symbol": "_kauth_filesec_free",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b0b43d0 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b0b43d0 is identical to native _kauth_filesec_free 0x0xfffffff0075e49d4; the reference map also names it _kauth_filesec_free (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b2af9c0",
+      "original_size": 12,
+      "original_sha256": "c3df561f2b56341a3f897af5108193f57e6b215cd1f5ee395d3c3de3f36d0262",
+      "native_symbol": "_uuid_compare",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b2af9c0 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b2af9c0 is identical to native _uuid_compare 0x0xfffffff007767a24; the reference map also names it _uuid_compare (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b2d4670",
+      "original_size": 16,
+      "original_sha256": "e6ee3b485262732977f5fb39ee4927df14255a45f29974f4cea9f7ffb9b466dc",
+      "native_symbol": "_IOSleep",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b2d4670 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b2d4670 is identical to native _IOSleep 0x0xfffffff007797e88; the reference map also names it _IOSleep (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b2d4690",
+      "original_size": 12,
+      "original_sha256": "f3753d83d0af0935746dd95d0b30daed2763058c00f34bb3e6b9f5fa11e5a07f",
+      "native_symbol": "_IODelay",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b2d4690 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b2d4690 is identical to native _IODelay 0x0xfffffff007797ea0; the reference map also names it _IODelay (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b2d469c",
+      "original_size": 12,
+      "original_sha256": "2221452d7b31eaec2b5b615b95449651587f4b55c816d2f893756ab49fd6aa8c",
+      "native_symbol": "_IOPause",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b2d469c is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b2d469c is identical to native _IOPause 0x0xfffffff007797ea8; the reference map also names it _IOPause (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b2d4da4",
+      "original_size": 20,
+      "original_sha256": "8e3ff9bb61606a11fa04416150c652641ad9ddb019e1b825faa9b326ab5670a3",
+      "native_symbol": "_IOLockWakeup",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b2d4da4 is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b2d4da4 is identical to native _IOLockWakeup 0x0xfffffff007798620; the reference map also names it _IOLockWakeup (via reference-order). The native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b33cccc",
+      "original_size": 16,
+      "original_sha256": "c4da58134cbc6d9d7da4126fc4b39cf5c92ae99f1a54d01631383714118b597b",
+      "native_symbol": "__ZN14IODeviceMemory9withRangeEyy",
+      "evidence": "v198 batch shape-verified pin from the macOS/non-LTO reference candidate set (macOS reference run 50473522431, sha256 0880b8fa...). Stock target 0xfffffe000b33cccc is among the v197 stubbed targets. After stripping the leading BTI/PAC prologue, the normalized code shape (checked_shape) of stock 0xfffffe000b33cccc is identical to native __ZN14IODeviceMemory9withRangeEyy 0x0xfffffff0077d785c; the reference map also names it __ZN14IODeviceMemory9withRangeEyy (via reference-order). The native symbol is unique."
     }
   ],
   "data": [
