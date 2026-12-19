@@ -1023,6 +1023,46 @@
       "site": "0xfffffe0008438400",
       "native_symbol": "_utf8_normalizeOptCaseFoldAndCompare",
       "evidence": "v189 boot 112730: APFS at 0xfffffe000a9f7238 calls through auth stub 0xfffffe000aa7a7c4 to GOT 0xfffffe0008438400 (still pointing at the 0xfffffff00ab46aa4 soft stub in the v189 collection); YU site 0xfffffff00a9f723c (x0=0xfffffff50757d21c, x1=4), immediately before apfs_load_fs_vnodes:4164 'No entry for root dir!'. Caller sets x0=x23+0xc, x1=w24-1, x2=[x19], x3=[x19+0x10], x4=case_sens bit, x5=sp+0xf and after the call checks x0 (error) then byte [sp,#15] (are_equal), i.e. utf8_normalizeOptCaseFoldAndCompare(strA,lenA,strB,lenB,case_sens,bool*). Stock target 0xfffffe000addc438 has the same 6-arg prologue as native _utf8_normalizeOptCaseFoldAndCompare 0xfffffff00739efa0. Only this APFS slot is in the closure (the other slot 0xfffffe0008449888 belongs to tmpfs)."
+    },
+    {
+      "site": "0xfffffe0008437fd0",
+      "native_symbol": "_lck_rw_gate_init",
+      "evidence": "v190 boot 115903 line 1971: APFS jhash_insert at 0xfffffff00a9ecce8 calls through stub 0xfffffff00aa79f64 (bl at 0xfffffff00a9ecce4, x0=0xfffffff52c41c3b0, x1=0xfffffff5c5d911e0) to GOT 0xfffffe0008437fd0, still pointing at the 0xfffffff00ab46aa4 soft stub in the v190 collection. Stock target 0xfffffe000abdb7e8 is the 7-instruction body bti c; stp xzr,xzr,[x1,#8]; str xzr,[x1]; mov w8,#1; movk w8,#6,lsl #16; str w8,[x1,#16]; ret, which matches native _lck_rw_gate_init 0xfffffff007223434 byte-for-byte and source gate_init(gate, GT_INIT_DEFAULT) (gt_refs=1 plus the gt_type/flags word at offset 16). Only this APFS slot is in the closure."
+    },
+    {
+      "site": "0xfffffe00084387f8",
+      "native_symbol": "_vnode_settag",
+      "evidence": "v190 boot 115903 line 1972: APFS vnode-creation path site 0xfffffff00a9c4c0c (x0=vp 0xfffffff578ea7700, x1=0x19) follows bl 0xfffffff00a9c4c08 through stub 0xfffffff00aa7afb4 to GOT 0xfffffe00084387f8 (soft stub in v190); stock target 0xfffffe000ade8b64 is bti c; strh w1,[x0,#0x72]; ret, matching native _vnode_settag 0xfffffff0073a69c4 and the v_tag field at vnode+0x72. The caller stores 0x19 = VT_APFS immediately after vnode_create_ext succeeds. Only this APFS slot is in the closure."
+    },
+    {
+      "site": "0xfffffe00084387b0",
+      "native_symbol": "_vnode_ref",
+      "evidence": "v190 boot 115903 line 1973: APFS site 0xfffffff00a9c4c24 (x0=vp 0xfffffff578ea7700) follows bl 0xfffffff00a9c4c20 through stub 0xfffffff00aa7af24 to GOT 0xfffffe00084387b0 (soft stub in v190); stock target 0xfffffe000adb5c8c is bti c; mov w1,#0; mov w2,#0; b 0xfffffe000adb50c4, and 0xadb50c4 is vnode_ref_ext (its body contains the vnode_ref_ext panic string at vfs_subr.c:2378), so this wrapper is native _vnode_ref 0xfffffff00737ca5c. Leaving it soft skipped the v_usecount increment; the bound _vnode_put then dropped v_iocount to 0 and a later vnode_ref_ext panicked at line 1976 with 'no valid reference 0, 0'. Full-closure sweep: the same stock target is also the still-unbound AppleImage4 GOT slot 0xfffffe00080d5208 (stubbed under com.apple.security.AppleImage4 in the v190 report); bind both."
+    },
+    {
+      "site": "0xfffffe00080d5208",
+      "native_symbol": "_vnode_ref",
+      "evidence": "v190 full-kext slot sweep: the same stock target 0xfffffe000adb5c8c (_vnode_ref, native 0xfffffff00737ca5c) is also the still-unbound com.apple.security.AppleImage4 GOT slot 0xfffffe00080d5208 (stubbed under com.apple.security.AppleImage4 in the v190 prelink report). Bind to the same native _vnode_ref."
+    },
+    {
+      "site": "0xfffffe0008438248",
+      "native_symbol": "_strnlen",
+      "evidence": "v190 boot 115903 line 1974: APFS site 0xfffffff00a9c4c3c (x0=0xfffffff492c912c0=x20+0x2c0, x1=0x100) follows bl 0xfffffff00a9c4c38 through stub 0xfffffff00aa7a454 to GOT 0xfffffe0008438248 (soft stub in v190); stock target 0xfffffe000ab4a260 is the SIMD 16-byte scan returning the first-zero index bounded by the length (NEON uminv loop), i.e. native _strnlen 0xfffffff007347aa0, and its return is the name length passed to the following vnode_update_identity call. Full-closure sweep: the same target is also the still-unbound AppleARMPlatform GOT slot 0xfffffe0007f7a358 and AppleImage4 GOT slot 0xfffffe00080d5160 (stubbed under those components in the v190 report). Bind all three."
+    },
+    {
+      "site": "0xfffffe0007f7a358",
+      "native_symbol": "_strnlen",
+      "evidence": "v190 full-kext slot sweep: the same stock target 0xfffffe000ab4a260 (_strnlen, native 0xfffffff007347aa0) is also the still-unbound com.apple.driver.AppleARMPlatform GOT slot 0xfffffe0007f7a358 (stubbed under AppleARMPlatform in the v190 prelink report). Bind to the same native _strnlen."
+    },
+    {
+      "site": "0xfffffe00080d5160",
+      "native_symbol": "_strnlen",
+      "evidence": "v190 full-kext slot sweep: the same stock target 0xfffffe000ab4a260 (_strnlen, native 0xfffffff007347aa0) is also the still-unbound com.apple.security.AppleImage4 GOT slot 0xfffffe00080d5160 (stubbed under AppleImage4 in the v190 prelink report). Bind to the same native _strnlen."
+    },
+    {
+      "site": "0xfffffe0008438810",
+      "native_symbol": "_vnode_update_identity",
+      "evidence": "v190 boot 115903 line 1975: APFS site 0xfffffff00a9c4c5c (x0=vp 0xfffffff578ea7700, x1=0, x2=0xfffffff492c912c0, x3=len, x4=0, x5=2) follows bl 0xfffffff00a9c4c58 through stub 0xfffffff00aa7afe4 to GOT 0xfffffe0008438810 (soft stub in v190); stock target 0xfffffe000ad95fc4 is vnode_update_identity: its body is the 6-argument (vp, dvp, name, name_len, hashval, flags) routine that returns for name_len<0, handles VNODE_UPDATE_PARENT (bit 0) via vnode_ref_ext(dvp,0,...), computes the strlen/CRC name hash, compares name with vp->v_name at vnode+0xb8, and locks the name-cache hash table. The call arguments (vp, NULL, buf, strnlen(buf), 0, 2=VNODE_UPDATE_NAME) match; native _vnode_update_identity 0xfffffff007368b10 has the same prologue and flag checks. Only this APFS slot is in the closure."
     }
   ],
   "functions": [
