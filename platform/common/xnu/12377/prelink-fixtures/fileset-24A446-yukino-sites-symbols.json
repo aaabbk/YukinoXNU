@@ -1073,6 +1073,41 @@
       "site": "0xfffffe00084387f0",
       "native_symbol": "_vnode_setnoreadahead",
       "evidence": "v192 pre-bind, same caller and same vnode: at 0xfffffff00a9c4c80 APFS calls stub 0xfffffff00aa7afa4 (x0=x20=vnode, immediately before the already-bound _vnode_put stub 0xaa7aef4) -> GOT 0xfffffe00084387f0, still a soft stub in the v191 collection. Stock target 0xfffffe000ade83e8 takes the vnode lock, sets VRAOFF (0x2000) in v_flag at vnode+0x54, unlocks and returns; its neighbor 0xade8488 clears 0x2000. That matches native _vnode_setnoreadahead 0xfffffff0073a66f4 / _vnode_clearnoreadahead 0xfffffff0073a6724 (ldr w8,[x19,#84]; orr/and #0x2000; str). Since the log panic would otherwise be followed by this same-block call, pre-bind it; only this APFS slot is in the closure for this target."
+    },
+    {
+      "site": "0xfffffe00084385b8",
+      "native_symbol": "_vfs_setlocklocal",
+      "evidence": "v192 boot 133227 line 1970: APFS handle_mount at 0xfffffff00a9c3418 (`bl 0xfffffff00aa7ab34`, x0=mp 0xfffffff498cdf000) -> GOT 0xfffffe00084385b8 (soft stub in v192) -> stock 0xfffffe000adbe9c4 = _vfs_setlocklocal (native 0xfffffff00738649c). Stock body locks mount, sets MNTK_LOCK_LOCAL 0x100000 in mnt_kern_flag at mount+0x74, unlocks, then calls vnode_iterate(mp,0,callback,NULL); native _vfs_setlocklocal 0xfffffff00738649c has the same OR 0x100000 at [x19,#116] and a vnode_iterate tail call. Only this APFS closure slot. Log line 1971 then prints handle_mount:906 setting dev block size."
+    },
+    {
+      "site": "0xfffffe00084385b0",
+      "native_symbol": "_vfs_setioattr",
+      "evidence": "v192 boot 133227 line 1972: APFS at 0xfffffff00a9c3480 (`bl 0xfffffff00aa7ab24`, x0=mp 0xfffffff498cdf000, x1=sp+0x60) -> GOT 0xfffffe00084385b0 -> stock 0xfffffe000ade6b6c = _vfs_setioattr (native 0xfffffff0073a5484). Ghidra decompile shows it copies 9 fields from param_2 into mount+0x900,0x904,0x908,0x90c,0x910,0x914,0x91c,0x928,0x958 (mnt_maxreadcnt..mnt_max_swappin_available); native _vfs_setioattr has the identical body (0x900..0x958). Another call site 0xa9c2c5c uses the same GOT slot. Only this APFS closure slot."
+    },
+    {
+      "site": "0xfffffe00084385f0",
+      "native_symbol": "_vfs_typenum",
+      "evidence": "v192 boot 133227 line 1973: APFS at 0xfffffff00a9c3490 (`bl 0xfffffff00aa7aba4`, x0=mp 0xfffffff498cdf000) -> GOT 0xfffffe00084385f0 -> stock 0xfffffe000ade5cd8 = _vfs_typenum (native 0xfffffff0073a4d50). Ghidra decompile returns *(u32 *)(*(long *)(mp+0x30)+0x18) = mnt_vtable->vfc_typenum; native _vfs_typenum 0xfffffff0073a4d50 has the same ldr x8,[x0,#0x30]; ldr w0,[x8,#0x18]. Caller stores the result to [x22,#64]. Only this APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008438508",
+      "native_symbol": "_vfs_fsprivate",
+      "evidence": "v192 boot 133227 line 1974: APFS helper at 0xfffffff00a9c4cc4 (called from handle_mount 0xa9c34a0; x0=mp 0xfffffff498cdf000) -> GOT 0xfffffe0008438508 -> stock 0xfffffe000ade68fc = _vfs_fsprivate (native 0xfffffff0073a52d8). Body `ldr x0,[x0,#0x8f8]; ret` returns mp->mnt_data; native _vfs_fsprivate @0x3a52d8 is the same. The soft stub returned 0, so the next instruction `ldr x8,[x0,#1064]` at pc 0xfffffff00a9c4cc8 data-aborted with x0=0 (line 1975 PANIC, lr=pc=0xa9c4cc8). Only this APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008438468",
+      "native_symbol": "_vfs_clearflags",
+      "evidence": "v193 pre-bind, same APFS handle_mount right after the helper returns: call at 0xfffffff00a9c359c (x0=mp, w1=0x80000000 set at 0xa9c3598) -> stub 0xfffffff00aa7a894 -> GOT 0xfffffe0008438468 -> stock 0xfffffe000ade5dc8 = _vfs_clearflags (native 0xfffffff0073a4db8). Body masks w1 with 0xf7ffdfff, locks mount, clears those bits in mnt_flag at mount+0x70, unlocks; native @0x3a4db8 has the same bic. Immediately after at 0xa9c35a4 it calls already-bound _vfs_setflags with w1=0x10000000. Only this APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008438440",
+      "native_symbol": "_uuid_is_null",
+      "evidence": "v193 pre-bind, same APFS handle_mount: conditional call at 0xfffffff00a9c358c (x0 from add x0,x8,#0x3f0) -> stub 0xfffffff00aa7a844 -> GOT 0xfffffe0008438440 -> stock 0xfffffe000b2afce8 = _uuid_is_null (native 0xfffffff007767bf4). Ghidra: FUN_fffffe000b2afce8 calls memcmp(x0, 0xfffffe0007029ea4, 0x10) and returns result==0; 0x7029ea4 is 16 zero bytes. Native _uuid_is_null @0x767bf4 does the same memcmp against 16 zero bytes. Same target is also at call 0xa9c290c. Full-closure sweep: same target is also the IOStorageFamily slot 0xfffffe000837b9d8; bind both."
+    },
+    {
+      "site": "0xfffffe000837b9d8",
+      "native_symbol": "_uuid_is_null",
+      "evidence": "v193 full-kext slot sweep: the same stock target 0xfffffe000b2afce8 (_uuid_is_null, native 0xfffffff007767bf4) is also the still-unbound com.apple.iokit.IOStorageFamily GOT slot 0xfffffe000837b9d8 (stubbed under com.apple.iokit.IOStorageFamily in the v192 prelink report alongside APFS). Bind to the same native _uuid_is_null."
     }
   ],
   "functions": [
