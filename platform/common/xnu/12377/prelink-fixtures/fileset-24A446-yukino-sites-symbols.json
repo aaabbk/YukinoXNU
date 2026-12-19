@@ -723,6 +723,106 @@
       "site": "0xfffffe00080d51d0",
       "native_symbol": "_vfs_context_kernel",
       "evidence": "v185 full-kext slot sweep: the same stock target 0xfffffe000ade7a40 (vfs_context_kernel) is also the still-unbound GOT slot 0xfffffe00080d51d0 in AppleImage4 __DATA_CONST (stubbed under com.apple.security.AppleImage4 in the v185 report). Bind it to the same native _vfs_context_kernel 0xfffffff0073a6064 so the AppleImage4 call sites do not soft-stub later."
+    },
+    {
+      "site": "0xfffffe0008438828",
+      "native_symbol": "_vnode_vtype",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread (FUN_fffffe000a94b228, io_kernel.c) at 0xa94b274 calls through auth stub 0xfffffe000aa7b014 (adrp x17,0xfffffe0008438000; add x17,#0x828) = GOT 0xfffffe0008438828; YU site 0xfffffff00a94b278 (x0=vnode, x1=0) soft=1. The caller does sub w8,w0,#5 / cmn w8,#3 / b.ls (taken for w0<=2 = VNON/VREG/VDIR) into an error path that dereferences x22=0 at 0xa94b3d4 -> Kernel data abort/PANIC. Stock target 0xfffffe000ade7e24 is bti c; ldrb w0,[x0,#0x71]; ret = XNU vnode_vtype (v_type at vnode+0x71); native _vnode_vtype 0xfffffff0073a6360 is the same body. Bind to _vnode_vtype."
+    },
+    {
+      "site": "0xfffffe0008437a38",
+      "native_symbol": "_buf_error",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b2b4 calls through auth stub 0xfffffe000aa79434 (adrp x17,0xfffffe0008437000; add x17,#0xa38) = GOT 0xfffffe0008437a38; the returned w0 is stored into *param_8 right after buf_getblk. Stock target 0xfffffe000ad8e578 is bti c; ldr w0,[x0,#0x54]; ret = XNU buf_error(bp) (b_error at buf+0x54); native _buf_error 0xfffffff007362f70 is the same body. Bind to _buf_error."
+    },
+    {
+      "site": "0xfffffe0008437ad8",
+      "native_symbol": "_buf_valid",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b2c0 calls through auth stub 0xfffffe000aa79574 (adrp x17,0xfffffe0008437000; add x17,#0xad8) = GOT 0xfffffe0008437ad8; the return becomes the bool stored at param_9 and selects the valid-buffer path. Stock target 0xfffffe000ad8dd1c is ldr w8,[x0,#0x4c]; mov w9,#0x8; movk w9,#0x2,LSL#16 (0x20008 = B_DELWRI|B_DONE); tst w8,w9; cset w0,ne = XNU buf_valid(bp); native _buf_valid 0xfffffff007362820 has the same body. Bind to _buf_valid."
+    },
+    {
+      "site": "0xfffffe0008437aa8",
+      "native_symbol": "_buf_setflags",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b320 calls through auth stub 0xfffffe000aa79514 (adrp x17,0xfffffe0008437000; add x17,#0xaa8) = GOT 0xfffffe0008437aa8 with (bp, 1 or 3); stock target 0xfffffe000ad8e5ac is mov w8,#0x1eb7; and w8,w1,w8; ldr w9,[x0,#0x4c]; orr w8,w9,w8; str w8,[x0,#0x4c] = XNU buf_setflags(bp, flags) (BUF_X_WRFLAGS); native _buf_setflags 0xfffffff007362f94 is the same body. Bind to _buf_setflags."
+    },
+    {
+      "site": "0xfffffe0008437b30",
+      "native_symbol": "_bufattr_setcpx",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b30c calls through auth stub 0xfffffe000aa79624 (adrp x17,0xfffffe0008437000; add x17,#0xb30) = GOT 0xfffffe0008437b30 with (buf_attr(bp), *(param_4+0x40)); stock target 0xfffffe000ad8dfac is str x1,[x0] on struct bufattr (CONFIG_PROTECT: ba_cpx at +0) = XNU bufattr_setcpx; native _bufattr_setcpx 0xfffffff007362a48 is the same body. Bind to _bufattr_setcpx."
+    },
+    {
+      "site": "0xfffffe0008437b28",
+      "native_symbol": "_bufattr_setcpoff",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b354 calls through auth stub 0xfffffe000aa79614 (adrp x17,0xfffffe0008437000; add x17,#0xb28) = GOT 0xfffffe0008437b28 with (buf_attr(bp), param_7); stock target 0xfffffe000ad8dfc4 is str x1,[x0,#8] on struct bufattr (ba_cp_file_off at +8) = XNU bufattr_setcpoff; native _bufattr_setcpoff 0xfffffff007362a60 is the same body. Bind to _bufattr_setcpoff."
+    },
+    {
+      "site": "0xfffffe0008437ab0",
+      "native_symbol": "_buf_setfsprivate",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b360 calls through auth stub 0xfffffe000aa79524 (adrp x17,0xfffffe0008437000; add x17,#0xab0) = GOT 0xfffffe0008437ab0 with (bp, *(param_4+0x48)); stock target 0xfffffe000ad8f9dc is str x1,[x0,#0xc8] = XNU buf_setfsprivate (b_fsprivate at buf+0xc8); native _buf_setfsprivate 0xfffffff007363788 is the same body. Bind to _buf_setfsprivate."
+    },
+    {
+      "site": "0xfffffe0008437b08",
+      "native_symbol": "_bufattr_markioscheduled",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b378 calls buf_attr(bp) then through auth stub 0xfffffe000aa795d4 (adrp x17,0xfffffe0008437000; add x17,#0xb08) = GOT 0xfffffe0008437b08; stock target 0xfffffe000ad8e128 is ldr x8,[x0,#0x10]; orr x8,x8,#0x8000; str x8,[x0,#0x10]; ret = XNU bufattr_markioscheduled (BA_IO_SCHEDULED=0x8000 in ba_flags); native _bufattr_markioscheduled 0xfffffff007362b94 is the same body. Bind to _bufattr_markioscheduled."
+    },
+    {
+      "site": "0xfffffe0008437af8",
+      "native_symbol": "_bufattr_markexpeditedmeta",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b398 calls buf_attr(bp) then through auth stub 0xfffffe000aa795b4 (adrp x17,0xfffffe0008437000; add x17,#0xaf8) = GOT 0xfffffe0008437af8; stock target 0xfffffe000ad8e14c is ldr x8,[x0,#0x10]; orr x8,x8,#0x10000; str x8,[x0,#0x10]; ret = XNU bufattr_markexpeditedmeta (BA_EXPEDITED_META_IO=0x10000); native _bufattr_markexpeditedmeta 0xfffffff007362bb0 is the same body. Bind to _bufattr_markexpeditedmeta."
+    },
+    {
+      "site": "0xfffffe0008437a40",
+      "native_symbol": "_buf_flags",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b4a0 calls through auth stub 0xfffffe000aa79444 (adrp x17,0xfffffe0008437000; add x17,#0xa40) = GOT 0xfffffe0008437a40; stock target 0xfffffe000ad8e5e4 is ldr w8,[x0,#0x4c]; mov w9,#0xdffb; and w0,w8,w9 = XNU buf_flags(bp); native _buf_flags 0xfffffff007362fc4 is the same body. Bind to _buf_flags."
+    },
+    {
+      "site": "0xfffffe0008437c90",
+      "native_symbol": "_cpx_is_sep_wrapped_key",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b4e8 calls through auth stub 0xfffffe000aa798e4 (adrp x17,0xfffffe0008437000; add x17,#0xc90) = GOT 0xfffffe0008437c90 with x0 = *(param_4+0x40) (cpx_t); result selects the string 'sep_wrapped'. Stock target 0xfffffe000adf1f4c is ldr w8,[x0,#8]; and w0,w8,#1 = XNU cpx_is_sep_wrapped_key (CPX_SEP_WRAPPEDKEY=0x01 in cpx_flags at cpx+8); native _cpx_is_sep_wrapped_key 0xfffffff0073adf90 is the same body. Bind to _cpx_is_sep_wrapped_key."
+    },
+    {
+      "site": "0xfffffe0008437c88",
+      "native_symbol": "_cpx_is_composite_key",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread at 0xa94b500 calls through auth stub 0xfffffe000aa798d4 (adrp x17,0xfffffe0008437000; add x17,#0xc88) = GOT 0xfffffe0008437c88 with the same cpx_t; result selects the string 'composite'. Stock target 0xfffffe000adf1f74 is ldrb w8,[x0,#8]; ubfx w0,w8,#5,#1 = XNU cpx_is_composite_key (CPX_COMPOSITEKEY=0x20 in cpx_flags); native _cpx_is_composite_key 0xfffffff0073adfb0 is the same body. Bind to _cpx_is_composite_key."
+    },
+    {
+      "site": "0xfffffe0008437a08",
+      "native_symbol": "_buf_blkno",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread's callback FUN_fffffe000a94b67c at 0xa94b6cc calls through auth stub 0xfffffe000aa793d4 (adrp x17,0xfffffe0008437000; add x17,#0xa08) = GOT 0xfffffe0008437a08; stock target 0xfffffe000ad8f908 is ldr x0,[x0,#0x78] = XNU buf_blkno(bp) (b_blkno at buf+0x78); native _buf_blkno 0xfffffff0073636ec is the same body. Bind to _buf_blkno."
+    },
+    {
+      "site": "0xfffffe0008437a28",
+      "native_symbol": "_buf_dataptr",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread's callback FUN_fffffe000a94b67c at 0xa94b6e0 calls through auth stub 0xfffffe000aa79414 (adrp x17,0xfffffe0008437000; add x17,#0xa28) = GOT 0xfffffe0008437a28; stock target 0xfffffe000ad8e6a0 is ldr x0,[x0,#0x68] = XNU buf_dataptr(bp) (b_datap at buf+0x68); native _buf_dataptr 0xfffffff007363050 is the same body. Bind to _buf_dataptr."
+    },
+    {
+      "site": "0xfffffe0008437a20",
+      "native_symbol": "_buf_count",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread's callback FUN_fffffe000a94b67c at 0xa94b6ec calls through auth stub 0xfffffe000aa79404 (adrp x17,0xfffffe0008437000; add x17,#0xa20) = GOT 0xfffffe0008437a20; stock target 0xfffffe000ad8e628 is ldr w0,[x0,#0x5c] = XNU buf_count(bp) (b_bcount at buf+0x5c); native _buf_count 0xfffffff007363000 is the same body. Bind to _buf_count."
+    },
+    {
+      "site": "0xfffffe0008437a70",
+      "native_symbol": "_buf_markinvalid",
+      "evidence": "v186 boot 091708: APFS nx_buf_bread's callback FUN_fffffe000a94b67c at 0xa94b73c calls through auth stub 0xfffffe000aa794a4 (adrp x17,0xfffffe0008437000; add x17,#0xa70) = GOT 0xfffffe0008437a70; stock target 0xfffffe000ad8dd48 is ldr w8,[x0,#0x4c]; orr w8,w8,#0x40000; str w8,[x0,#0x4c]; ret = XNU buf_markinvalid(bp) (B_INVAL=0x40000); native _buf_markinvalid 0xfffffff007362844 is the same body. Bind to _buf_markinvalid."
+    },
+    {
+      "site": "0xfffffe000837b848",
+      "native_symbol": "_buf_flags",
+      "evidence": "v186 full-kext slot sweep: the same stock target 0xfffffe000ad8e5e4 (buf_flags) is also the still-unbound IOStorageFamily GOT slot 0xfffffe000837b848 (stubbed under com.apple.iokit.IOStorageFamily in the v186 report). Bind it to the same native _buf_flags 0xfffffff007362fc4 so the IOStorageFamily call sites do not soft-stub."
+    },
+    {
+      "site": "0xfffffe000837b820",
+      "native_symbol": "_buf_blkno",
+      "evidence": "v186 full-kext slot sweep: the same stock target 0xfffffe000ad8f908 (buf_blkno) is also the still-unbound IOStorageFamily GOT slot 0xfffffe000837b820 (stubbed under com.apple.iokit.IOStorageFamily). Bind to the same native _buf_blkno 0xfffffff0073636ec."
+    },
+    {
+      "site": "0xfffffe000837b830",
+      "native_symbol": "_buf_dataptr",
+      "evidence": "v186 full-kext slot sweep: the same stock target 0xfffffe000ad8e6a0 (buf_dataptr) is also the still-unbound IOStorageFamily GOT slot 0xfffffe000837b830 (stubbed under com.apple.iokit.IOStorageFamily). Bind to the same native _buf_dataptr 0xfffffff007363050."
+    },
+    {
+      "site": "0xfffffe000837b828",
+      "native_symbol": "_buf_count",
+      "evidence": "v186 full-kext slot sweep: the same stock target 0xfffffe000ad8e628 (buf_count) is also the still-unbound IOStorageFamily GOT slot 0xfffffe000837b828 (stubbed under com.apple.iokit.IOStorageFamily). Bind to the same native _buf_count 0xfffffff007363000."
     }
   ],
   "functions": [
