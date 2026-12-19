@@ -483,6 +483,19 @@ def prepare_source():
         stamp.write_text(json.dumps({"sha256": fingerprint}) + "\n")
     objects.mkdir(parents=True, exist_ok=True)
     object_stamp.write_text(fingerprint + "\n")
+    if IS_DARWIN:
+        makeinc = source / "makedefs/MakeInc.def"
+        marker = "\t-enable-trivial-auto-var-init-zero-knowing-it-will-be-removed-from-clang \\\n"
+        if makeinc.is_file():
+            text = makeinc.read_text()
+            if marker in text:
+                # 8796's makedefs still asks for this upstream-clang-only
+                # spellchecker escape hatch; Xcode 16's clang rejects it as an
+                # unknown argument. 12377 already dropped the flag. The Linux
+                # target-cc wrapper strips it; on macOS the XNU makefiles use
+                # xcrun clang directly, so remove it from the generated tree.
+                makeinc.write_text(text.replace(marker, ""))
+                print("removed unsupported Apple-clang flag from 8796 MakeInc.def", flush=True)
     # 12377 dropped the external projects XNU still includes: TrustCache
     # (pmap_cs.h), CoreEntitlements (amfi.h) and CoreTrust. The OS profiles take
     # them from 8796.101.5. This runs on every build, not only when the tree is
