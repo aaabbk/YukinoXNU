@@ -21,7 +21,8 @@ class LinuxXnuTests(unittest.TestCase):
             flags = builder.target_ptrauth_flags()
             for flag in ("-DYUKINO_NO_APPLE_PAC=1", "-fno-ptrauth-calls",
                          "-fno-ptrauth-returns", "-fno-ptrauth-intrinsics",
-                         "-fno-ptrauth-indirect-gotos", "-fno-ptrauth-auth-traps"):
+                         "-fno-ptrauth-indirect-gotos", "-fno-ptrauth-auth-traps",
+                         "-mno-outline", "-fno-split-cold-code"):
                 self.assertIn(flag, flags)
         with patch.object(builder, "IS_DARWIN", True), patch.object(builder, "PINNED_ARCH", "arm64"):
             self.assertEqual(builder.target_ptrauth_flags(), "")

@@ -60,6 +60,14 @@ MACOS_ARM64E_NO_PAC_FLAGS = (
     " -fno-ptrauth-intrinsics"
     " -fno-ptrauth-indirect-gotos"
     " -fno-ptrauth-auth-traps"
+    # Apple clang 17 still gives cold-split and machine-outlined helpers
+    # pacibsp/autibsp/retab even with -fno-ptrauth-returns (28 hits in the
+    # non-LTO VMAPPLE kernel). Those generated helpers would trip
+    # yukino_pac_autodetect and keep the PAC keys enabled for a kernel whose
+    # real functions have no ptrauth instructions. Both passes are optional
+    # size optimizations; disabling them keeps production at zero PAC hits.
+    " -mno-outline"
+    " -fno-split-cold-code"
 )
 
 
