@@ -1198,6 +1198,16 @@
       "site": "0xfffffe0008437d20",
       "native_symbol": "_decmpfs_cnode_free",
       "evidence": "v195 same APFS getter FUN_fffffe000a982a80: after destroy on the lost-CAS branch, at 0xa982ae0 it calls stub 0xfffffff00aa79a04 -> GOT 0xfffffe0008437d20 -> stock 0xfffffe000ae0388c. Ghidra stock body loads the same decmpfs_cnode_zone global, reads its zone fields, and tail-calls the inlined zfree core; native _decmpfs_cnode_free 0xfffffff0073baec8 loads _decmpfs_cnode_zone and tail-calls _zfree 0xfffffff00726c418, matching zfree(decmpfs_cnode_zone, dp) at bsd/kern/decmpfs.c:293-297. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d40",
+      "native_symbol": "_decmpfs_cnode_get_vnode_state",
+      "evidence": "v196 boot 163622: YU unmapped site=0xfffffff00a982d50 inside APFS FUN_fffffe000a982d1c. Site is the return address of 0xa982d4c bl 0xfffffff00aa79a44 -> GOT 0xfffffe0008437d40 -> stock 0xfffffe000ae03a4c. Ghidra stock target is exactly `return *param_1` (byte at offset 0); native _decmpfs_cnode_get_vnode_state 0xfffffff0073bb054 decompiles identically, and struct decmpfs_cnode has cmp_state at offset 0 (bsd/sys/decmpfs.h:186-197). The same APFS caller compares the result against FILE_IS_NOT_COMPRESSED/COMPRESSED/CONVERTING (1..3) and falls through to _decmpfs_file_is_compressed when the state is 0/unknown, matching the switch in decmpfs_file_is_compressed() at bsd/kern/decmpfs.c:772-790. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d78",
+      "native_symbol": "_decmpfs_file_is_compressed",
+      "evidence": "v196 boot 163622: the second YU site=0xfffffff00a9a4e48 is inherited through a tail branch. Inside APFS FUN_fffffe000a982d1c, after the unknown-state path it restores the frame and at 0xa982dac tail-branches to stub 0xfffffff00aa79ab4 -> GOT 0xfffffe0008437d78 -> stock 0xfffffe000ae04214 while LR still points to its caller (a9a4e48), so the site is not a direct bl in FUN_fffffe000a9a4c7c. Ghidra stock target and native _decmpfs_file_is_compressed 0xfffffff0073bb840 share the unique shape: signature (vnode_t, decmpfs_cnode*), immediate return 0 for namedstream, cached state 2/3 -> 1, state 0 does vnode_getattr(vp,&va,decmpfs_ctx) with stock _decmpfs_ctx 0xfffffe000b784e38, checks UF_COMPRESSED, calls decmpfs_fetch_compressed_header, locks and caches the state, and returns 0/1. Matches bsd/kern/decmpfs.c:741-944. Only APFS closure slot."
     }
   ],
   "functions": [
