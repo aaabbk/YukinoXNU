@@ -823,6 +823,61 @@
       "site": "0xfffffe000837b828",
       "native_symbol": "_buf_count",
       "evidence": "v186 full-kext slot sweep: the same stock target 0xfffffe000ad8e628 (buf_count) is also the still-unbound IOStorageFamily GOT slot 0xfffffe000837b828 (stubbed under com.apple.iokit.IOStorageFamily). Bind to the same native _buf_count 0xfffffff007363000."
+    },
+    {
+      "site": "0xfffffe000837b850",
+      "native_symbol": "_buf_setdrvdata",
+      "evidence": "v187 boot 094603: IOStorageFamily dkreadwrite (IOMediaBSDClient.cpp) at 0xfffffe000a319638 calls through auth stub 0xfffffe000a321b64 (adrp x17,0xfffffe000837b000; add x17,#0x850) = GOT 0xfffffe000837b850 with (bp, 0); YU site 0xfffffff00a31963c; stock target 0xfffffe000ad8f9c4 (str x1,[x0,#192]) = XNU _buf_setdrvdata, native 0xfffffff007363778."
+    },
+    {
+      "site": "0xfffffe000837b838",
+      "native_symbol": "_buf_device",
+      "evidence": "v187 boot 094603: IOStorageFamily dkreadwrite at 0xfffffe000a319640 / 0xfffffe000a319750 and dkreadwritecompletion at 0xfffffe000a31c6f4 call through auth stub 0xfffffe000a321b34 (adrp x17,0xfffffe000837b000; add x17,#0x838) = GOT 0xfffffe000837b838; YU sites 0xfffffff00a319644 / 0xfffffff00a319754 / 0xfffffff00a31c6f8 all share this slot; stock target 0xfffffe000ad8f96c (ldr w0,[x0,#100]) = XNU _buf_device (b_dev), native 0xfffffff007363738."
+    },
+    {
+      "site": "0xfffffe000837b840",
+      "native_symbol": "_buf_drvdata",
+      "evidence": "v187 boot 094603: IOStorageFamily dkreadwritecompletion at 0xfffffe000a31c700 calls through auth stub 0xfffffe000a321b44 (adrp x17,0xfffffe000837b000; add x17,#0x840) = GOT 0xfffffe000837b840; YU site 0xfffffff00a31c704; stock target 0xfffffe000ad8f9b8 (ldr x0,[x0,#192]) = XNU _buf_drvdata (b_drvdata), native 0xfffffff007363770."
+    },
+    {
+      "site": "0xfffffe000837b860",
+      "native_symbol": "_buf_setresid",
+      "evidence": "v187 boot 094603: IOStorageFamily dkreadwritecompletion at 0xfffffe000a31c854 calls through auth stub 0xfffffe000a321b84 (adrp x17,0xfffffe000837b000; add x17,#0x860) = GOT 0xfffffe000837b860 with (bp, buf_count - actual); YU site 0xfffffff00a31c858; stock target 0xfffffe000ad8e664 (str w1,[x0,#96]) = XNU _buf_setresid (b_resid), native 0xfffffff007363028."
+    },
+    {
+      "site": "0xfffffe000837b858",
+      "native_symbol": "_buf_seterror",
+      "evidence": "v187 boot 094603: IOStorageFamily dkreadwritecompletion at 0xfffffe000a31c898 calls through auth stub 0xfffffe000a321b74 (adrp x17,0xfffffe000837b000; add x17,#0x858) = GOT 0xfffffe000837b858 with (bp, err); YU site 0xfffffff00a31c89c; stock target 0xfffffe000ad8e584 (str w1,[x0,#84]; sets/clears B_ERROR 0x80000 in b_flags) = XNU _buf_seterror, native 0xfffffff007362f78."
+    },
+    {
+      "site": "0xfffffe000837b6c8",
+      "native_symbol": "__ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task",
+      "evidence": "v187 boot 094603: IOStorageFamily dkreadwrite at 0xfffffe000a319984 calls through auth stub 0xfffffe000a321854 (adrp x17,0xfffffe000837b000; add x17,#0x6c8) = GOT 0xfffffe000837b6c8 with (buf_dataptr(bp), buf_count(bp), direction|options, task) from DKR_GET_BUFFER; YU site 0xfffffff00a319988 (x0=0xfffffff5c5e5c000 data, x1=0x1000 count); stock target 0xfffffe000b34da3c builds IOAddressRange {x0,x1} and calls withAddressRanges(...,1,...) = IOMemoryDescriptor::withAddressRange, native 0xfffffff0077dc428."
+    },
+    {
+      "site": "0xfffffe0008437a30",
+      "native_symbol": "_buf_device",
+      "evidence": "v187 full-kext slot sweep: the same stock target 0xfffffe000ad8f96c (buf_device) is also the still-unbound APFS GOT slot 0xfffffe0008437a30 (stubbed under com.apple.filesystems.apfs in the v187 prelink report). Bind to the same native _buf_device 0xfffffff007363738."
+    },
+    {
+      "site": "0xfffffe0008437ac0",
+      "native_symbol": "_buf_setresid",
+      "evidence": "v187 full-kext slot sweep: the same stock target 0xfffffe000ad8e664 (buf_setresid) is also the still-unbound APFS GOT slot 0xfffffe0008437ac0 (stubbed under com.apple.filesystems.apfs in the v187 prelink report). Bind to the same native _buf_setresid 0xfffffff007363028."
+    },
+    {
+      "site": "0xfffffe0008437a98",
+      "native_symbol": "_buf_seterror",
+      "evidence": "v187 full-kext slot sweep: the same stock target 0xfffffe000ad8e584 (buf_seterror) is also the still-unbound APFS GOT slot 0xfffffe0008437a98 (stubbed under com.apple.filesystems.apfs in the v187 prelink report). Bind to the same native _buf_seterror 0xfffffff007362f78."
+    },
+    {
+      "site": "0xfffffe0008437868",
+      "native_symbol": "__ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task",
+      "evidence": "v187 full-kext slot sweep: the same stock target 0xfffffe000b34da3c (IOMemoryDescriptor::withAddressRange) is also the still-unbound APFS GOT slot 0xfffffe0008437868 (stubbed under com.apple.filesystems.apfs in the v187 prelink report). Bind to the same native __ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task 0xfffffff0077dc428."
+    },
+    {
+      "site": "0xfffffe00082dec98",
+      "native_symbol": "__ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task",
+      "evidence": "v187 full-kext slot sweep: the same stock target 0xfffffe000b34da3c (IOMemoryDescriptor::withAddressRange) is also the still-unbound IOCryptoAcceleratorFamily GOT slot 0xfffffe00082dec98 (stubbed under com.apple.iokit.IOCryptoAcceleratorFamily in the v187 prelink report). Bind to the same native __ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task 0xfffffff0077dc428."
     }
   ],
   "functions": [
