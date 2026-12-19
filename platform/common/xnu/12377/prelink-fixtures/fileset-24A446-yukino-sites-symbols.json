@@ -1268,6 +1268,26 @@
       "site": "0xfffffe0008438688",
       "native_symbol": "_vnode_create_empty",
       "evidence": "v200: v199 boot 20261219-205138 (bootid 0x3b6045fc) reaches load_init_program and then hits the same YU unmapped 599 times, first at line 2058 and last at line 2656: site=0xfffffff00a95b474 x0=0xfffffff6fc79f448 x1=0xfffffff4969c0a30 soft=1 (no PANIC). The caller is APFS function 0xfffffe000a95b308; at 0xa95b470 it executes bl 0xfffffe000aa7acd4, whose Ghidra decompile resolves through PTR_LAB_fffffff008438688. The stock APFS __auth_got slot 0xfffffe0008438688 holds chained bind 0x8011000003db5d34, which decodes (0xfffffe0007004000 + low 30 bits) to stock target 0xfffffe000adb9d34, the only stubbed target under apfs. Ghidra disassembly of 0xadb9d34: bti c; mov x3,x0; str xzr,[x0]; mov w0,#0; mov w1,#0x58; mov x2,#0; mov w4,#1; b 0xfffffe000adb38a4. That is vnode_create_empty(vnode_t *vpp) at bsd/vfs/vfs_subr.c:7415, with vnode_create_ext inlined as VNCREATE_FLAVOR=0 (bsd/sys/vnode.h:261), VCREATESIZE=0x58, data=NULL, VNODE_CREATE_EMPTY=1 (vnode.h:924) before vnode_create_internal. Native _vnode_create_empty at 0xfffffff007382930 has the identical non-BTI body and tail-branches to native 0xfffffff00738186c. The v199 report lists stock target 0xfffffff00adb9d34 only under com.apple.filesystems.apfs (1 slot), so bind this single GOT slot as a site rather than adding a global function anchor."
+    },
+    {
+      "site": "0xfffffe0008438340",
+      "native_symbol": "_ubc_setsize",
+      "evidence": "v200: v200 boot 20261219-213158 (2064 lines, bootid 0x4f09618f) passes load_init_program; lines 2058-2062 show 5 YU and line 2063 is a data abort. Site 0xfffffff00a95bfd0 returns from bl 0xfffffff00aa7a644 at APFS 0xa95bfcc (x0=0xfffffff5072cd100, x1=0x40647). Ghidra disassembly of the stub resolves APFS __auth_got slot 0xfffffe0008438340, whose stock chained fixup targets 0xfffffe000b154868. The stock target's Ghidra body calls 0xfffffe000b154424(vp, nsize, 0) and returns result==0; that callee rejects nsize<0 with EINVAL, rejects !(v_type==VREG && v_ubcinfo), and updates ubc_info.ui_size (v_type at +0x71, v_ubcinfo at +0x78, ui_size at +0x20). This is ubc_setsize(vnode_t, off_t) at bsd/kern/ubc_subr.c:1346; native _ubc_setsize is 0xfffffff00765c064 and has the same wrapper body. The current closure stubs this target only under com.apple.filesystems.apfs (stock fixups also have slots in lifs/tmpfs outside the 3-root closure), so bind only this APFS GOT slot as a site."
+    },
+    {
+      "site": "0xfffffe00084387d0",
+      "native_symbol": "_vnode_setasnamedstream",
+      "evidence": "v200: site 0xfffffff00a95bb74 returns from bl 0xfffffff00aa7af64 at APFS 0xa95bb70 (x0=[x23+0x20], x1=[x25]). The stub resolves APFS __auth_got slot 0xfffffe00084387d0, whose stock chained fixup targets 0xfffffe000ade38e4. Ghidra decompiles 0xade38e4 as: load vp->v_mount at +0xd8 and authenticate it, test the mnt_kern_flag byte at +0x76 bit 2 (0x40000 = MNTK_NAMED_STREAMS); if clear return EINVAL (0x16), otherwise call 0xfffffe000ade3928 with the same arguments and return 0. That is vnode_setasnamedstream(vnode_t, vnode_t) at bsd/vfs/vfs_xattr.c:453; native _vnode_setasnamedstream at 0xfffffff0073a31ec has the same body. The v202 map names the separate stock inner body 0xade3928 as _vnode_setasnamedstream (native +0x30), not this wrapper. The current closure stubs this target only under apfs, so bind the wrapper slot as a site with addend 0."
+    },
+    {
+      "site": "0xfffffe0008438758",
+      "native_symbol": "_vnode_isswap",
+      "evidence": "v200: sites 0xfffffff00a989e58 and 0xfffffff00a98a840 return from the same APFS auth stub 0xfffffff00aa7ae74 (caller 0xfffffff00a989c6c at 0xa989e54 and 0xa98a83c; x0=0xfffffff5072cd100; x1=1 and 5 are leftover to a one-argument accessor). The stub resolves APFS __auth_got slot 0xfffffe0008438758, whose stock chained fixup targets 0xfffffe000ade7e84. Ghidra decompiles the stock target as `return (*(uint *)(vp+0x54) >> 0x10) & 1` (v_flag & VSWAP); native _vnode_isswap at 0xfffffff0073a639c has the identical body from bsd/vfs/kpi_vfs.c:1960. The v202 macOS reference map also names 0xade7e84 _vnode_isswap. Binding this one GOT slot covers both sites. The current closure stubs this target only under apfs, so per-site."
+    },
+    {
+      "site": "0xfffffe0008437ae0",
+      "native_symbol": "_buf_vnode",
+      "evidence": "v200: site 0xfffffff00a9884e0 returns from bl 0xfffffff00aa79584 at APFS 0xa9884dc (x0=x19=[caller+8]) inside function 0xa9884a8. The stub resolves APFS __auth_got slot 0xfffffe0008437ae0, whose stock chained fixup targets 0xfffffe000ad8e6b8. The stock target's entire Ghidra body is `return *(u64 *)(bp+0x88)`; native _buf_vnode at 0xfffffff007363060 has the identical body, and bsd/vfs/vfs_bio.c:909 returns bp->b_vp. struct buf places b_vp at +0x88 (confirmed against native _buf_vnop_vnode, which reads b_vnop_vp at +0x128 and falls back to b_vp). The surrounding APFS function imports _buf_count, _buf_flags, _buf_lblkno and _vfs_fsprivate, consistent with a buf_t argument. The current closure stubs this target only under apfs (stock fixups also have a 0x8447c18 slot under filesystems.lifs outside the 3-root closure), so per-site."
     }
   ],
   "functions": [
