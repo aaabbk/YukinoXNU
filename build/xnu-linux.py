@@ -770,8 +770,14 @@ def make_options(source, jobs):
         lto_globals = ",-export_dynamic" if LTO_BUILD else ""
         if LTO_BUILD:
             options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64"] += ",-export_dynamic"
+        # The prelinked fileset path uses split-segment records and chained
+        # fixups.  -threaded_starts_section is the separate standalone-MH_EXECUTE
+        # fallback; passing it together with -add_split_seg_info makes Xcode 16's
+        # ld-classic emit an empty LC_DYLD_CHAINED_FIXUPS for an LTO kernel.
+        # XNU's own XNU_KERNEL_CHAINED_FIXUPS=1 branch likewise uses only
+        # -add_split_seg_info and -kernel.
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
-            linker + "-Wl,-add_split_seg_info,-kernel,-threaded_starts_section" +
+            linker + "-Wl,-add_split_seg_info,-kernel" +
             lto_globals + exports + extra)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
