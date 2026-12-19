@@ -1018,6 +1018,11 @@
       "site": "0xfffffe00082dec58",
       "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
       "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b379b54 (__ZN12IOUserClient21copyClientEntitlementEP4taskPKc) is also the still-unbound com.apple.iokit.IOCryptoAcceleratorFamily GOT slot 0xfffffe00082dec58 (stubbed under com.apple.iokit.IOCryptoAcceleratorFamily in the v188 prelink report). Bind to the same native __ZN12IOUserClient21copyClientEntitlementEP4taskPKc 0xfffffff0077f93f8."
+    },
+    {
+      "site": "0xfffffe0008438400",
+      "native_symbol": "_utf8_normalizeOptCaseFoldAndCompare",
+      "evidence": "v189 boot 112730: APFS at 0xfffffe000a9f7238 calls through auth stub 0xfffffe000aa7a7c4 to GOT 0xfffffe0008438400 (still pointing at the 0xfffffff00ab46aa4 soft stub in the v189 collection); YU site 0xfffffff00a9f723c (x0=0xfffffff50757d21c, x1=4), immediately before apfs_load_fs_vnodes:4164 'No entry for root dir!'. Caller sets x0=x23+0xc, x1=w24-1, x2=[x19], x3=[x19+0x10], x4=case_sens bit, x5=sp+0xf and after the call checks x0 (error) then byte [sp,#15] (are_equal), i.e. utf8_normalizeOptCaseFoldAndCompare(strA,lenA,strB,lenB,case_sens,bool*). Stock target 0xfffffe000addc438 has the same 6-arg prologue as native _utf8_normalizeOptCaseFoldAndCompare 0xfffffff00739efa0. Only this APFS slot is in the closure (the other slot 0xfffffe0008449888 belongs to tmpfs)."
     }
   ],
   "functions": [
