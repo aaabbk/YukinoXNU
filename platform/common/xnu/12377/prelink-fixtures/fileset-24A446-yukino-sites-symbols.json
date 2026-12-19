@@ -1178,6 +1178,26 @@
       "site": "0xfffffe00084387e0",
       "native_symbol": "_vnode_setmultipath",
       "evidence": "v195 pre-bind, same APFS function 0xa992210: at 0xa992988 stub 0xfffffff00aa7af84 is called with x0=[x22] (vnode) -> GOT 0xfffffe00084387e0 -> stock 0xfffffe000ad9804c. Ghidra: inlined vnode_lock_spin on vp+8, ldr w8,[x0,#0x54]; orr #0x100000; str, then unlock and return; 0x100000 is VISHARDLINK (bsd/sys/vnode_internal.h:306). Native _vnode_setmultipath 0xfffffff007369e9c is vnode_lock_spin + orr VISHARDLINK + vnode_unlock. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d08",
+      "native_symbol": "_decmpfs_cnode_alloc",
+      "evidence": "v195 boot 155208: APFS FUN_fffffe000a982a80 (0xa982a80-0xa982ae8) lazily fills [inode+0xb0]; at 0xa982ab0 it calls stub 0xfffffff00aa799d4 -> GOT 0xfffffe0008437d08, with YU site 0xfffffff00a982ab4, x0=0xfffffff60c476728, x1=0. Stock target 0xfffffe000ae03874 is bti c; adrp x8,0xfffffe0007e81000; ldr x8,[x8,#0x138]; ldp x0,x1,[x8]; mov w2,#0; b 0xfffffe000ac42a30, i.e. zalloc(decmpfs_cnode_zone) with the LTO-inlined zalloc. Native _decmpfs_cnode_alloc 0xfffffff0073baebc loads _decmpfs_cnode_zone at 0xfffffff00713bd18 and tail-calls _zalloc 0xfffffff00726d270; the source is exactly 'return zalloc(decmpfs_cnode_zone)' (bsd/kern/decmpfs.c:287-291). Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d48",
+      "native_symbol": "_decmpfs_cnode_init",
+      "evidence": "v195 same APFS getter FUN_fffffe000a982a80: after allocation, at 0xa982abc it calls stub 0xfffffff00aa79a54 -> GOT 0xfffffe0008437d48 -> stock 0xfffffe000ae038e8. Ghidra stock body zeroes the cnode then initializes an rw lock at +0x38 with the decmpfs lock group (inlined lck_rw_init); native _decmpfs_cnode_init 0xfffffff0073baed8 does memset + lck_rw_init(&cp->compressed_data_lock, &decmpfs_lockgrp, NULL) (bsd/kern/decmpfs.c:299-304) and tail-calls _lck_rw_init 0xfffffff00721c984. The four stock functions sit contiguously in source order (alloc 0xae03874, free 0xae0388c, init 0xae038e8, destroy 0xae0398c). Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d18",
+      "native_symbol": "_decmpfs_cnode_destroy",
+      "evidence": "v195 same APFS getter FUN_fffffe000a982a80: on the lost-CAS branch at 0xa982ad8 it calls stub 0xfffffff00aa799f4 -> GOT 0xfffffe0008437d18 -> stock 0xfffffe000ae0398c. Ghidra stock body is bti c; adrp x1; add x1 (decmpfs_lockgrp); add x0,x0,#0x38; b 0xfffffe000abd4aac (lck_rw_destroy). Native _decmpfs_cnode_destroy 0xfffffff0073baefc has the same tail-call to _lck_rw_destroy 0xfffffff00721cab0, matching lck_rw_destroy(&cp->compressed_data_lock, &decmpfs_lockgrp) at bsd/kern/decmpfs.c:306-310. Called before freeing the losing object. Only APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008437d20",
+      "native_symbol": "_decmpfs_cnode_free",
+      "evidence": "v195 same APFS getter FUN_fffffe000a982a80: after destroy on the lost-CAS branch, at 0xa982ae0 it calls stub 0xfffffff00aa79a04 -> GOT 0xfffffe0008437d20 -> stock 0xfffffe000ae0388c. Ghidra stock body loads the same decmpfs_cnode_zone global, reads its zone fields, and tail-calls the inlined zfree core; native _decmpfs_cnode_free 0xfffffff0073baec8 loads _decmpfs_cnode_zone and tail-calls _zfree 0xfffffff00726c418, matching zfree(decmpfs_cnode_zone, dp) at bsd/kern/decmpfs.c:293-297. Only APFS closure slot."
     }
   ],
   "functions": [
