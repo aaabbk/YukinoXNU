@@ -763,9 +763,16 @@ def make_options(source, jobs):
                 ["xcrun", "--find", "ld-classic"], text=True).strip() + " "
         except (OSError, subprocess.CalledProcessError):
             linker = ""
+        # The kernel is an executable that loads kext plug-ins.  With LTO,
+        # ld64 is otherwise allowed to internalise or inline global functions
+        # away; -export_dynamic keeps them as global symbols so XnuPrelink and
+        # kexts can resolve the same KPI surface the non-LTO kernel had.
+        lto_globals = ",-export_dynamic" if LTO_BUILD else ""
+        if LTO_BUILD:
+            options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64"] += ",-export_dynamic"
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
             linker + "-Wl,-add_split_seg_info,-kernel,-threaded_starts_section" +
-            exports + extra)
+            lto_globals + exports + extra)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
