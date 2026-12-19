@@ -696,6 +696,13 @@ def make_options(source, jobs):
                "MEMORY_SIZE": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
                "SYSCTL_HW_PHYSICALCPU": jobs, "SYSCTL_HW_LOGICALCPU": jobs, "MAKEJOBS": f"-j{jobs}",
                "TARGET_CONFIGS": "RELEASE ARM64 VMAPPLE", "VERBOSE": "YES", "RC_DARWIN_KERNEL_VERSION": "22.6.0"}
+    if IS_DARWIN:
+        # XNU's release link exports the generated all-kpi.exp.  The Linux
+        # non-LTO build cleared this list because every global symbol was kept
+        # anyway; under macOS LTO an unexported function can be internalised or
+        # inlined away.  Let the makefile supply its normal release export list
+        # so KPI/kext symbols (for example _mach_absolute_time) survive.
+        options.pop("LDFLAGS_KERNEL_ONLY_CONFIG_RELEASEARM64", None)
     # Upstream tracks command-line flags, including for assembly. Changing our
     # wrappers/profile must invalidate objects just like changing the compiler.
     config = native_configuration(str(selected_device()))
