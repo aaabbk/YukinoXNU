@@ -1063,6 +1063,16 @@
       "site": "0xfffffe0008438810",
       "native_symbol": "_vnode_update_identity",
       "evidence": "v190 boot 115903 line 1975: APFS site 0xfffffff00a9c4c5c (x0=vp 0xfffffff578ea7700, x1=0, x2=0xfffffff492c912c0, x3=len, x4=0, x5=2) follows bl 0xfffffff00a9c4c58 through stub 0xfffffff00aa7afe4 to GOT 0xfffffe0008438810 (soft stub in v190); stock target 0xfffffe000ad95fc4 is vnode_update_identity: its body is the 6-argument (vp, dvp, name, name_len, hashval, flags) routine that returns for name_len<0, handles VNODE_UPDATE_PARENT (bit 0) via vnode_ref_ext(dvp,0,...), computes the strlen/CRC name hash, compares name with vp->v_name at vnode+0xb8, and locks the name-cache hash table. The call arguments (vp, NULL, buf, strnlen(buf), 0, 2=VNODE_UPDATE_NAME) match; native _vnode_update_identity 0xfffffff007368b10 has the same prologue and flag checks. Only this APFS slot is in the closure."
+    },
+    {
+      "site": "0xfffffe00084386a0",
+      "native_symbol": "_vnode_fsnode",
+      "evidence": "v191 boot 130154 line 1971: APFS site 0xfffffff00a9c4c74 follows bl 0xfffffff00a9c4c70 (x0=vp from [sp,#144], later stored at [x19,#1184]) through stub 0xfffffff00aa7ad04 to GOT 0xfffffe00084386a0 (still a soft stub in the v191 collection). Stock target 0xfffffe000ade7e30 is bti c; ldr x0,[x0,#224]; ret, matching native _vnode_fsnode 0xfffffff0073a6368; the adjacent stock functions match the same native vnode cluster (_vnode_vtype at 0xade7e28 and _vnode_clearfsnode at 0xade7e3c/0xade7e40), and offset 224 is v_data (v_name is 0xb8, v_parent 0xc0, v_lockf 0xc8, v_op 0xd0, v_mount 0xd8, v_data 0xe0). With the soft stub returning 0, the next instruction str x8,[x0,#8] at pc 0xfffffff00a9c4c78 data-aborted with x0=0 (line 1972 PANIC, lr=0xfffffff00a9c4c74). Only this APFS slot is in the closure for this target."
+    },
+    {
+      "site": "0xfffffe00084387f0",
+      "native_symbol": "_vnode_setnoreadahead",
+      "evidence": "v192 pre-bind, same caller and same vnode: at 0xfffffff00a9c4c80 APFS calls stub 0xfffffff00aa7afa4 (x0=x20=vnode, immediately before the already-bound _vnode_put stub 0xaa7aef4) -> GOT 0xfffffe00084387f0, still a soft stub in the v191 collection. Stock target 0xfffffe000ade83e8 takes the vnode lock, sets VRAOFF (0x2000) in v_flag at vnode+0x54, unlocks and returns; its neighbor 0xade8488 clears 0x2000. That matches native _vnode_setnoreadahead 0xfffffff0073a66f4 / _vnode_clearnoreadahead 0xfffffff0073a6724 (ldr w8,[x19,#84]; orr/and #0x2000; str). Since the log panic would otherwise be followed by this same-block call, pre-bind it; only this APFS slot is in the closure for this target."
     }
   ],
   "functions": [
