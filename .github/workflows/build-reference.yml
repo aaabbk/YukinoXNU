@@ -92,7 +92,7 @@ jobs:
           assert meta["success"] and meta["arch"] == "arm64e" and meta["lto"] is True, meta
           print(f"Mach-O arm64e, lto={meta['lto']}, bytes={meta['size']}")
           PY
-          xcrun nm -gU "$k" > out/RE6022L1/xnu/linux/reference.symbols
+          xcrun nm "$k" > out/RE6022L1/xnu/linux/reference.symbols
           test "$(wc -l < out/RE6022L1/xnu/linux/reference.symbols)" -gt 1000
           # The reference is never loaded and is linked with
           # -undefined,dynamic_lookup, so a non-empty undefined table is
