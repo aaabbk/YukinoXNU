@@ -1288,6 +1288,36 @@
       "site": "0xfffffe0008437ae0",
       "native_symbol": "_buf_vnode",
       "evidence": "v200: site 0xfffffff00a9884e0 returns from bl 0xfffffff00aa79584 at APFS 0xa9884dc (x0=x19=[caller+8]) inside function 0xa9884a8. The stub resolves APFS __auth_got slot 0xfffffe0008437ae0, whose stock chained fixup targets 0xfffffe000ad8e6b8. The stock target's entire Ghidra body is `return *(u64 *)(bp+0x88)`; native _buf_vnode at 0xfffffff007363060 has the identical body, and bsd/vfs/vfs_bio.c:909 returns bp->b_vp. struct buf places b_vp at +0x88 (confirmed against native _buf_vnop_vnode, which reads b_vnop_vp at +0x128 and falls back to b_vp). The surrounding APFS function imports _buf_count, _buf_flags, _buf_lblkno and _vfs_fsprivate, consistent with a buf_t argument. The current closure stubs this target only under apfs (stock fixups also have a 0x8447c18 slot under filesystems.lifs outside the 3-root closure), so per-site."
+    },
+    {
+      "site": "0xfffffe0008437a60",
+      "native_symbol": "_buf_lblkno",
+      "evidence": "v201: v201 boot 20261220-022436 (2066 lines, bootid 0x3cf5ac73) clears v200's five YU and its data abort; after load_init_program, lines 2057-2063 show 7 new YU and line 2066 PANIC launchd failed errno 12 (ENOMEM) after apfs_nstream_read retval 12. Log lines 2057 and 2058 are site=0xfffffff00a98851c and site=0xfffffff00a988b30, both returning from APFS bl 0xfffffe000aa79484 (at 0xa988518 and 0xa988b2c). Ghidra disassembly of the stub resolves APFS __auth_got slot 0xfffffe0008437a60 (adrp 0xfffffe0008437000 + 0xa60), whose stock chained fixup targets 0xfffffe000ad8f914. The stock target body is ldr x0,[x0,#0x70]; ret, byte-identical to native _buf_lblkno at 0xfffffff0073636f4; bsd/vfs/vfs_bio.c:1219 returns bp->b_lblkno. This slot is referenced only by apfs in the current closure, and both YU sites share it, so bind this one site."
+    },
+    {
+      "site": "0xfffffe0008437aa0",
+      "native_symbol": "_buf_setfilter",
+      "evidence": "v201: boot 20261220-022436 (bootid 0x3cf5ac73), line 2060 is site=0xfffffff00a988960, returning from APFS bl 0xfffffe000aa79504 at 0xa98895c (x0=0xfffffff4aeb33ed0, x1=0xfffffff00a989ad8). Ghidra disassembly of the stub resolves APFS __auth_got slot 0xfffffe0008437aa0 (adrp 0xfffffe0008437000 + 0xaa0), whose stock chained fixup targets 0xfffffe000ad8f8c4. The stock target saves bp+0x80 and bp+0xd0 into optional out-pointers, stores the new filter/transaction, and sets or clears B_FILTER (0x400000) in b_flags at +0x4c; that is buf_setfilter at bsd/vfs/vfs_bio.c:1190. Native _buf_setfilter at 0xfffffff0073636b4 has the same body. Stock fixups also show slot 0x8447be8 under filesystems.lifs outside the three-root closure; apfs is the only closure component with this target, so bind this site."
+    },
+    {
+      "site": "0xfffffe0008437b38",
+      "native_symbol": "_bufattr_willverify",
+      "evidence": "v201: boot 20261220-022436 (bootid 0x3cf5ac73), line 2059 is site=0xfffffff00a988cd8, returning from APFS bl 0xfffffe000aa79634 at 0xa988cd4 (x0=0xfffffff4aeb33fc8, x1=0x40). Ghidra disassembly of the stub resolves APFS __auth_got slot 0xfffffe0008437b38 (adrp 0xfffffe0008437000 + 0xb38), whose stock chained fixup targets 0xfffffe000ad8e170. The stock body is ldr w8,[x0,#0x10]; ubfx w0,w8,#0x11,#1; ret, exactly native _bufattr_willverify at 0xfffffff007362bcc; bsd/vfs/vfs_bio.c:638 tests ba_flags & BA_WILL_VERIFY. The slot exists only under apfs in the closure, so bind this site."
+    },
+    {
+      "site": "0xfffffe000837b868",
+      "native_symbol": "_buf_upl",
+      "evidence": "v201: boot 20261220-022436 (bootid 0x3cf5ac73), line 2061 is site=0xfffffff00a319934, returning from IOStorageFamily bl 0xfffffe000a321b94 at 0xa319930 (x0=0xfffffff4aeb33ed0, x1=0). Ghidra disassembly of the stub resolves IOStorageFamily __auth_got slot 0xfffffe000837b868 (adrp 0xfffffe000837b000 + 0x868), whose stock chained fixup targets 0xfffffe000ad8fa00. The stock target body is ldr x0,[x0,#0xa0]; ret, byte-identical to native _buf_upl at 0xfffffff0073637a0; bsd/vfs/vfs_bio.c:1309 returns bp->b_upl. Stock fixups also show slot 0x8447c08 under filesystems.lifs outside the three-root closure; IOStorageFamily is the only closure component with this target, so bind this site."
+    },
+    {
+      "site": "0xfffffe000837b870",
+      "native_symbol": "_buf_uploffset",
+      "evidence": "v201: boot 20261220-022436 (bootid 0x3cf5ac73), line 2062 is site=0xfffffff00a31994c, returning from IOStorageFamily bl 0xfffffe000a321ba4 at 0xa319948. Ghidra disassembly of the stub resolves IOStorageFamily __auth_got slot 0xfffffe000837b870 (adrp 0xfffffe000837b000 + 0x870), whose stock chained fixup targets 0xfffffe000ad8fa0c. The body ldr w0,[x0,#0x58]; ret matches both buf_size and buf_uploffset because b_uploffset aliases b_bufsize (bsd/sys/buf_internal.h:163). The call context disambiguates it as the third argument of IOMemoryDescriptor::withOptions(buf_upl(bp), buf_count(bp), buf_uploffset(bp), 0, options) at IOStorageFamily IOMediaBSDClient.cpp:2856-2861; the first argument slot 0xfffffe000837b868 is _buf_upl and the second argument slot 0xfffffe000837b828 is already bound to _buf_count. Native _buf_uploffset at 0xfffffff0073637a8 has the identical body. The other stock slot 0x8447c10 is under lifs outside closure, so bind this IOStorageFamily site."
+    },
+    {
+      "site": "0xfffffe000837b6b0",
+      "native_symbol": "__ZN18IOMemoryDescriptor11withOptionsEPvjjP4taskjP8IOMapper",
+      "evidence": "v201: boot 20261220-022436 (bootid 0x3cf5ac73), line 2063 is site=0xfffffff00a319a14, returning from IOStorageFamily bl 0xfffffe000a321824 at 0xa319a10 (x0=0, x1=0x4000). Ghidra disassembly of the stub resolves IOStorageFamily __auth_got slot 0xfffffe000837b6b0 (adrp 0xfffffe000837b000 + 0x6b0), whose stock chained fixup targets 0xfffffe000b34dd8c. The stock target decompiles as: allocate through IOGeneralMemoryDescriptor metaclass method +0x68, call six-argument init method +0x78, release via +0x28 on failure, and return the object; native __ZN18IOMemoryDescriptor11withOptionsEPvjjP4taskjP8IOMapper at 0xfffffff0077dc6ac has the identical structure and the source signature at iokit/Kernel/IOMemoryDescriptor.cpp:1885 takes six arguments (buffers, count, offset, task, options, mapper). IOStorageFamily IOMediaBSDClient.cpp:2856 calls it with buf_upl, buf_count, buf_uploffset, 0, options and mapper NULL. Other stock slots for this target are under AppleAVE2, AppleH16ANEInterface, AppleUSBAudio and AppleH16CameraInterface outside closure; IOStorageFamily is the only closure component, so bind this site."
     }
   ],
   "functions": [
