@@ -257,12 +257,21 @@ static int fixup_chain(const struct lk_xnu_image *image, lk_u64 physical_base,
                        lk_u64 start, lk_u64 *written)
 {
     lk_u64 cur = start;
-    while (cur + 8 <= page_size) {
+    /* A chain is not page-local: ld-classic can put the last pointer at
+     * page_size - 4, so its eight bytes cross into the next page.  XNU's
+     * kernel_collection_slide walk_chain also follows next*4 without a page
+     * bound.  Bound each read by the copied image instead. */
+    if (cur >= page_size)
+        return LK_XNU_INVALID;
+    for (;;) {
         lk_u64 va = image->header_address + segment_offset + page * page_size + cur;
-        if (va < image->virtual_base || va - image->virtual_base >= image->size)
+        lk_u64 offset;
+        if (va < image->virtual_base)
             return LK_XNU_INVALID;
-        unsigned char *slot = (unsigned char *)(lk_uptr)
-            (physical_base + (va - image->virtual_base));
+        offset = va - image->virtual_base;
+        if (offset > image->size || image->size - offset < 8)
+            return LK_XNU_INVALID;
+        unsigned char *slot = (unsigned char *)(lk_uptr)(physical_base + offset);
         lk_u64 word;
         memcpy(&word, slot, sizeof(word));
         lk_u32 next = (lk_u32)((word >> 51) & 0x7ff);
@@ -279,7 +288,6 @@ static int fixup_chain(const struct lk_xnu_image *image, lk_u64 physical_base,
         if (!next) return LK_XNU_OK;
         cur += (lk_u64)next * 4;
     }
-    return LK_XNU_INVALID;
 }
 
 int lk_xnu_apply_fixups(const void *source, lk_u64 source_size,

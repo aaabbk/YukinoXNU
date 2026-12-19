@@ -12,6 +12,10 @@ static void put32(unsigned char *p, lk_u32 v)
 {
     for (unsigned i = 0; i < 4; ++i) p[i] = (unsigned char)(v >> (i * 8));
 }
+static void put16(unsigned char *p, lk_u16 v)
+{
+    for (unsigned i = 0; i < 2; ++i) p[i] = (unsigned char)(v >> (i * 8));
+}
 static void put64(unsigned char *p, lk_u64 v)
 {
     for (unsigned i = 0; i < 8; ++i) p[i] = (unsigned char)(v >> (i * 8));
@@ -113,6 +117,38 @@ static void payloads(void)
     bytes[178] = 0; put64(bytes + 72, 1); assert(lk_xnu_payload_open(bytes, sizeof(bytes), &p));
 }
 
+static void fixups(void)
+{
+    unsigned char source[0x400] = {0}, copy[0x2000];
+    struct lk_xnu_image image = {
+        .virtual_base = 0x10000000, .size = 0x2000,
+        .header_address = 0x10000000,
+        .fixups_offset = 0x200, .fixups_size = 66,
+    };
+    unsigned char *blob = source + image.fixups_offset;
+    put32(blob, 0);              /* fixups_version */
+    put32(blob + 4, 32);         /* starts_offset */
+    put32(blob + 16, 0);         /* imports_count: these are plain rebases */
+    put32(blob + 32, 1);         /* one segment */
+    put32(blob + 36, 8);         /* offset of its starts_in_segment */
+    put32(blob + 40, 26);        /* segment starts size */
+    put16(blob + 44, 0x1000);    /* page_size */
+    put16(blob + 46, 7);         /* DYLD_CHAINED_PTR_ARM64E_KERNEL */
+    put64(blob + 48, 0);         /* segment_offset */
+    put32(blob + 56, 0);         /* max_valid_pointer */
+    put16(blob + 60, 2);         /* two pages */
+    put16(blob + 62, 0xff4);     /* chain starts four bytes before page end */
+    put16(blob + 64, 0xffff);    /* no second chain */
+    memset(copy, 0, sizeof(copy));
+    put64(copy + 0xff4, ((lk_u64)2 << 51) | 0x800); /* next at +0xffc, target 0x800 */
+    put64(copy + 0xffc, (lk_u64)0x5a << 43);         /* last pointer, high8 0x5a */
+    assert(lk_xnu_apply_fixups(source, sizeof(source), &image, (lk_uptr)copy) == 2);
+    assert(lk_read_le64(copy + 0xff4) == 0x10000800);
+    assert(lk_read_le64(copy + 0xffc) == 0x5a00000010000000);
+    /* The last pointer's eight bytes cross the 4 KiB page boundary. */
+    assert(copy[0x1003] == 0x5a);
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 3 && !strcmp(argv[1], "--payload")) {
@@ -128,6 +164,6 @@ int main(int argc, char **argv)
         free(data); puts("Host payload and C runtime Mach-O decoder agree"); return 0;
     }
     assert(argc == 1);
-    trees(); arguments(); payloads();
+    trees(); arguments(); payloads(); fixups();
     puts("XNU ABI: Apple tree bounds/lookup, boot_args offsets, memory window, video and payload checks passed");
 }
