@@ -1108,6 +1108,16 @@
       "site": "0xfffffe000837b9d8",
       "native_symbol": "_uuid_is_null",
       "evidence": "v193 full-kext slot sweep: the same stock target 0xfffffe000b2afce8 (_uuid_is_null, native 0xfffffff007767bf4) is also the still-unbound com.apple.iokit.IOStorageFamily GOT slot 0xfffffe000837b9d8 (stubbed under com.apple.iokit.IOStorageFamily in the v192 prelink report alongside APFS). Bind to the same native _uuid_is_null."
+    },
+    {
+      "site": "0xfffffe00084385c8",
+      "native_symbol": "_vfs_setnoswap",
+      "evidence": "v193 boot 140853 line 1973: APFS apfs_vfsop_mountroot at 0xfffffff00a9ce188 (Ghidra: string `apfs: mountroot called!` 0xfffffff007d892b3, name `apfs_vfsop_mountroot` 0xfffffff007d892d3; only calls this after 0xa9ca920 returns 0) calls at 0xfffffff00a9ce21c (`bl 0xfffffff00aa7ab54`, x0=mp 0xfffffff56259c000) -> stub 0xfffffff00aa7ab54 -> GOT 0xfffffe00084385c8 -> stock 0xfffffe000ade65f0. Ghidra on stock: inlined mount_lock (casa on mp+0x20), orr 0x80 into mp+0x74 (mnt_kern_flag), unlock; adjacent 0xade6688 clears the same bit. Native _vfs_setnoswap 0xfffffff0073a50d4 and _vfs_clearnoswap 0xfffffff0073a5104 have the same body pair, and 0x80 is MNTK_NOSWAP (bsd/sys/mount_internal.h:250). The next log line 1974 is `mnt: apfs st=0`. Only this APFS closure slot."
+    },
+    {
+      "site": "0xfffffe0008438780",
+      "native_symbol": "_vnode_mount",
+      "evidence": "v193 boot 140853 line 1978: APFS apfs_vnop_ioctl (function 0xfffffff00a9cf47c; vnodeop descriptor name `vnop_ioctl` at 0xfffffff007067078; x19 = struct vnop_ioctl_args) at 0xfffffff00a9cf4b8 (`bl 0xfffffff00aa7aec4`, x0=[x19+8]=a_vp) -> stub 0xfffffff00aa7aec4 -> GOT 0xfffffe0008438780 -> stock 0xfffffe000ade7d1c. Ghidra on stock: bti c; ldr x16,[x0,#0xd8]!; cbz -> return 0; autda; ret, matching native _vnode_mount 0xfffffff0073a62c0 (`ldr x0,[x0,#0xd8]; ret`; v_mount at vnode+0xd8, with native _vnode_fsnode 0xfffffff0073a6368 reading v_data at 0xe0). The soft stub returned 0, and the next instruction 0xfffffff00a9cf4bc calls already-bound _vfs_fsprivate with x0=0, which data-aborts at pc 0xfffffff00ace12d8 (native _vfs_fsprivate 0xfffffff0073a52d8: `ldr x0,[x0,#0x8f8]`) — line 1979 PANIC pc 0xace12d8 lr 0xa9cf4c0 x0=0. Only this APFS closure slot."
     }
   ],
   "functions": [
