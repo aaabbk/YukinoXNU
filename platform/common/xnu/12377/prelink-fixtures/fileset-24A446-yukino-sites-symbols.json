@@ -878,6 +878,146 @@
       "site": "0xfffffe00082dec98",
       "native_symbol": "__ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task",
       "evidence": "v187 full-kext slot sweep: the same stock target 0xfffffe000b34da3c (IOMemoryDescriptor::withAddressRange) is also the still-unbound IOCryptoAcceleratorFamily GOT slot 0xfffffe00082dec98 (stubbed under com.apple.iokit.IOCryptoAcceleratorFamily in the v187 prelink report). Bind to the same native __ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task 0xfffffff0077dc428."
+    },
+    {
+      "site": "0xfffffe000837b6b8",
+      "native_symbol": "__ZN18IOMemoryDescriptor16getMapperOptionsEv",
+      "evidence": "v188 boot 101605: IOStorageFamily at 0xfffffe000a319a20 (stub 0xfffffe000a321834) calls through its auth stub to GOT 0xfffffe000837b6b8; YU site 0xfffffff00a319a24 (100x). Stock target 0xfffffe000b34f4b8 = __ZN18IOMemoryDescriptor16getMapperOptionsEv, native 0xfffffff0077e2d54. IOMediaBSDClient.cpp dkreadwrite DKR_GET_BUFFER (setMapperOptions(getMapperOptions() | kIOMapperUncached)); 100x, one per read."
+    },
+    {
+      "site": "0xfffffe000837b6c0",
+      "native_symbol": "__ZN18IOMemoryDescriptor16setMapperOptionsEt",
+      "evidence": "v188 boot 101605: IOStorageFamily at 0xfffffe000a319a2c (stub 0xfffffe000a321844) calls through its auth stub to GOT 0xfffffe000837b6c0; YU site 0xfffffff00a319a30 (100x). Stock target 0xfffffe000b34f4ac = __ZN18IOMemoryDescriptor16setMapperOptionsEt, native 0xfffffff0077e2d4c. IOMediaBSDClient.cpp dkreadwrite DKR_GET_BUFFER; the argument is 1 (kIOMapperUncached) from the preceding getMapperOptions site; 100x."
+    },
+    {
+      "site": "0xfffffe000837b878",
+      "native_symbol": "_bufattr_throttled",
+      "evidence": "v188 boot 101605: IOStorageFamily at 0xfffffe000a31c688 (stub 0xfffffe000a321bb4) calls through its auth stub to GOT 0xfffffe000837b878; YU site 0xfffffff00a31c68c (100x). Stock target 0xfffffe000ad8e048 = _bufattr_throttled, native 0xfffffff007362ad0. IOMediaBSDClient.cpp dkreadwrite DKR_GET_ATTRIBUTES; x0 is the IOBufferMemoryDescriptor; 100x."
+    },
+    {
+      "site": "0xfffffe0008438798",
+      "native_symbol": "_vnode_put",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a97db2c (stub 0xfffffe000aa7aef4), 0xfffffe000a97dd8c (stub 0xfffffe000aa7aef4) calls through its auth stub to GOT 0xfffffe0008438798; YU sites 0xfffffff00a97db30, 0xfffffff00a97dd90 (1x each). Stock target 0xfffffe000adb1e34 = _vnode_put, native 0xfffffff007379d20. APFS volume mount path after checkpoint replay; x0 is a vnode."
+    },
+    {
+      "site": "0xfffffe00084380d0",
+      "native_symbol": "_microtime",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000aa41b68 (stub 0xfffffe000aa7a164), 0xfffffe000aa1be4c (stub 0xfffffe000aa7a164) calls through its auth stub to GOT 0xfffffe00084380d0; YU sites 0xfffffff00aa41b6c, 0xfffffff00aa1be50 (1x each). Stock target 0xfffffe000b1302d8 = _microtime, native 0xfffffff007641a6c. APFS mount path; x0 is a timeval/boottime buffer."
+    },
+    {
+      "site": "0xfffffe00084377f8",
+      "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a970df4 (stub 0xfffffe000aa78fb4) calls through its auth stub to GOT 0xfffffe00084377f8; YU site(s) 0xfffffff00a970df8 (1x). Stock target 0xfffffe000b379b54 = __ZN12IOUserClient21copyClientEntitlementEP4taskPKc, native 0xfffffff0077f93f8. APFS mount path; x1=0xfffffff007d949c4 \"com.apple.private.apfs.force-firmlink-stitch\"."
+    },
+    {
+      "site": "0xfffffe0008438180",
+      "native_symbol": "_proc_selfpid",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9ee298 (stub 0xfffffe000aa7a2c4) calls through its auth stub to GOT 0xfffffe0008438180; YU site(s) 0xfffffff00a9ee29c (1x). Stock target 0xfffffe000b0f3d1c = _proc_selfpid, native 0xfffffff007610f54. APFS mount path; x1=0xfffffff007d86bbf (no cstring there), return value only."
+    },
+    {
+      "site": "0xfffffe0008438188",
+      "native_symbol": "_proc_selfppid",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9ee2a0 (stub 0xfffffe000aa7a2d4) calls through its auth stub to GOT 0xfffffe0008438188; YU site(s) 0xfffffff00a9ee2a4 (1x). Stock target 0xfffffe000b0f3d5c = _proc_selfppid, native 0xfffffff007610f8c. APFS mount path; x0=0, log line 2240."
+    },
+    {
+      "site": "0xfffffe0008438178",
+      "native_symbol": "_proc_selfname",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9ee2c0 (stub 0xfffffe000aa7a2b4) calls through its auth stub to GOT 0xfffffe0008438178; YU site(s) 0xfffffff00a9ee2c4 (1x). Stock target 0xfffffe000b0f4608 = _proc_selfname, native 0xfffffff007611778. APFS mount path; x0=name buffer 0xfffffffb045cf8d0, x1=0x20 (log line 2241)."
+    },
+    {
+      "site": "0xfffffe0008437968",
+      "native_symbol": "__ZNK15IORegistryEntry16propertyHasValueEPKcPK8OSObjectPK15IORegistryPlanej",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a97e6ac (stub 0xfffffe000aa79294) calls through its auth stub to GOT 0xfffffe0008437968; YU site(s) 0xfffffff00a97e6b0 (1x). Stock target 0xfffffe000b2e49cc = __ZNK15IORegistryEntry16propertyHasValueEPKcPK8OSObjectPK15IORegistryPlanej, native 0xfffffff00779e1f8. APFS mount path; x1=0xfffffff007d72674 \"AppleTDMLocked\"."
+    },
+    {
+      "site": "0xfffffe00084385a0",
+      "native_symbol": "_vfs_setflags",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9c3218 (stub 0xfffffe000aa7ab04), 0xfffffe000a9c32bc (stub 0xfffffe000aa7ab04) calls through its auth stub to GOT 0xfffffe00084385a0; YU sites 0xfffffff00a9c321c, 0xfffffff00a9c32c0 (1x each). Stock target 0xfffffe000ade5d24 = _vfs_setflags, native 0xfffffff0073a4d7c. APFS mount path; first x1=0x800000 (MNT_JOURNALED), second x1=1 (MNT_RDONLY)."
+    },
+    {
+      "site": "0xfffffe0008438598",
+      "native_symbol": "_vfs_setextendedsecurity",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9c3220 (stub 0xfffffe000aa7aaf4) calls through its auth stub to GOT 0xfffffe0008438598; YU site(s) 0xfffffff00a9c3224 (1x). Stock target 0xfffffe000ade62f4 = _vfs_setextendedsecurity, native 0xfffffff0073a4fe0. APFS mount path; sets MNT_EXTENDEDSECURITY on the mount struct."
+    },
+    {
+      "site": "0xfffffe00084385a8",
+      "native_symbol": "_vfs_setfsprivate",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9c322c (stub 0xfffffe000aa7ab14) calls through its auth stub to GOT 0xfffffe00084385a8; YU site(s) 0xfffffff00a9c3230 (1x). Stock target 0xfffffe000ade6908 = _vfs_setfsprivate, native 0xfffffff0073a52e0. APFS mount path; x1=0xfffffff5423e9800 is the apfs mount private data, stored at mp->mnt_data (offset 2296)."
+    },
+    {
+      "site": "0xfffffe0008438548",
+      "native_symbol": "_vfs_isrdonly",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9c32a4 (stub 0xfffffe000aa7aa54) calls through its auth stub to GOT 0xfffffe0008438548; YU site(s) 0xfffffff00a9c32a8 (1x). Stock target 0xfffffe000ade5e8c = _vfs_isrdonly, native 0xfffffff0073a4e14. APFS mount path; x0 is the mount struct."
+    },
+    {
+      "site": "0xfffffe0008438408",
+      "native_symbol": "_utf8_normalizeOptCaseFoldAndHash",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9f62a4 (stub 0xfffffe000aa7a7d4) calls through its auth stub to GOT 0xfffffe0008438408; YU site(s) 0xfffffff00a9f62a8 (1x). Stock target 0xfffffe000addb8b0 = _utf8_normalizeOptCaseFoldAndHash, native 0xfffffff00739e544. APFS mount path; x0=0xfffffff007d958ca \"root\", x1=4."
+    },
+    {
+      "site": "0xfffffe0008438848",
+      "native_symbol": "_wakeup",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000aa1d5c4 (stub 0xfffffe000aa7b054) calls through its auth stub to GOT 0xfffffe0008438848; YU site(s) 0xfffffff00aa1d5c8 (1x). Stock target 0xfffffe000b10d060 = _wakeup, native 0xfffffff0076250d4. APFS mount path; x0 is the wait event field."
+    },
+    {
+      "site": "0xfffffe00084386d0",
+      "native_symbol": "_vnode_getwithref",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000a9c381c (stub 0xfffffe000aa7ad64), 0xfffffe000a96e8b0 (stub 0xfffffe000aa7ad64) calls through its auth stub to GOT 0xfffffe00084386d0; YU sites 0xfffffff00a9c3820, 0xfffffff00a96e8b4 (1x each). Stock target 0xfffffe000adb556c = _vnode_getwithref, native 0xfffffff00737ac88. APFS mount path; x0 is a vnode."
+    },
+    {
+      "site": "0xfffffe0008437770",
+      "native_symbol": "_IOPMRootDomainGetWillShutdown",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000aa219d4 (stub 0xfffffe000aa78ea4) calls through its auth stub to GOT 0xfffffe0008437770; YU site(s) 0xfffffff00aa219d8 (1x). Stock target 0xfffffe000b3deb58 = _IOPMRootDomainGetWillShutdown, native 0xfffffff007827740. APFS mount teardown after apfs_vfsop_mount failure; stock target 0xfffffe000b3deb58 is bti; adrp x8; ldr w8,[x8,#2728]; cmp #0; cset w0,ne; ret (bool from a global)."
+    },
+    {
+      "site": "0xfffffe0008437e38",
+      "native_symbol": "_get_system_inshutdown",
+      "evidence": "v188 boot 101605: filesystems.apfs at 0xfffffe000aa219dc (stub 0xfffffe000aa79c34) calls through its auth stub to GOT 0xfffffe0008437e38; YU site(s) 0xfffffff00aa219e0 (1x). Stock target 0xfffffe000b1038c4 = _get_system_inshutdown, native 0xfffffff00761e210. APFS mount teardown after apfs_vfsop_mount failure; stock target 0xfffffe000b1038c4 is bti; adrp x8; ldr w0,[x8,#1280]; ret (bool from a global)."
+    },
+    {
+      "site": "0xfffffe00080d5200",
+      "native_symbol": "_vnode_put",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000adb1e34 (_vnode_put) is also the still-unbound com.apple.security.AppleImage4 GOT slot 0xfffffe00080d5200 (stubbed under com.apple.security.AppleImage4 in the v188 prelink report). Bind to the same native _vnode_put 0xfffffff007379d20."
+    },
+    {
+      "site": "0xfffffe00080d5220",
+      "native_symbol": "_wakeup",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b10d060 (_wakeup) is also the still-unbound com.apple.security.AppleImage4 GOT slot 0xfffffe00080d5220 (stubbed under com.apple.security.AppleImage4 in the v188 prelink report). Bind to the same native _wakeup 0xfffffff0076250d4."
+    },
+    {
+      "site": "0xfffffe00080d51f8",
+      "native_symbol": "_vnode_getwithref",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000adb556c (_vnode_getwithref) is also the still-unbound com.apple.security.AppleImage4 GOT slot 0xfffffe00080d51f8 (stubbed under com.apple.security.AppleImage4 in the v188 prelink report). Bind to the same native _vnode_getwithref 0xfffffff00737ac88."
+    },
+    {
+      "site": "0xfffffe0007f79ec8",
+      "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b379b54 (__ZN12IOUserClient21copyClientEntitlementEP4taskPKc) is also the still-unbound com.apple.driver.AppleARMPlatform GOT slot 0xfffffe0007f79ec8 (stubbed under com.apple.driver.AppleARMPlatform in the v188 prelink report). Bind to the same native __ZN12IOUserClient21copyClientEntitlementEP4taskPKc 0xfffffff0077f93f8."
+    },
+    {
+      "site": "0xfffffe0007f7a300",
+      "native_symbol": "_proc_selfpid",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b0f3d1c (_proc_selfpid) is also the still-unbound com.apple.driver.AppleARMPlatform GOT slot 0xfffffe0007f7a300 (stubbed under com.apple.driver.AppleARMPlatform in the v188 prelink report). Bind to the same native _proc_selfpid 0xfffffff007610f54."
+    },
+    {
+      "site": "0xfffffe0007f7bdf8",
+      "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b379b54 (__ZN12IOUserClient21copyClientEntitlementEP4taskPKc) is also the still-unbound com.apple.driver.AppleARMWatchdogTimer GOT slot 0xfffffe0007f7bdf8 (stubbed under com.apple.driver.AppleARMWatchdogTimer in the v188 prelink report). Bind to the same native __ZN12IOUserClient21copyClientEntitlementEP4taskPKc 0xfffffff0077f93f8."
+    },
+    {
+      "site": "0xfffffe0007f7bd58",
+      "native_symbol": "_IOPMRootDomainGetWillShutdown",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b3deb58 (_IOPMRootDomainGetWillShutdown) is also the still-unbound com.apple.driver.AppleARMWatchdogTimer GOT slot 0xfffffe0007f7bd58 (stubbed under com.apple.driver.AppleARMWatchdogTimer in the v188 prelink report). Bind to the same native _IOPMRootDomainGetWillShutdown 0xfffffff007827740."
+    },
+    {
+      "site": "0xfffffe000825d920",
+      "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b379b54 (__ZN12IOUserClient21copyClientEntitlementEP4taskPKc) is also the still-unbound com.apple.iokit.CoreAnalyticsFamily GOT slot 0xfffffe000825d920 (stubbed under com.apple.iokit.CoreAnalyticsFamily in the v188 prelink report). Bind to the same native __ZN12IOUserClient21copyClientEntitlementEP4taskPKc 0xfffffff0077f93f8."
+    },
+    {
+      "site": "0xfffffe00082dec58",
+      "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
+      "evidence": "v188 full-kext slot sweep: the same stock target 0xfffffe000b379b54 (__ZN12IOUserClient21copyClientEntitlementEP4taskPKc) is also the still-unbound com.apple.iokit.IOCryptoAcceleratorFamily GOT slot 0xfffffe00082dec58 (stubbed under com.apple.iokit.IOCryptoAcceleratorFamily in the v188 prelink report). Bind to the same native __ZN12IOUserClient21copyClientEntitlementEP4taskPKc 0xfffffff0077f93f8."
     }
   ],
   "functions": [
