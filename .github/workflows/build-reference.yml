@@ -53,6 +53,9 @@ jobs:
         run: |
           obj=out/RE6022L1/xnu/linux/obj/RELEASE_ARM64_VMAPPLE
           [ -d "$obj" ] || exit 0
+          echo "--- stack protector inputs ---"
+          grep -n 'stack_protector.o' "$obj/link.filelist" || true
+          xcrun nm -gU "$obj/libkern/RELEASE/stack_protector.o" 2>/dev/null || true
           for f in $(find "$obj" -name '*.o' | head -4000); do
             if xcrun nm -gU "$f" 2>/dev/null | grep -q ' _memcmp$'; then
               echo "defines _memcmp: ${f#$obj/}"

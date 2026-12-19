@@ -775,9 +775,14 @@ def make_options(source, jobs):
         # ld-classic emit an empty LC_DYLD_CHAINED_FIXUPS for an LTO kernel.
         # XNU's own XNU_KERNEL_CHAINED_FIXUPS=1 branch likewise uses only
         # -add_split_seg_info and -kernel.
+        # The LTO link can leave a branch to the no-LTO stack protector object
+        # unresolved (ld: branch out of range to ___stack_chk_fail (0x0)).
+        # Root the symbol explicitly so LTO's dead-strip pass keeps its
+        # definition from stack_protector.o.
+        lto_keep = ",-u,___stack_chk_fail" if LTO_BUILD else ""
         options["LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e"] = (
             linker + "-Wl,-add_split_seg_info,-kernel" +
-            lto_globals + exports + extra)
+            lto_globals + lto_keep + exports + extra)
     else:
         for name in ("strip", "lipo", "libtool", "otool", "nm", "nmedit"):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
@@ -988,6 +993,10 @@ def finish(kernel, manifest, fingerprint):
         # segment it refused; carry it into the failure instead of a file the
         # runner discards.
         detail = (inspection.stdout + inspection.stderr).strip()
+        print("--- production lk Mach-O inspector ---", file=sys.stderr)
+        print(inspection.stdout, file=sys.stderr)
+        print(inspection.stderr, file=sys.stderr)
+        print("--- end production lk Mach-O inspector ---", file=sys.stderr)
         raise ValueError("source-only XNU does not pass the production lk Mach-O inspector: "
                          + (detail[-1200:] or "no diagnostic from the inspector"))
     layout = json.loads(inspection.stdout)
