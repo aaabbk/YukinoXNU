@@ -45,11 +45,10 @@ PATCH_FUZZ = "0"
 PINNED_ARCH = os.environ.get("YUKINO_XNU_ARCH", "arm64")
 if PINNED_ARCH not in ("arm64", "arm64e"):
     raise SystemExit("YUKINO_XNU_ARCH must be arm64 or arm64e")
-# The release kernel and the XnuPrelink naming reference both target Apple's
-# LTO layout once built on macOS.  YUKINO_XNU_LTO=0 is a diagnostic escape
-# hatch only; the production workflow sets it to 1 explicitly.
-LTO_BUILD = REFERENCE_BUILD or os.environ.get(
-    "YUKINO_XNU_LTO", "1" if IS_DARWIN else "0") == "1"
+# The production kernel builds without LTO. The symbol-bearing LTO comparison
+# kernel is the reference build (YUKINO_XNU_REFERENCE=1, build-reference.yml);
+# YUKINO_XNU_LTO=1 remains available for an explicit diagnostic build.
+LTO_BUILD = REFERENCE_BUILD or os.environ.get("YUKINO_XNU_LTO", "0") == "1"
 # Keep the current native-PAC kernel ABI: kexts carry their own PAC, while the
 # kernel C code is built without Apple's ptrauth instrumentation.  Upstream
 # clang uses YUKINO_NO_APPLE_PAC for this; Apple clang needs the feature flags
@@ -784,10 +783,13 @@ def make_options(source, jobs):
             options[name.upper()] = TOOLS / ("bin/arm64-apple-darwin22-" + name)
     if IS_DARWIN:
         # XNU links its kernel with -nostdlib, so compiler-rt has to be named:
-        # __chkstk_darwin/__stack_chk_fail (builtins) and the PGO entry points
-        # OSKextGrabPgoData calls (profile runtime). Ask the clang that is
-        # actually compiling for its resource directory and take the iOS
-        # variants; fail loudly with the directory listing if the names move.
+        # __chkstk_darwin/__stack_chk_fail come from builtins. Only the
+        # comparison reference takes the profile runtime; a production kernel
+        # has PGO disabled and must not inherit the runtime's PAC instructions
+        # (they would make yukino_pac_autodetect preserve PAC keys for a
+        # no-Apple-PAC kernel). Ask the clang that is actually compiling for
+        # its resource directory and take the iOS variants; fail loudly with
+        # the directory listing if the names move.
         resource = subprocess.check_output(
             [options["CC"], "-print-resource-dir"], text=True).strip()
         # Xcode 16 keeps the per-platform runtimes somewhere under the resource
@@ -812,10 +814,11 @@ def make_options(source, jobs):
             names = ", ".join(sorted({p.name for p in libs})[:60])
             raise ValueError(f"no compiler-rt builtins under {resource}: {names or 'nothing'}")
         found = [builtins]
-        profile = (pick(lambda n: "profile" in n and "ios" in n and "sim" not in n)
-                   or pick(lambda n: n == "libclang_rt.profile_ios.a"))
-        if profile is not None:
-            found.append(profile)
+        if REFERENCE_BUILD:
+            profile = (pick(lambda n: "profile" in n and "ios" in n and "sim" not in n)
+                       or pick(lambda n: n == "libclang_rt.profile_ios.a"))
+            if profile is not None:
+                found.append(profile)
         print("compiler-rt: " + " ".join(path.name for path in found), flush=True)
         # Overriding this variable drops the default "-L$(SDKROOT)/usr/local/lib/
         # kernel -lfirehose_kernel", which is where build_firehose() put the

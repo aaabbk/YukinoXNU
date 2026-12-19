@@ -2,7 +2,8 @@ name: build-lk
 
 # Builds the loader and the source-only ARM64 XNU kernel on macOS runners.
 # The loader uses the pinned Arm GNU toolchain for macOS; XNU uses Apple
-# clang/ld64 and its LTO layout. No device is touched: this only produces a
+# clang/ld64. Production is non-LTO; the symbol-bearing LTO comparison kernel
+# is built by build-reference.yml. No device is touched: this only produces a
 # boot image and a kernel.
 
 on:
@@ -53,7 +54,7 @@ on:
       xnu_lto:
         description: XNU LTO mode
         type: choice
-        default: "1"
+        default: "0"
         options:
           - "1"
           - "0"
@@ -68,7 +69,7 @@ env:
   # source tree by accident.
   YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || (github.ref_name == 'ios27-lk' && 'arm64e' || 'arm64') }}
   YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || (github.ref_name == 'ios27-lk' && '12377' || '8796') }}
-  YUKINO_XNU_LTO: ${{ inputs.xnu_lto || '1' }}
+  YUKINO_XNU_LTO: ${{ inputs.xnu_lto || '0' }}
 
 concurrency:
   group: build-lk-${{ github.ref }}
@@ -235,7 +236,8 @@ jobs:
           python3 - <<'PY'
           import json, os
           d = json.load(open("out/RE6022L1/xnu/linux/build.json"))
-          assert d["success"] and d["lto"] is True, d
+          expected_lto = os.environ["YUKINO_XNU_LTO"] == "1"
+          assert d["success"] and d["lto"] is expected_lto, d
           assert d["arch"] == os.environ["YUKINO_XNU_ARCH"], d
           print(json.dumps({k: d[k] for k in ("success", "arch", "lto", "device_config", "hardware_boot_verified",
                                              "build_fingerprint", "compiler")}, indent=2))
