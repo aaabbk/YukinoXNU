@@ -1,0 +1,251 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 284e0ea..b556539 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1645,6 +1645,7 @@ bsdinit_task(void)
+ 	bsd_init_kprintf("calling load_init_program\n");
+ #endif
+ 	load_init_program(p);
++	printf("YT init: bsdinit_task after load_init_program\n");
+ 	lock_trace = 1;
+ }
+ 
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index 3eb124b..ac839da 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -2078,7 +2078,9 @@ grade:
+ 	/*
+ 	 * Actually load the image file we previously decided to load.
+ 	 */
++	printf("YT exec: load_machfile enter\n");
+ 	lret = load_machfile(imgp, mach_header, thread, &map, &load_result);
++	printf("YT exec: load_machfile ret=%d\n", lret);
+ 	if (lret != LOAD_SUCCESS) {
+ 		error = load_return_to_errno(lret);
+ 
+@@ -3000,6 +3002,7 @@ again:
+ 	}
+ 	imgp->ip_ndp = ndp;     /* successful namei(); call nameidone() later */
+ 	imgp->ip_vp = ndp->ni_vp;       /* if set, need to vnode_put() at some point */
++	printf("YT exec: namei ok vp=%s\n", imgp->ip_vp->v_name);
+ 
+ 	/*
+ 	 * Before we start the transition from binary A to binary B, make
+@@ -3035,6 +3038,7 @@ again:
+ 	    UIO_SYSSPACE, IO_NODELOCKED,
+ 	    vfs_context_ucred(imgp->ip_vfs_context),
+ 	    &resid, vfs_context_proc(imgp->ip_vfs_context));
++	printf("YT exec: hdr read err=%d resid=%d\n", error, resid);
+ 	if (error) {
+ 		goto bad;
+ 	}
+@@ -3051,7 +3055,9 @@ encapsulated_binary:
+ 	}
+ 	error = -1;
+ 	for (i = 0; error == -1 && execsw[i].ex_imgact != NULL; i++) {
++		printf("YT exec: imgact[%d] enter\n", i);
+ 		error = (*execsw[i].ex_imgact)(imgp);
++		printf("YT exec: imgact[%d] ret=%d\n", i, error);
+ 
+ 		switch (error) {
+ 		/* case -1: not claimed: continue */
+@@ -6132,7 +6138,9 @@ __mac_execve(proc_t p, struct __mac_execve_args *uap, int32_t *retval __unused)
+ 	 * Warning: If activation failed after point of no return, it returns error
+ 	 * as 0 and pretends the call succeeded.
+ 	 */
++	printf("YT exec: activate enter\n");
+ 	error = exec_activate_image(imgp);
++	printf("YT exec: activate ret=%d\n", error);
+ 	/* thread and task ref returned for vfexec case */
+ 
+ 	if (imgp->ip_new_thread != NULL) {
+@@ -9058,7 +9066,10 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path,
+ 	 */
+ 	set_security_token(p, proc_ucred_unsafe(p));
+ 
+-	return execve(p, &init_exec_args, retval);
++	printf("YT init: execve enter\n");
++	error = execve(p, &init_exec_args, retval);
++	printf("YT init: execve ret=%d\n", error);
++	return error;
+ }
+ 
+ static const char * init_programs[] = {
+diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
+index c25ed3f..7e9c5d0 100644
+--- a/bsd/kern/kern_sig.c
++++ b/bsd/kern/kern_sig.c
+@@ -3467,6 +3467,7 @@ bsd_ast(thread_t thread)
+ 	if (!bsd_init_done) {
+ 		bsd_init_done = 1;
+ 		bsdinit_task();
++		printf("YT init: bsd_ast after load_init_program\n");
+ 	}
+ }
+ 
+diff --git a/bsd/kern/mach_loader.c b/bsd/kern/mach_loader.c
+index 4ba8e4b..c98d005 100644
+--- a/bsd/kern/mach_loader.c
++++ b/bsd/kern/mach_loader.c
+@@ -771,6 +771,8 @@ load_machfile(
+ 	bool                    deferred_4k_check = false;
+ #endif /* __ARM_MIXED_PAGE_SIZE__ */
+ 
++	printf("YT mach: load_machfile enter vp=%s off=0x%llx size=0x%llx\n",
++	    vp->v_name, (long long)file_offset, (long long)macho_size);
+ 	if (os_add_overflow(file_offset, macho_size, &total_size) ||
+ 	    total_size > file_size) {
+ 		return LOAD_BADMACHO;
+@@ -896,6 +898,7 @@ load_machfile(
+ 	lret = parse_machfile(vp, map, thread, header, file_offset, macho_size,
+ 	    0, aslr_page_offset, dyld_aslr_page_offset, result,
+ 	    NULL, imgp);
++	printf("YT mach: load_machfile parse ret=%d vp=%s\n", lret, vp->v_name);
+ 
+ 	if (lret != LOAD_SUCCESS) {
+ 		imgp->ip_free_map = map;
+@@ -1191,6 +1194,7 @@ load_machfile(
+ #endif /* XNU_TARGET_OS_OSX */
+ 
+ 
++	printf("YT mach: load_machfile ok vp=%s\n", vp->v_name);
+ 	return LOAD_SUCCESS;
+ }
+ 
+@@ -1306,6 +1310,8 @@ parse_machfile(
+ 	effective_page_size = vm_map_page_size(map);
+ #endif /* __arm64__ */
+ 
++	printf("YT mach: parse enter vp=%s depth=%d off=0x%llx size=0x%llx\n",
++	    vp->v_name, depth, (long long)file_offset, (long long)macho_size);
+ 	if (header->magic == MH_MAGIC_64 ||
+ 	    header->magic == MH_CIGAM_64) {
+ 		mach_header_sz = sizeof(struct mach_header_64);
+@@ -1413,8 +1419,11 @@ parse_machfile(
+ 		return LOAD_NOSPACE;
+ 	}
+ 
++	printf("YT mach: parse rdwr enter vp=%s off=0x%llx size=%u\n",
++	    vp->v_name, (long long)file_offset, (unsigned)alloc_size);
+ 	error = vn_rdwr(UIO_READ, vp, addr, (int)alloc_size, file_offset,
+ 	    UIO_SYSSPACE, 0, vfs_context_ucred(imgp->ip_vfs_context), &resid, p);
++	printf("YT mach: parse rdwr done err=%d resid=%d\n", error, resid);
+ 	if (error) {
+ 		kfree_data(addr, alloc_size);
+ 		return LOAD_IOERROR;
+@@ -1445,6 +1454,7 @@ parse_machfile(
+ #endif
+ 
+ 	for (pass = 0; pass <= 3; pass++) {
++		printf("YT mach: pass=%d enter vp=%s\n", pass, vp->v_name);
+ 		if (pass == 1) {
+ #if __arm64__
+ 			boolean_t       is_pie;
+@@ -1795,6 +1805,7 @@ parse_machfile(
+ 					header->cpusubtype,
+ 					result,
+ 					imgp);
++				printf("YT mach: csig ret=%d vp=%s\n", ret, vp->v_name);
+ 				if (ret != LOAD_SUCCESS) {
+ 					printf("proc %d: load code signature error %d "
+ 					    "for file \"%s\"\n",
+@@ -1819,6 +1830,8 @@ parse_machfile(
+ 						printf("validating initial pages of %s\n", vp->v_name);
+ 					}
+ 
++					printf("YT mach: csig validate enter vp=%s size=%u\n",
++					    vp->v_name, (unsigned)alloc_size);
+ 					while (off < alloc_size && ret == LOAD_SUCCESS) {
+ 						tainted = CS_VALIDATE_TAINTED;
+ 
+@@ -1841,6 +1854,8 @@ parse_machfile(
+ 						}
+ 						off += PAGE_SIZE;
+ 					}
++					printf("YT mach: csig validate done ret=%d off=%u\n",
++					    ret, (unsigned)off);
+ 				}
+ 
+ 				break;
+@@ -1955,8 +1970,10 @@ parse_machfile(
+ 			}
+ 		}
+ 		if (ret != LOAD_SUCCESS) {
++			printf("YT mach: pass=%d ret=%d vp=%s\n", pass, ret, vp->v_name);
+ 			break;
+ 		}
++		printf("YT mach: pass=%d ok vp=%s\n", pass, vp->v_name);
+ 	}
+ 
+ 	if (ret == LOAD_SUCCESS) {
+@@ -2020,6 +2037,7 @@ parse_machfile(
+ 
+ 	kfree_data(addr, alloc_size);
+ 
++	printf("YT mach: parse ret=%d depth=%d vp=%s\n", ret, depth, vp->v_name);
+ 	return ret;
+ }
+ 
+@@ -3505,8 +3523,10 @@ load_dylinker(
+ 		cputype = (cputype & CPU_ARCH_MASK) | (cpu_type() & ~CPU_ARCH_MASK);
+ 	}
+ 
++	printf("YT mach: dyld get enter name=%s\n", name);
+ 	ret = get_macho_vnode(name, cputype, header,
+ 	    &file_offset, &macho_size, macho_data, &vp, imgp);
++	printf("YT mach: dyld get ret=%d name=%s\n", ret, name);
+ 	if (ret) {
+ 		goto novp_out;
+ 	}
+@@ -3515,8 +3535,10 @@ load_dylinker(
+ 	myresult->is_64bit_addr = result->is_64bit_addr;
+ 	myresult->is_64bit_data = result->is_64bit_data;
+ 
++	printf("YT mach: dyld parse enter name=%s\n", name);
+ 	ret = parse_machfile(vp, map, thread, header, file_offset,
+ 	    macho_size, depth, slide, 0, myresult, result, imgp);
++	printf("YT mach: dyld parse ret=%d depth=%d\n", ret, depth);
+ 
+ 	if (ret == LOAD_SUCCESS) {
+ 		if (result->threadstate) {
+@@ -3813,6 +3835,7 @@ load_code_signature(
+ 	addr = 0;
+ 	blob = NULL;
+ 
++	printf("YT mach: load_code_signature enter vp=%s\n", vp->v_name);
+ 	cpusubtype &= ~CPU_SUBTYPE_MASK;
+ 
+ 	blob = ubc_cs_blob_get(vp, cputype, cpusubtype, macho_offset);
+@@ -3893,6 +3916,8 @@ load_code_signature(
+ 	}
+ 
+ 	resid = 0;
++	printf("YT mach: csig rdwr enter vp=%s off=0x%llx size=%u\n",
++	    vp->v_name, (long long)(macho_offset + lcp->dataoff), (unsigned)lcp->datasize);
+ 	error = vn_rdwr(UIO_READ,
+ 	    vp,
+ 	    (caddr_t) addr,
+@@ -3903,6 +3928,7 @@ load_code_signature(
+ 	    kauth_cred_get(),
+ 	    &resid,
+ 	    current_proc());
++	printf("YT mach: csig rdwr done err=%d resid=%d\n", error, resid);
+ 	if (error || resid != 0) {
+ 		ret = LOAD_IOERROR;
+ 		goto out;
+@@ -3930,12 +3956,14 @@ load_code_signature(
+ 		addr = 0;
+ 	}
+ 
++	printf("YT mach: csig blob done vp=%s\n", vp->v_name);
+ #if CHECK_CS_VALIDATION_BITMAP
+ 	ubc_cs_validation_bitmap_allocate( vp );
+ #endif
+ 
+ 	ret = LOAD_SUCCESS;
+ out:
++	printf("YT mach: load_code_signature ret=%d vp=%s\n", ret, vp->v_name);
+ 	if (ret == LOAD_SUCCESS) {
+ 		if (blob == NULL) {
+ 			panic("success, but no blob!");
