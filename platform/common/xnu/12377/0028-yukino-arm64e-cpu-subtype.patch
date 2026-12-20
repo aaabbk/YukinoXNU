@@ -1,0 +1,25 @@
+--- a/osfmk/arm/cpuid.c
++++ b/osfmk/arm/cpuid.c
+@@ -89,11 +89,19 @@
+ 	cpuid_cpu_info.value = machine_read_midr();
+ #if (__ARM_ARCH__ == 8)
+ 
+-#if defined(HAS_APPLE_PAC)
++/*
++ * The target ABI is arm64e whenever the compiler is building for
++ * __arm64e__, even when this toolchain lacks Apple's ptrauth builtins
++ * and YUKINO_NO_APPLE_PAC keeps HAS_APPLE_PAC undefined.  Reporting
++ * plain ARMv8 here makes cpu_subtype() return CPU_SUBTYPE_ARM64_V8,
++ * so grade_binary() rejects every arm64e user executable with
++ * EBADARCH before launchd can start.
++ */
++#if defined(HAS_APPLE_PAC) || defined(__arm64e__)
+ 	cpuid_cpu_info.arm_info.arm_arch = CPU_ARCH_ARMv8E;
+-#else /* defined(HAS_APPLE_PAC) */
++#else /* !defined(HAS_APPLE_PAC) && !defined(__arm64e__) */
+ 	cpuid_cpu_info.arm_info.arm_arch = CPU_ARCH_ARMv8;
+-#endif /* defined(HAS_APPLE_PAC) */
++#endif
+ 
+ #else /* (__ARM_ARCH__ != 8) */
+ #error Unsupported arch
