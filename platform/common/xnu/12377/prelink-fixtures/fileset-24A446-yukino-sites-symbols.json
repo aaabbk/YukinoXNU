@@ -3661,6 +3661,20 @@
       "original_sha256": "51c6198af1ad8c45c657300f259d1a4be66895695baf731416c336eb4ea28402",
       "native_symbol": "__ZNK11OSMetaClass12getMetaClassEv",
       "evidence": "v198 boot 20261219-184128 (bootid 0x4a4c2854) reaches load_init_program; /sbin/launchd exec returns errno 45 ENOTSUP @kern_exec.c:9185, matching decmpfs.c:1325/1715 when no compressor is registered. fuxi profile ios-27.0.1-24A446-v57ap roots include com.apple.AppleFSCompression.AppleFSCompressionTypeZlib; adding that root creates exactly these 12 unresolved Zlib targets. The Zlib __const pointer slot 0xfffffe0008030fe0 targets stock 0xfffffe000b265260 (not an auth GOT slot). The 16-byte stock body returns &0xfffffe000b856138; the same OSMetaClass globals at 0xb856160 (sStalled) and 0xb856168 (sAllClassesDict) are consumed by the OSMetaClass destructor target 0xb2660a0. OSMetaClass::getMetaClass returns &sOSMetaClassMeta (OSMetaClass.cpp:452); native symbol is 0xfffffff007738c4c. In v198 this target is also unresolved in 10 other closure components (122 slots total), so this function anchor removes those older stubs as well as the Zlib __const slot."
+    },
+    {
+      "original": "0xfffffe000adb972c",
+      "original_size": 224,
+      "original_sha256": "215cb9ba087e98e9b2025d7b44e472163d90b9dbc16f2b64f81f9aa9139418cf",
+      "native_symbol": "_vnode_get",
+      "evidence": "v213: v212 boot 20261220-211255 (2,125 lines, bootid 0x39b638db) fixes APFS (all 11 classes registered and started, disk1s1 mounted, mnt apfs st=0) but line 2124 panics at pc 0xfffffff00ad1411c, lr 0xfffffff00a9c9764 with x0=0xfffffff5471717c8, x1=0x420000, x2=0 at the vnode_get call after mount. The APFS caller has stock address 0xfffffe000a9c96ec and calls a local import stub at 0xfffffe000aa7ad14; the stub loads GOT slot 0xfffffe00084386a8, whose stock chained fixup target is 0xfffffe000adb972c. The v212 pairing map binds that stock function to native 0xfffffff007410100 (how=calls); Ghidra proves 0xfffffff007410100 is lookup_handle_emptyname: pc+0x1c is the faulting str wzr,[x1,#0x30] (cn_namelen=0), followed by the v_type/rootvnode/ENOTDIR/EEXIST/EISDIR sequence from bsd/vfs/vfs_lookup.c:1358. A one-argument vnode_get call leaves x1=0x420000 and faults. Stock 0xfffffe000adb972c is the inlined form of vnode_get: it locks v_lock at +8 with thread->ctid|0x30000000, reads v_iocount at +0x64 and v_lflag at +0x58 with 0x14 (VL_TERMINATE|VL_DEAD), increments v_iocount and returns 0 or 2 (ENOENT), matching bsd/vfs/vfs_subr.c:6368. Native _vnode_get (unique at 0xfffffff0074160a0, 33 instructions) performs the same operation via lck_mtx_lock_spin 0xfffffff0072629d4 and returns 0/2; stock compiled those lock helpers inline. The reviewed function anchor replaces the bad calls pairing with _vnode_get."
+    },
+    {
+      "original": "0xfffffe000adb9408",
+      "original_size": 608,
+      "original_sha256": "c53c09382a890a5fd844d558def3b1908e013322411bc489b1ca151627e682ba",
+      "native_symbol": "_vfs_event_signal",
+      "evidence": "v213: adding the reviewed _vnode_get anchor removes the old reference-order pairing for stock 0xfffffe000adb9408 and makes the APFS GOT slot 0xfffffe00084384f0 (reported stubbed target 0xfffffff00adb9408) unresolved. Stock 0xfffffe000adb9408 (608 B) tests event 0x20 (VQ_DEAD) or 0x1 (VQ_NOTRESP), traverses the mount list by fsid, locks mp+0x18 and updates mnt_lflag at +0x7c according to data, then locks fs_klist_lock, calls knote and unlocks: this is XNU's vfs_event_signal at bsd/vfs/vfs_subr.c:4787. Native _vfs_event_signal (unique at 0xfffffff007419a44) performs the same operation with the lock helpers out of line: cmp 0x20/0x1, lck_mtx_lock_spin 0xfffffff0072629d4 on mp+0x18, update +0x7c, lck_mtx_lock 0xfffffff0072629a0 on fs_klist_lock, knote 0xfffffff0076c154c, unlock. Pin the correct identity as reviewed and restore the APFS slot."
     }
   ],
   "data": [
