@@ -1358,6 +1358,11 @@
       "site": "0xfffffe000837b928",
       "native_symbol": "_proc_is64bit",
       "evidence": "v208: the second closure slot for stock target 0xfffffe000b0f4bb0: IOStorageFamily __auth_got slot 0xfffffe000837b928 carries the same raw fixup 0x80110000040f0bb0. The v207 report lists 0xfffffff00b0f4bb0 stubbed under apfs and IOStorageFamily (count 1 each). Bind this site to native _proc_is64bit 0xfffffff0076122d4 together with the APFS slot 0xfffffe0008438138."
+    },
+    {
+      "site": "0xfffffe0008437d98",
+      "native_symbol": "_decmpfs_pagein_compressed",
+      "evidence": "v208: boot 20261220-152757 line 2098 YU site=0xfffffff00a995ba0 (return address of APFS bl 0xfffffff00a995b9c) -> auth stub 0xfffffff00aa79af4 -> APFS __auth_got slot 0xfffffe0008437d98 (collection slot 0xfffffff008437d98). Stock raw fixup 0x8011000003e00bac decodes to 0xfffffe000ae04bac. Ghidra: 0xae04bac takes (struct vnop_pagein_args *ap, int *is_compressed, decmpfs_cnode *cp), loads ap->a_vp/a_pl/a_pl_offset/a_f_offset/a_size/a_flags, locks cp+0x38, calls decmpfs_validate_compressed_file and ubc_upl_map; this matches decmpfs_pagein_compressed at bsd/kern/decmpfs.c:1279 and native _decmpfs_pagein_compressed (v209 macOS kernel 0xfffffff00745c774). The caller is APFS apfs_vnop_pagein at 0xfffffff00a995514 while processing the launchd Mach-O page-in; the soft stub returned 0. 0xfffffff00ae04bac is stubbed only under apfs (count 1); bind this site."
     }
   ],
   "functions": [
