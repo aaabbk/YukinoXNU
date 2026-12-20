@@ -1318,6 +1318,26 @@
       "site": "0xfffffe000837b6b0",
       "native_symbol": "__ZN18IOMemoryDescriptor11withOptionsEPvjjP4taskjP8IOMapper",
       "evidence": "v201: boot 20261220-022436 (bootid 0x3cf5ac73), line 2063 is site=0xfffffff00a319a14, returning from IOStorageFamily bl 0xfffffe000a321824 at 0xa319a10 (x0=0, x1=0x4000). Ghidra disassembly of the stub resolves IOStorageFamily __auth_got slot 0xfffffe000837b6b0 (adrp 0xfffffe000837b000 + 0x6b0), whose stock chained fixup targets 0xfffffe000b34dd8c. The stock target decompiles as: allocate through IOGeneralMemoryDescriptor metaclass method +0x68, call six-argument init method +0x78, release via +0x28 on failure, and return the object; native __ZN18IOMemoryDescriptor11withOptionsEPvjjP4taskjP8IOMapper at 0xfffffff0077dc6ac has the identical structure and the source signature at iokit/Kernel/IOMemoryDescriptor.cpp:1885 takes six arguments (buffers, count, offset, task, options, mapper). IOStorageFamily IOMediaBSDClient.cpp:2856 calls it with buf_upl, buf_count, buf_uploffset, 0, options and mapper NULL. Other stock slots for this target are under AppleAVE2, AppleH16ANEInterface, AppleUSBAudio and AppleH16CameraInterface outside closure; IOStorageFamily is the only closure component, so bind this site."
+    },
+    {
+      "site": "0xfffffe0008438820",
+      "native_symbol": "_vnode_vid",
+      "evidence": "v202: boot 20261220-084824 (bootid 0x39768763), line 2062 is the first of 200 site=0xfffffff00a9ec8f8 YUs, returning from APFS bl 0xfffffe000a9ec8f4 (stock) -> APFS __auth_stubs 0xfffffe000aa7b004 -> __auth_got slot 0xfffffe0008438820 (adrp 0xfffffe0008438000 + 0x820). The stock chained fixup word 0x8011000003de3d10 decodes (base 0xfffffe0007004000 + 0x3de3d10) to 0xfffffe000ade7d10. Ghidra stock disassembly is bti c; ldr w0,[x0,#0x74]; ret, exactly the body of native _vnode_vid at 0xfffffff0073a62b8 (without BTI); bsd/vfs/kpi_vfs.c:1855 returns vp->v_id and vnode_internal.h:178 places v_id at this field. The v202 report lists target 0xfffffff00ade7d10 as stubbed only under apfs, count 1, so bind this minute site."
+    },
+    {
+      "site": "0xfffffe0008438698",
+      "native_symbol": "_vnode_drop",
+      "evidence": "v202: boot 20261220-084824 (bootid 0x39768763), line 2063 is the first of 200 site=0xfffffff00a9ec940 YUs, returning from APFS bl 0xfffffe000a9ec93c (stock) -> APFS __auth_stubs 0xfffffe000aa7acf4 -> __auth_got slot 0xfffffe0008438698 (adrp 0xfffffe0008438000 + 0x698). The stock chained fixup word 0x8011000003dade28 decodes to 0xfffffe000adb1e28. Ghidra shows bti c; mov w1,#0; b 0xfffffe000adacc24; the callee decrements the vnode holdcount at +0xb4 and performs the vnode-drop dealloc checks, matching vnode_drop_internal (bsd/vfs/vfs_subr.c:6181) via vnode_drop(vp) = vnode_drop_internal(vp, false) at vfs_subr.c:6271. Native _vnode_drop 0xfffffff007379d18 is mov w1,#0; b 0xfffffff007380f20, the same wrapper. The v202 report lists target 0xfffffff00adb1e28 as stubbed only under apfs, count 1, so bind this site."
+    },
+    {
+      "site": "0xfffffe0008438760",
+      "native_symbol": "_vnode_issystem",
+      "evidence": "v202: boot 20261220-084824 (bootid 0x39768763), line 2066 is the first of 99 site=0xfffffff00a99720c YUs, returning from APFS bl 0xfffffe000a997208 (stock) -> APFS __auth_stubs 0xfffffe000aa7ae84 -> __auth_got slot 0xfffffe0008438760 (adrp 0xfffffe0008438000 + 0x760). The stock chained fixup word 0x8011000003de3e74 decodes to 0xfffffe000ade7e74. Ghidra stock disassembly is bti c; ldr w8,[x0,#0x54]; ubfx w0,w8,#2,#1; ret, exactly native _vnode_issystem at 0xfffffff0073a6390; bsd/vfs/kpi_vfs.c:1953 returns vp->v_flag & VSYSTEM, and VSYSTEM is 0x4 at vnode_internal.h:285. The v202 report lists target 0xfffffff00ade7e74 as stubbed only under apfs, count 1, so bind this site."
+    },
+    {
+      "site": "0xfffffe0008438668",
+      "native_symbol": "_vnode_clearfsnode",
+      "evidence": "v202: boot 20261220-084824 (bootid 0x39768763), line 2067 is the first of 99 site=0xfffffff00a9972b0 YUs, returning from APFS bl 0xfffffe000a9972ac (stock) -> APFS __auth_stubs 0xfffffe000aa7ac94 -> __auth_got slot 0xfffffe0008438668 (adrp 0xfffffe0008438000 + 0x668). The stock chained fixup word 0x8011000003de3e3c decodes to 0xfffffe000ade7e3c. Ghidra stock disassembly is bti c; str xzr,[x0,#0xe0]; ret, exactly native _vnode_clearfsnode at 0xfffffff0073a6370; bsd/vfs/kpi_vfs.c:1931 sets vp->v_data = NULL and v_data is at +0xe0 in the vnode layout. The v202 report lists target 0xfffffff00ade7e3c as stubbed only under apfs, count 1, so bind this site."
     }
   ],
   "functions": [
