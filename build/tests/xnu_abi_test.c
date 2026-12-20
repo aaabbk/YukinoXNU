@@ -106,6 +106,16 @@ static void payloads(void)
     struct lk_xnu_payload p;
     assert(!lk_xnu_payload_open(bytes, sizeof(bytes), &p));
     assert(p.kernel == bytes + 96 && p.ramdisk == bytes + 160 && !strcmp(p.command_line, "-v"));
+    unsigned char tc[64] = {0};
+    put32(tc, 1); put32(tc + 4, 8); put32(tc + 8, 2);
+    put64(bytes + 72, 192); put64(bytes + 80, sizeof(tc));
+    memcpy(bytes + 192, tc, sizeof(tc));
+    assert(!lk_xnu_payload_open(bytes, sizeof(bytes), &p));
+    assert(p.trustcache == bytes + 192 && p.trustcache_size == sizeof(tc));
+    put32(bytes + 200, 1);
+    assert(lk_xnu_payload_open(bytes, sizeof(bytes), &p));
+    put32(bytes + 200, 2);
+    put64(bytes + 72, 0); put64(bytes + 80, 0);
     for (unsigned i = 0; i < sizeof(bytes); ++i) assert(lk_xnu_payload_open(bytes, i, &p));
     put64(bytes + 40, 112); assert(lk_xnu_payload_open(bytes, sizeof(bytes), &p));
     put64(bytes + 40, 160); put64(bytes + 32, ~(lk_u64)0); assert(lk_xnu_payload_open(bytes, sizeof(bytes), &p));
@@ -118,7 +128,9 @@ int main(int argc, char **argv)
     if (argc == 3 && !strcmp(argv[1], "--payload")) {
         FILE *file = fopen(argv[2], "rb"); assert(file);
         assert(!fseek(file, 0, SEEK_END)); long extent = ftell(file);
-        assert(extent > 0 && (lk_u64)extent <= LK_XNU_MAX_IMAGE + LK_XNU_MAX_RAMDISK + 4096 && !fseek(file, 0, SEEK_SET));
+        assert(extent > 0 && (lk_u64)extent <=
+               LK_XNU_MAX_IMAGE + LK_XNU_MAX_RAMDISK + LK_XNU_MAX_TRUSTCACHE + 4096 &&
+               !fseek(file, 0, SEEK_SET));
         unsigned char *data = malloc((size_t)extent); assert(data);
         assert(fread(data, 1, (size_t)extent, file) == (size_t)extent); assert(!fclose(file));
         struct lk_xnu_payload payload; struct lk_xnu_image image;

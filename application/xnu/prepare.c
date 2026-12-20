@@ -190,6 +190,8 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
     if (lk_adt_u64_pair(&w, "BootArgs", boot->args, sizeof(struct lk_xnu_boot_args)) ||
         lk_adt_u64_pair(&w, "DeviceTree", boot->adt, 0) ||
         (boot->ramdisk_size && lk_adt_u64_pair(&w, "RAMDisk", boot->ramdisk, boot->ramdisk_size)) ||
+        (boot->trustcache_size && lk_adt_u64_pair(&w, "TrustCache",
+            boot->trustcache, boot->trustcache_size)) ||
         /* UniXNU's generator always emits this child, and AppleImage4's
          * constructor panics when fromPath("/chosen/manifest-properties")
          * returns NULL. It boots with an empty node. */
@@ -428,6 +430,27 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
     if (window < image.size + tail) { blocked(boot, LK_XNU_NO_MEMORY, "XNU virtual memory window overflow"); return; }
     status = lk_xnu_load_with_tail(payload.kernel, payload.kernel_size, map, base, tail, boot);
     if (status) { blocked(boot, status, "XNU memory claim or load refused"); return; }
+    if (payload.trustcache_size) {
+        /* XNU accepts the trust cache only below the lowest kernel segment
+         * (it is the EXTRADATA range that arm_vm_init keeps out of the
+         * physmap). The 32 MiB virtual-base alignment leaves a gap before
+         * the collection header; put the bundle at its top. */
+        lk_u64 gap = image.header_address - image.virtual_base;
+        lk_u64 span = (payload.trustcache_size + LK_XNU_PAGE_SIZE - 1) &
+            ~(LK_XNU_PAGE_SIZE - 1);
+        if (!span || span > gap) {
+            blocked(boot, LK_XNU_INVALID, "TrustCache does not fit below the kernel"); return;
+        }
+        boot->trustcache = base + gap - span;
+        boot->trustcache_size = payload.trustcache_size;
+        memcpy((void *)(lk_uptr)boot->trustcache, payload.trustcache,
+               payload.trustcache_size);
+        lk_puts("YukinoXNU: TrustCache ");
+        lk_puthex(boot->trustcache);
+        lk_puts(" bytes=");
+        lk_putdec(boot->trustcache_size);
+        lk_puts("\n");
+    }
     /* Proof that the image is handoff-shaped: an MH_EXECUTE kernel links with
      * chained fixups and expects its loader to walk the rebase chains. Zero
      * here for a fixup-carrying kernel means the chains were not applied and

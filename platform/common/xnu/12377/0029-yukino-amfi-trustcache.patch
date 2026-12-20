@@ -1,0 +1,371 @@
+diff --git a/bsd/kern/yukino_amfi.c b/bsd/kern/yukino_amfi.c
+index e93a240..bb6d9ff 100644
+--- a/bsd/kern/yukino_amfi.c
++++ b/bsd/kern/yukino_amfi.c
+@@ -4,7 +4,9 @@
+  * Native signed executables on the prepared root filesystem are admitted.
+  * Cache hashes below still pin the 20H392 shared cache. This experimental
+  * platform policy does not authenticate Apple certificate/CMS signatures.
+- * Disabled unless yukino-ios-userland=1; no Image4/trust-cache provider.
++ * Disabled unless yukino-ios-userland=1. The bootloader supplies a static
++ * trust cache for the read-only iOS root; this provider validates its module
++ * shape but does not verify an Image4 manifest.
+  */
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
+ #include <kern/debug.h>
+@@ -213,6 +215,328 @@
+ 	           entitlement_object);
+ }
+ 
++/*
++ * Boot-time read-only TrustCache provider. The loader passes the static
++ * module (and optional engineering modules) in the kernel window; structural
++ * validation is local, and load() stays unavailable because no Image4
++ * signature is checked here.
++ */
++static TCReturn_t
++yukino_amfi_tc_result(uint8_t component, uint8_t error)
++{
++	return buildTCRet(component, error, 0);
++}
++
++static const TrustCacheModule2_t *
++yukino_amfi_tc_module(const TrustCache_t *trust_cache)
++{
++	if (!trust_cache || !trust_cache->module ||
++	    trust_cache->module->version != kTCVersion2) {
++		return NULL;
++	}
++	return (const TrustCacheModule2_t *)trust_cache->module;
++}
++
++static bool
++yukino_amfi_tc_find_entry(const TrustCache_t *trust_cache, const uint8_t *cdhash,
++    const TrustCacheEntry2_t **entry)
++{
++	const TrustCacheModule2_t *module = yukino_amfi_tc_module(trust_cache);
++	if (!module) {
++		return false;
++	}
++	for (uint32_t i = 0; i < module->numEntries; i++) {
++		if (!memcmp(module->entries[i].CDHash, cdhash, kTCEntryHashSize)) {
++			if (entry) {
++				*entry = &module->entries[i];
++			}
++			return true;
++		}
++	}
++	return false;
++}
++
++static uint32_t
++yukino_amfi_tc_heads(const TrustCacheRuntime_t *runtime, TCQueryType_t query_type,
++    const TrustCache_t *heads[3])
++{
++	uint32_t count = 0;
++
++	if (!runtime) {
++		return 0;
++	}
++	if (query_type == kTCQueryTypeAll || query_type == kTCQueryTypeStatic) {
++		if (runtime->staticTCHead) {
++			heads[count++] = runtime->staticTCHead;
++		}
++		if (runtime->engineeringTCHead) {
++			heads[count++] = runtime->engineeringTCHead;
++		}
++	}
++	if ((query_type == kTCQueryTypeAll || query_type == kTCQueryTypeLoadable) &&
++	    runtime->mutableRT && runtime->mutableRT->loadableTCHead) {
++		heads[count++] = runtime->mutableRT->loadableTCHead;
++	}
++	return count;
++}
++
++static TCReturn_t
++yukino_amfi_tc_load_module(TrustCacheRuntime_t *runtime, const TCType_t type,
++    TrustCache_t *trust_cache, const uintptr_t data_addr, const size_t data_size)
++{
++	if (!runtime || !trust_cache || !data_addr ||
++	    data_size < sizeof(TrustCacheModule2_t)) {
++		return yukino_amfi_tc_result(kTCComponentLoadModule,
++		    kTCReturnInvalidArguments);
++	}
++	const TrustCacheModule2_t *module = (const TrustCacheModule2_t *)data_addr;
++	if (module->version != kTCVersion2) {
++		return yukino_amfi_tc_result(kTCComponentLoadModule,
++		    kTCReturnUnsupported);
++	}
++	const size_t available = data_size - sizeof(TrustCacheModule2_t);
++	if ((size_t)module->numEntries > available / sizeof(TrustCacheEntry2_t)) {
++		return yukino_amfi_tc_result(kTCComponentLoadModule,
++		    kTCReturnInsufficientLength);
++	}
++	trust_cache->type = type;
++	trust_cache->module = (const TrustCacheModuleBase_t *)module;
++	trust_cache->moduleSize = sizeof(TrustCacheModule2_t) +
++	    (size_t)module->numEntries * sizeof(TrustCacheEntry2_t);
++	trust_cache->next = NULL;
++	trust_cache->prev = NULL;
++	if (type == kTCTypeStatic || type == kTCTypeEngineering) {
++		TrustCache_t *prev = NULL;
++		TrustCache_t **tail = type == kTCTypeStatic ?
++		    &runtime->staticTCHead : &runtime->engineeringTCHead;
++		while (*tail) {
++			prev = *tail;
++			tail = &(*tail)->next;
++		}
++		trust_cache->prev = prev;
++		*tail = trust_cache;
++	} else {
++		return yukino_amfi_tc_result(kTCComponentLoadModule,
++		    kTCReturnInvalidArguments);
++	}
++	return buildTCRet(kTCComponentLoadModule, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_load(TrustCacheRuntime_t *runtime, TCType_t type,
++    TrustCache_t *trust_cache, const uintptr_t payload_addr, const size_t payload_size,
++    const uintptr_t manifest_addr, const size_t manifest_size)
++{
++	(void)runtime;
++	(void)type;
++	(void)trust_cache;
++	(void)payload_addr;
++	(void)payload_size;
++	(void)manifest_addr;
++	(void)manifest_size;
++	return yukino_amfi_tc_result(kTCComponentLoad, kTCReturnNotPermitted);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query(const TrustCacheRuntime_t *runtime, TCQueryType_t query_type,
++    const uint8_t cdhash[kTCEntryHashSize], TrustCacheQueryToken_t *query_token)
++{
++	if (!runtime || !cdhash || query_type >= kTCQueryTypeTotal) {
++		return yukino_amfi_tc_result(kTCComponentQuery,
++		    kTCReturnInvalidArguments);
++	}
++	const TrustCacheEntry2_t *entry = NULL;
++	const TrustCache_t *heads[3];
++	const uint32_t count = yukino_amfi_tc_heads(runtime, query_type, heads);
++	const TrustCache_t *found = NULL;
++	for (uint32_t i = 0; i < count && !found; i++) {
++		for (const TrustCache_t *tc = heads[i]; tc; tc = tc->next) {
++			if (yukino_amfi_tc_find_entry(tc, cdhash, &entry)) {
++				found = tc;
++				break;
++			}
++		}
++	}
++	if (!found) {
++		return yukino_amfi_tc_result(kTCComponentQuery, kTCReturnNotFound);
++	}
++	if (query_token) {
++		query_token->trustCache = found;
++		query_token->trustCacheEntry = entry;
++	}
++	return buildTCRet(kTCComponentQuery, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_get_capabilities(const TrustCache_t *trust_cache,
++    TCCapabilities_t *capabilities)
++{
++	if (!trust_cache || !capabilities || !yukino_amfi_tc_module(trust_cache)) {
++		return yukino_amfi_tc_result(kTCComponentModuleCapabilities,
++		    kTCReturnInvalidArguments);
++	}
++	*capabilities = kTCCapabilityHashType | kTCCapabilityFlags |
++	    kTCCapabilityConstraintsCategory;
++	return buildTCRet(kTCComponentModuleCapabilities, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query_get_type(const TrustCacheQueryToken_t *query_token,
++    TCType_t *type_ret)
++{
++	if (!query_token || !query_token->trustCache || !type_ret) {
++		return yukino_amfi_tc_result(kTCComponentQueryTCType,
++		    kTCReturnInvalidArguments);
++	}
++	*type_ret = query_token->trustCache->type;
++	return buildTCRet(kTCComponentQueryTCType, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query_get_capabilities(const TrustCacheQueryToken_t *query_token,
++    TCCapabilities_t *capabilities)
++{
++	if (!query_token || !query_token->trustCache || !capabilities ||
++	    !yukino_amfi_tc_module(query_token->trustCache)) {
++		return yukino_amfi_tc_result(kTCComponentModuleCapabilities,
++		    kTCReturnInvalidArguments);
++	}
++	*capabilities = kTCCapabilityHashType | kTCCapabilityFlags |
++	    kTCCapabilityConstraintsCategory;
++	return buildTCRet(kTCComponentModuleCapabilities, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query_get_hash_type(const TrustCacheQueryToken_t *query_token,
++    uint8_t *hash_type_ret)
++{
++	if (!query_token || !query_token->trustCacheEntry || !hash_type_ret) {
++		return yukino_amfi_tc_result(kTCComponentQueryHashType,
++		    kTCReturnInvalidArguments);
++	}
++	*hash_type_ret = ((const TrustCacheEntry2_t *)
++	    query_token->trustCacheEntry)->hashType;
++	return buildTCRet(kTCComponentQueryHashType, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query_get_flags(const TrustCacheQueryToken_t *query_token,
++    uint64_t *flags_ret)
++{
++	if (!query_token || !query_token->trustCacheEntry || !flags_ret) {
++		return yukino_amfi_tc_result(kTCComponentQueryFlags,
++		    kTCReturnInvalidArguments);
++	}
++	*flags_ret = ((const TrustCacheEntry2_t *)
++	    query_token->trustCacheEntry)->flags;
++	return buildTCRet(kTCComponentQueryFlags, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query_get_constraint_category(const TrustCacheQueryToken_t *query_token,
++    uint8_t *category_ret)
++{
++	if (!query_token || !query_token->trustCacheEntry || !category_ret) {
++		return yukino_amfi_tc_result(kTCComponentQueryConstraintCategory,
++		    kTCReturnInvalidArguments);
++	}
++	*category_ret = ((const TrustCacheEntry2_t *)
++	    query_token->trustCacheEntry)->constraintCategory;
++	return buildTCRet(kTCComponentQueryConstraintCategory, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_query_get_uuid(const TrustCacheQueryToken_t *query_token,
++    uint8_t return_uuid[kUUIDSize])
++{
++	if (!query_token || !query_token->trustCache || !return_uuid) {
++		return yukino_amfi_tc_result(kTCComponentGetUUID,
++		    kTCReturnInvalidArguments);
++	}
++	const TrustCacheModule2_t *module = yukino_amfi_tc_module(query_token->trustCache);
++	if (!module) {
++		return yukino_amfi_tc_result(kTCComponentGetUUID,
++		    kTCReturnInvalidArguments);
++	}
++	memcpy(return_uuid, module->uuid, kUUIDSize);
++	return buildTCRet(kTCComponentGetUUID, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_construct_invalid(TrustCache_t *trust_cache,
++    const uint8_t *module_addr, size_t module_size)
++{
++	(void)trust_cache;
++	(void)module_addr;
++	(void)module_size;
++	return yukino_amfi_tc_result(kTCComponentConstructInvalid,
++	    kTCReturnUnsupported);
++}
++
++static TCReturn_t
++yukino_amfi_tc_check_runtime_for_uuid(const TrustCacheRuntime_t *runtime,
++    const uint8_t check_uuid[kUUIDSize], const TrustCache_t **trust_cache_ret)
++{
++	if (!runtime || !check_uuid) {
++		return yukino_amfi_tc_result(kTCComponentCheckRuntimeForUUID,
++		    kTCReturnInvalidArguments);
++	}
++	const TrustCache_t *heads[3];
++	const uint32_t count = yukino_amfi_tc_heads(runtime, kTCQueryTypeAll, heads);
++	for (uint32_t i = 0; i < count; i++) {
++		for (const TrustCache_t *tc = heads[i]; tc; tc = tc->next) {
++			const TrustCacheModule2_t *module = yukino_amfi_tc_module(tc);
++			if (module && !memcmp(module->uuid, check_uuid, kUUIDSize)) {
++				if (trust_cache_ret) {
++					*trust_cache_ret = tc;
++				}
++				return buildTCRet(kTCComponentCheckRuntimeForUUID,
++				    kTCReturnSuccess, 0);
++			}
++		}
++	}
++	return yukino_amfi_tc_result(kTCComponentCheckRuntimeForUUID,
++	    kTCReturnNotFound);
++}
++
++static TCReturn_t
++yukino_amfi_tc_extract_module(TrustCache_t *trust_cache, const uint8_t *data_addr,
++    size_t data_size)
++{
++	(void)trust_cache;
++	(void)data_addr;
++	(void)data_size;
++	return yukino_amfi_tc_result(kTCComponentExtractModule,
++	    kTCReturnUnsupported);
++}
++
++static TCReturn_t
++yukino_amfi_tc_get_module(const TrustCache_t *trust_cache,
++    const uint8_t **module_addr_ret, size_t *module_size_ret)
++{
++	if (!trust_cache || !trust_cache->module || !module_addr_ret ||
++	    !module_size_ret) {
++		return yukino_amfi_tc_result(kTCComponentGetModule,
++		    kTCReturnInvalidArguments);
++	}
++	*module_addr_ret = (const uint8_t *)trust_cache->module;
++	*module_size_ret = trust_cache->moduleSize;
++	return buildTCRet(kTCComponentGetModule, kTCReturnSuccess, 0);
++}
++
++static TCReturn_t
++yukino_amfi_tc_get_uuid(const TrustCache_t *trust_cache,
++    uint8_t return_uuid[kUUIDSize])
++{
++	const TrustCacheModule2_t *module = yukino_amfi_tc_module(trust_cache);
++	if (!module || !return_uuid) {
++		return yukino_amfi_tc_result(kTCComponentGetUUID,
++		    kTCReturnInvalidArguments);
++	}
++	memcpy(return_uuid, module->uuid, kUUIDSize);
++	return buildTCRet(kTCComponentGetUUID, kTCReturnSuccess, 0);
++}
++
+ static const amfi_t yukino_amfi = {
+ 	.OSEntitlements_invalidate = yukino_amfi_entitlements_invalidate,
+ 	.OSEntitlements_asdict = yukino_amfi_entitlements_as_dict,
+@@ -223,7 +547,25 @@
+ 	.get_legacy_profile_exemptions = yukino_amfi_get_legacy_profile_exemptions,
+ 	.get_udid = yukino_amfi_get_udid,
+ 	.query_context_to_object = yukino_amfi_query_context_to_object,
+-	/* .TrustCache stays version 0: trust caches are unavailable without Image4. */
++	.TrustCache = {
++		.version = TRUST_CACHE_INTERFACE_VERSION,
++		.loadModule = yukino_amfi_tc_load_module,
++		.load = yukino_amfi_tc_load,
++		.query = yukino_amfi_tc_query,
++		.getCapabilities = yukino_amfi_tc_get_capabilities,
++		.queryGetTCType = yukino_amfi_tc_query_get_type,
++		.queryGetCapabilities = yukino_amfi_tc_query_get_capabilities,
++		.queryGetHashType = yukino_amfi_tc_query_get_hash_type,
++		.queryGetFlags = yukino_amfi_tc_query_get_flags,
++		.queryGetConstraintCategory =
++		    yukino_amfi_tc_query_get_constraint_category,
++		.queryGetUUID = yukino_amfi_tc_query_get_uuid,
++		.constructInvalid = yukino_amfi_tc_construct_invalid,
++		.checkRuntimeForUUID = yukino_amfi_tc_check_runtime_for_uuid,
++		.extractModule = yukino_amfi_tc_extract_module,
++		.getModule = yukino_amfi_tc_get_module,
++		.getUUID = yukino_amfi_tc_get_uuid,
++	},
+ 	.OSEntitlements = {
+ 		.version = OSENTITLEMENTS_INTERFACE_VERSION,
+ 		.adjustContextWithMonitor = yukino_amfi_adjust_with_monitor,

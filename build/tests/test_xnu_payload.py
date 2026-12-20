@@ -41,6 +41,17 @@ class PayloadTests(unittest.TestCase):
         fields = pack_xnu.HEADER.unpack_from(a)
         self.assertEqual(a[fields[6]:fields[6] + fields[7]], b"ramdisk\0contents")
 
+    def test_trustcache_bundle(self):
+        bundle = bytearray(32)
+        struct.pack_into("<III", bundle, 0, 1, 8, 2)
+        data = pack_xnu.pack(kernel(), trustcache=bytes(bundle))
+        fields = pack_xnu.HEADER.unpack_from(data)
+        self.assertEqual(data[fields[10]:fields[10] + fields[11]], bundle)
+        self.assertEqual(fields[12], 0)
+        for bad in (bytes(8), bytes(32)):
+            with self.assertRaises(ValueError):
+                pack_xnu.pack(kernel(), trustcache=bad)
+
     def test_unsupported_inputs(self):
         for offset, value in ((0, 0), (4, 12), (8, 2), (12, 12)):
             data = bytearray(kernel()); struct.pack_into("<I", data, offset, value)
