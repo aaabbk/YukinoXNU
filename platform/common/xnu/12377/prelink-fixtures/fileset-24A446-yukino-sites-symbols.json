@@ -3832,6 +3832,46 @@
       "original": "0xfffffe000b7b27e0",
       "native_symbol": "__ZN12IOUserClient10gMetaClassE",
       "evidence": "v210: v209 boot 20261220-165436 line 621 panics in OSMetaClass::postModLoad. IOCryptoAcceleratorFamily's IOAESAcceleratorUserClient constructor (stock 0xfffffe0009fa8e6c, GOT 0xfffffe00082ded78) passes stock superclass 0xfffffe000b7b27e0. The reviewed IOUserClient::metaClass slot 0xfffffe0007ec7f60 points to 0xfffffe000b7b27e0 in stock and to native __ZN12IOUserClient10gMetaClassE 0xfffffff007a50a60. v209 left this gMetaClass unmapped, so the superclass GOT slot stayed at the stale stock offset."
+    },
+    {
+      "original": "0xfffffe000b7b1810",
+      "native_symbol": "__ZN18IODTPlatformExpert10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration (postModLoad first pass, before any registered-class log). Stock gMetaClass constructor FUN_fffffe000b358bb8 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b1810, class name @0xfffffe00070c4542 = IODTPlatformExpert, super &DAT_fffffe000b7b17d0 IOPlatformExpert, 0xf0). AppleARMPlatform's AppleARMPE (constructor helper 0xfffffe000866871c, class string @0xfffffe0007175b72) loads this superclass from GOT slot 0xfffffe0007f7a3e0 (ldr x2 at 0xfffffe0008668734/0x8668878/0x866985c). v210 left 0xfffffe000b7b1810 unmapped (2 refs). Native __ZN18IODTPlatformExpert10gMetaClassE is unique at 0xfffffff007a4fee0."
+    },
+    {
+      "original": "0xfffffe000b7b18c8",
+      "native_symbol": "__ZN12IOPlatformIO10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b35ae88 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b18c8, class name @0xfffffe00070c46bd = IOPlatformIO, super &DAT_fffffe000b7b2e18 IOService, 0x88). AppleARMPlatform's AppleARMIO (constructor helper 0xfffffe0008662fdc, class string @0xfffffe000717535e) loads this superclass from GOT slot 0xfffffe0007f7a3a0 (ldr x2 at 0xfffffe0008662ff4/0x8663138/0x86654f8). v210 left 0xfffffe000b7b18c8 unmapped (2 refs). Native __ZN12IOPlatformIO10gMetaClassE is unique at 0xfffffff007a4ff80."
+    },
+    {
+      "original": "0xfffffe000b7b18f0",
+      "native_symbol": "__ZN5IOCPU10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b35c71c calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b18f0, class name @0xfffffe00070c46dc = IOCPU, super &DAT_fffffe000b7b2e18 IOService, 0xb8). AppleARMPlatform's AppleARMCPU (constructor helper 0xfffffe0008659d80, class string @0xfffffe0007173ae1) loads this superclass from GOT slot 0xfffffe0007f7a408 (ldr x2 at 0xfffffe0008659d98/0x8659edc/0x865bb00). v210 left 0xfffffe000b7b18f0 unmapped (2 refs). Native __ZN5IOCPU10gMetaClassE is unique at 0xfffffff007a4ffa8."
+    },
+    {
+      "original": "0xfffffe000b7b1ab0",
+      "native_symbol": "__ZN21IOInterruptController10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b370214 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b1ab0, class name @0xfffffe00070c5831 = IOInterruptController, super &DAT_fffffe000b7b2e18 IOService, 0xa0). AppleARMPlatform's AppleARMSPMIController (constructor helper 0xfffffe0008678b0c, class string @0xfffffe0007178925) loads this superclass from GOT slot 0xfffffe0007f7a3f8 (ldr x2 at 0xfffffe0008678b24/0x8678be8/0x867c8fc). v210 left 0xfffffe000b7b1ab0 unmapped (2 refs). Native __ZN21IOInterruptController10gMetaClassE is unique at 0xfffffff007a50118."
+    },
+    {
+      "original": "0xfffffe000b7b2848",
+      "native_symbol": "__ZN13IOEventSource10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b32fc3c calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b2848, class name @0xfffffe00070c38ab = IOEventSource, super &DAT_fffffe000b7b2d78 OSObject, 0x48). AppleARMPlatform's MCCommandQueue (constructor helper 0xfffffe0008682268, class string @0xfffffe0007179ea3) loads this superclass from GOT slot 0xfffffe0007f7a3c0 (ldr x2 at 0xfffffe0008682280/0x86823c4/0x8683194). v210 left 0xfffffe000b7b2848 unmapped (2 refs in AppleARMPlatform, plus 1 in CoreAnalyticsFamily). Native __ZN13IOEventSource10gMetaClassE is unique at 0xfffffff007a4fab8."
+    },
+    {
+      "original": "0xfffffe000b7b2988",
+      "native_symbol": "__ZN16IOUserClient202210gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b377a50 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b2988, class name @0xfffffe00070c5d4a = IOUserClient2022, super &DAT_fffffe000b7b27e0 IOUserClient, 0xd8). AppleARMPlatform's AppleARMSPIDeviceUserClient (constructor helper 0xfffffe0008686908, class string @0xfffffe000717a35b) loads this superclass from GOT slot 0xfffffe0007f7a3d0 (ldr x2 at 0xfffffe0008686920/0x8686a64/0x8686f14). v210 left 0xfffffe000b7b2988 unmapped (3 refs). Native __ZN16IOUserClient202210gMetaClassE is unique at 0xfffffff007a50a90."
+    },
+    {
+      "original": "0xfffffe000b7b2be0",
+      "native_symbol": "__ZN17IONVRAMController10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b3c2fa0 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b2be0, class name @0xfffffe00070ca3b3 = IONVRAMController, super &DAT_fffffe000b7b2e18 IOService, 0x88). AppleARMPlatform's AppleARMNORNVRAM (constructor helper 0xfffffe000869e6a8, class string @0xfffffe000717ebcf) loads this superclass from GOT slot 0xfffffe0007f7a3d8 (ldr x2 at 0xfffffe000869e6c0/0x869e804/0x869ee40). v210 left 0xfffffe000b7b2be0 unmapped (2 refs). Native __ZN17IONVRAMController10gMetaClassE is unique at 0xfffffff007a51078."
+    },
+    {
+      "original": "0xfffffe000b7b2d78",
+      "native_symbol": "__ZN8OSObject10gMetaClassE",
+      "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b268a40 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b2d78, class name @0xfffffe00070ba2f1 = OSObject, super NULL, 0x10). AppleARMPlatform's direct OSObject subclasses AppleARMFunction (helper 0xfffffe000865c600), MCClient (0xfffffe000867cdf4), AppleMemCacheEvent (0xfffffe0008683080) and MCDataStreamInfoObject (0xfffffe0008690dac) load this superclass from GOT slot 0xfffffe0007f7a438 (ldr x2 at 0xfffffe000865c618/0x865c75c/0x865e394/0x867ce0c/0x867cf50/0x86830e4/0x8690dc4/0x8690f08/0x8691250). v210 left 0xfffffe000b7b2d78 unmapped (4 refs in AppleARMPlatform, plus 1 in CoreAnalyticsFamily and 2 in IOSlowAdaptiveClockingFamily). Native __ZN8OSObject10gMetaClassE is unique at 0xfffffff007a4e1f8."
     }
   ]
 }
