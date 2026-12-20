@@ -3872,6 +3872,11 @@
       "original": "0xfffffe000b7b2d78",
       "native_symbol": "__ZN8OSObject10gMetaClassE",
       "evidence": "v211: v210 boot 20261220-182929 line 948 panics in OSMetaClass::postModLoad during com.apple.driver.AppleARMPlatform class registration. Stock gMetaClass constructor FUN_fffffe000b268a40 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b2d78, class name @0xfffffe00070ba2f1 = OSObject, super NULL, 0x10). AppleARMPlatform's direct OSObject subclasses AppleARMFunction (helper 0xfffffe000865c600), MCClient (0xfffffe000867cdf4), AppleMemCacheEvent (0xfffffe0008683080) and MCDataStreamInfoObject (0xfffffe0008690dac) load this superclass from GOT slot 0xfffffe0007f7a438 (ldr x2 at 0xfffffe000865c618/0x865c75c/0x865e394/0x867ce0c/0x867cf50/0x86830e4/0x8690dc4/0x8690f08/0x8691250). v210 left 0xfffffe000b7b2d78 unmapped (4 refs in AppleARMPlatform, plus 1 in CoreAnalyticsFamily and 2 in IOSlowAdaptiveClockingFamily). Native __ZN8OSObject10gMetaClassE is unique at 0xfffffff007a4e1f8."
+    },
+    {
+      "original": "0xfffffe000b7b0368",
+      "native_symbol": "__ZN8OSNumber10gMetaClassE",
+      "evidence": "v212: v211 boot 20261220-201736 line 1157 panics in OSMetaClass::postModLoad during com.apple.filesystems.apfs class registration, before any registered-class log. x1=0xfffffff007d777b1 is the NUL ending APFSOSNumberAtomic (stock class name string 0xfffffe0007d7779f + 0x12). The APFS module-init function FUN_fffffe000a982468 (Ghidra) passes APFSOSNumberAtomic's superclass loaded from GOT slot 0xfffffe00084388e0; the slot's stock chained fixup decodes to 0xfffffe000b7b0368. Stock kernel Ghidra decompilation at FUN_fffffe000b29b948 calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b0368, class name @0xfffffe00070bf01a = OSNumber, super &DAT_fffffe000b7b2d78 OSObject::gMetaClass, 0x18), proving 0xfffffe000b7b0368 is OSNumber::gMetaClass. Native __ZN8OSNumber10gMetaClassE is unique at 0xfffffff007a4e420. APFS has 11 classes; the other six superclass GOT slots resolve to IOStorageFamily or already mapped kernel gMetaClass objects, leaving this as the only missing APFS parent."
     }
   ]
 }
