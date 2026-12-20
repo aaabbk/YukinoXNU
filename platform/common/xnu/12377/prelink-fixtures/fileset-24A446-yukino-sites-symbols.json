@@ -1338,6 +1338,26 @@
       "site": "0xfffffe0008438668",
       "native_symbol": "_vnode_clearfsnode",
       "evidence": "v202: boot 20261220-084824 (bootid 0x39768763), line 2067 is the first of 99 site=0xfffffff00a9972b0 YUs, returning from APFS bl 0xfffffe000a9972ac (stock) -> APFS __auth_stubs 0xfffffe000aa7ac94 -> __auth_got slot 0xfffffe0008438668 (adrp 0xfffffe0008438000 + 0x668). The stock chained fixup word 0x8011000003de3e3c decodes to 0xfffffe000ade7e3c. Ghidra stock disassembly is bti c; str xzr,[x0,#0xe0]; ret, exactly native _vnode_clearfsnode at 0xfffffff0073a6370; bsd/vfs/kpi_vfs.c:1931 sets vp->v_data = NULL and v_data is at +0xe0 in the vnode layout. The v202 report lists target 0xfffffff00ade7e3c as stubbed only under apfs, count 1, so bind this site."
+    },
+    {
+      "site": "0xfffffe0008438378",
+      "native_symbol": "_ubc_upl_range_needed",
+      "evidence": "v208: boot 20261220-141857 line 2097 YU site=0xfffffff00a995aa8 (return address of APFS bl 0xfffffff00a995aa4) -> auth stub 0xfffffff00aa7a6b4 -> APFS __auth_got slot 0xfffffe0008438378 (collection slot 0xfffffff008438378). Stock raw fixup 0x8011000004151838 decodes to 0xfffffe000b155838, a thunk b 0xfffffe000acd5a4c; Ghidra shows the body matches upl_range_needed (UPL_INTERNAL check, page_list[index].needed=TRUE bit 0x40000), and the exported wrapper is ubc_upl_range_needed (Private.exports). Native _ubc_upl_range_needed 0xfffffff00765d158 is a thunk to _upl_range_needed 0xfffffff0072dd7f8. The v207 report lists target 0xfffffff00b155838 stubbed only under apfs, count 1; bind this site."
+    },
+    {
+      "site": "0xfffffe0008437db8",
+      "native_symbol": "_decmpfs_validate_compressed_file",
+      "evidence": "v208: boot 20261220-141857 line 2083 YU site=0xfffffff00a9a5678 (return address of APFS bl 0xfffffff00a9a5674) -> auth stub 0xfffffff00aa79b34 -> APFS __auth_got slot 0xfffffe0008437db8 (collection 0xfffffff008437db8). Stock raw fixup 0x8011000003dffbc4 decodes to 0xfffffe000ae03bc4. Ghidra: calls decmpfs_fetch_compressed_header(vp, cp, &hdr, 0, &alloc_size) at 0xae03bf0, on error checks cp->cmp_state, on success checks hdr->compression_type and validate/fetch compressor functions; matches decmpfs_validate_compressed_file at bsd/kern/decmpfs.c:697 and native _decmpfs_validate_compressed_file 0xfffffff0073bb1d8. The v207 report lists target 0xfffffff00ae03bc4 stubbed only under apfs, count 1; bind this site."
+    },
+    {
+      "site": "0xfffffe0008438138",
+      "native_symbol": "_proc_is64bit",
+      "evidence": "v208: boot 20261220-141857 lines 2070 and 2096 YU site=0xfffffff00aa41c54 (return address of APFS bl 0xfffffff00aa41c50) -> auth stub 0xfffffff00aa7a234 -> APFS __auth_got slot 0xfffffe0008438138 (collection 0xfffffff008438138). Stock raw fixup 0x80110000040f0bb0 decodes to 0xfffffe000b0f4bb0. Ghidra: bti c; cbz x0; ldrb w8,[x0,#0x444]; tbnz w8,#2; return 0/1, matching IS_64BIT_PROCESS / proc_is64bit (P_LP64=0x4, bsd/kern/kern_proc.c:2087); native _proc_is64bit 0xfffffff0076122d4 has the same body at +0x454. Target 0xfffffff00b0f4bb0 is stubbed under apfs and IOStorageFamily; bind both closure slots."
+    },
+    {
+      "site": "0xfffffe000837b928",
+      "native_symbol": "_proc_is64bit",
+      "evidence": "v208: the second closure slot for stock target 0xfffffe000b0f4bb0: IOStorageFamily __auth_got slot 0xfffffe000837b928 carries the same raw fixup 0x80110000040f0bb0. The v207 report lists 0xfffffff00b0f4bb0 stubbed under apfs and IOStorageFamily (count 1 each). Bind this site to native _proc_is64bit 0xfffffff0076122d4 together with the APFS slot 0xfffffe0008438138."
     }
   ],
   "functions": [
@@ -3785,6 +3805,18 @@
       "native_symbol": "__ZN21IOSubMemoryDescriptor10gMetaClassE",
       "addend": 0,
       "evidence": "v177: IOStorageFamily unresolved closure pointer (0xfffffff00b7b1728 x2). IOBreaker's constructor 0xfffffe000a30f52c (class name string 0x7a17873 = IOBreaker) calls OSMetaClass::OSMetaClass(this, 'IOBreaker', third, 0x118) with the superclass metaclass loaded from GOT slot 0xfffffe000837ba10, whose stock target decodes to 0xfffffe000b7b1728. Apple IOStorageFamily declares 'class IOBreaker : public IOSubMemoryDescriptor', so this is IOSubMemoryDescriptor's metaclass: native __ZN21IOSubMemoryDescriptor10gMetaClassE at 0xfffffff007924500."
+    },
+    {
+      "original": "0xfffffe0007df0ac8",
+      "native_symbol": "_PAGE_SHIFT_CONST",
+      "addend": 0,
+      "evidence": "v208: boot 20261220-141857 (bootid 0xe68ee06c, 2099 lines). Line 2097 YU site=0xfffffff00a995aa8 returns from APFS bl 0xfffffff00a995aa4; line 2098 data abort at pc 0xfffffff00ac1a39c (_upl_page_present+4), lr 0xfffffff00a995ac4, x0=0xfffffff4988a8b50 x1=0x7fff. APFS 0xa995930 loads GOT slot 0xfffffff008438880; stock chained fixup 0x10000000decac8 -> old 0xfffffe0007df0ac8. The v207 report lists 0xfffffff007df0ac8 in missing for AppleARMPlatform, apfs, IOStorageFamily and corecrypto. In APFS 0xa995a98-0xa995aa8 the loaded word is the page shift: ldr w9,[x22]; lsr w1,w8,w9 (x1=0x4000 in line 2097); lsr w20,w21,w8 -> 0x8000; sub w19,w20,#1 -> 0x7fff; bl _upl_page_present. The native page-shift variable is _PAGE_SHIFT_CONST at 0xfffffff007138168 (Libkern.arm64.exports; arm_init.c sets 14 for >1GB RAM). The unresolved old+slide slot reads 0, so the 16K page shift became 0 and _upl_page_present read page_list[0x7fff] past the UPL. Bind the data reference to _PAGE_SHIFT_CONST.",
+      "clients": {
+        "com.apple.driver.AppleARMPlatform": 1,
+        "com.apple.filesystems.apfs": 1,
+        "com.apple.iokit.IOStorageFamily": 1,
+        "com.apple.kec.corecrypto": 1
+      }
     }
   ]
 }
