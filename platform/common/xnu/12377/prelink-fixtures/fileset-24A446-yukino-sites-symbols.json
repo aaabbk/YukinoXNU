@@ -3822,6 +3822,16 @@
         "com.apple.iokit.IOStorageFamily": 1,
         "com.apple.kec.corecrypto": 1
       }
+    },
+    {
+      "original": "0xfffffe000b7b1560",
+      "native_symbol": "__ZN9IOCommand10gMetaClassE",
+      "evidence": "v210: v209 boot 20261220-165436 line 621 panics in OSMetaClass::postModLoad. IOCryptoAcceleratorFamily's IOAESAcceleratorCommand constructor (stock 0xfffffe0009fa8e6c, GOT 0xfffffe00082ded88) passes stock superclass 0xfffffe000b7b1560. Ghidra on stock kernelcache: FUN_fffffe000b332e4c calls OSMetaClass::OSMetaClass(&DAT_fffffe000b7b1560, 'IOCommand' @0xfffffe00070c39e0, OSObject gMetaClass, 0x20) and stores MetaClass vtable 0xfffffe0007ebb248, proving this object is IOCommand::gMetaClass. Native __ZN9IOCommand10gMetaClassE is unique at 0xfffffff007a4fb30. v208/v209 maps missed it."
+    },
+    {
+      "original": "0xfffffe000b7b27e0",
+      "native_symbol": "__ZN12IOUserClient10gMetaClassE",
+      "evidence": "v210: v209 boot 20261220-165436 line 621 panics in OSMetaClass::postModLoad. IOCryptoAcceleratorFamily's IOAESAcceleratorUserClient constructor (stock 0xfffffe0009fa8e6c, GOT 0xfffffe00082ded78) passes stock superclass 0xfffffe000b7b27e0. The reviewed IOUserClient::metaClass slot 0xfffffe0007ec7f60 points to 0xfffffe000b7b27e0 in stock and to native __ZN12IOUserClient10gMetaClassE 0xfffffff007a50a60. v209 left this gMetaClass unmapped, so the superclass GOT slot stayed at the stale stock offset."
     }
   ]
 }
