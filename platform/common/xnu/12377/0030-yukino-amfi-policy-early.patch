@@ -1,0 +1,51 @@
+diff --git a/bsd/kern/yukino_amfi.c b/bsd/kern/yukino_amfi.c
+index bb6d9ff..cd0ebaf 100644
+--- a/bsd/kern/yukino_amfi.c
++++ b/bsd/kern/yukino_amfi.c
+@@ -579,12 +579,15 @@
+ 	},
+ };
+ 
++void yukino_amfi_policy_register(void);
++
+ __startup_func
+ static void
+ yukino_amfi_register(void)
+ {
+ 	if (!yukino_ios_enabled()) return;
+ 	amfi_interface_register(&yukino_amfi);
++	yukino_amfi_policy_register();
+ 	printf("YukinoXNU iOS: built-in interface registered (XML entitlements)\n");
+ }
+ STARTUP(EARLY_BOOT, STARTUP_RANK_MIDDLE, yukino_amfi_register);
+@@ -678,8 +681,10 @@
+ 
+ static mac_policy_handle_t yukino_amfi_mac_handle;
+ 
+-/* Called from bsd_init once MAC policies can register, before any exec. */
+-void yukino_amfi_policy_register(void);
++/*
++ * Called from the EARLY_BOOT startup hook, after mac_policy_init() and before
++ * machine_lockdown() makes mac_policy_list's __DATA_CONST page read-only.
++ */
+ 
+ void
+ yukino_amfi_policy_register(void)
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 49e0d48..80b03e0 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1048,12 +1048,9 @@
+ 	}
+ #endif
+ #if defined(YUKINO_EXPERIMENTAL_CLANG)
+-	extern void yukino_amfi_policy_register(void);
+-	yukino_amfi_policy_register();
+-#if defined(YUKINO_EXPERIMENTAL_CLANG)
++	/* AMFI MAC policy was registered from the EARLY_BOOT startup hook. */
+ 	yukino_bsd_step(0xc7, "Bu amfi");
+ #endif
+-#endif
+ #if YUKINO_HFS
+ 	extern void yukino_hfs_register(void);
+ 	yukino_hfs_register();

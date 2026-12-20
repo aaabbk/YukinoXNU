@@ -44,7 +44,7 @@ struct lk_xnu_boot {
     lk_u64 fixups; /* Rebased pointers written into the loaded image. */
     const char *unavailable;
     lk_u64 virtual_base, allocation_size, memory_size;
-    lk_u64 args, adt, ramdisk, ramdisk_size, stack_top;
+    lk_u64 args, adt, ramdisk, ramdisk_size, trustcache, trustcache_size, stack_top;
     int fileset; /* Kernel collection: XNU rebases and signs it itself. */
     lk_u32 adt_size;
     int ready;
