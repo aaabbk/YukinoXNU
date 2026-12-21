@@ -1386,28 +1386,13 @@
     },
     {
       "site": "0xfffffe00080d50a0",
-      "native_symbol": "_yukino_gate_wait_trace",
-      "evidence": "v217: v216 boot 20261221-125806 line 2275 (bootid 0x3a2882ff) hits YU site=0xfffffff008fc6228, the return address of the AppleImage4 bl at stock 0xfffffe0008fc6224 -> import stub 0xfffffe0008fe0d88 -> AppleImage4 __auth_got slot 0xfffffe00080d50a0. Stock chained fixup target 0xfffffe000abdd164 is decompiled by Ghidra as a 5-argument function taking x0=lock, x1=gate, w2=LCK_SLEEP_DEFAULT(0), w3=THREAD_UNINT(1), x4=TIMEOUT_WAIT_FOREVER(0), branching on sleep-action flags and calling gate_wait; it matches lck_mtx_gate_wait() at osfmk/kern/locks.c:3641 and the native _lck_mtx_gate_wait body at 0xfffffff00726d478 (same 0x140 stack frame and 5-argument ABI). The v216 log has launchd reach shared_region check_np at line 2262 with no pid-1 exit or panic, then this soft stub returns GATE_HANDOFF(0) without waiting. Target 0xfffffff00abdd164 is stubbed once only under AppleImage4; bind this site. v218 diagnostic: redirected to _yukino_gate_wait_trace (same ABI, prints YG wait in/out with lock/gate/gt_data/thread, then calls lck_mtx_gate_wait) to locate the post-shared_region hang; revert to _lck_mtx_gate_wait after the round."
+      "native_symbol": "_lck_mtx_gate_wait",
+      "evidence": "v217: v216 boot 20261221-125806 line 2275 (bootid 0x3a2882ff) hits YU site=0xfffffff008fc6228, the return address of the AppleImage4 bl at stock 0xfffffe0008fc6224 -> import stub 0xfffffe0008fe0d88 -> AppleImage4 __auth_got slot 0xfffffe00080d50a0. Stock chained fixup target 0xfffffe000abdd164 is decompiled by Ghidra as a 5-argument function taking x0=lock, x1=gate, w2=LCK_SLEEP_DEFAULT(0), w3=THREAD_UNINT(1), x4=TIMEOUT_WAIT_FOREVER(0), branching on sleep-action flags and calling gate_wait; it matches lck_mtx_gate_wait() at osfmk/kern/locks.c:3641 and the native _lck_mtx_gate_wait body at 0xfffffff00726d478 (same 0x140 stack frame and 5-argument ABI). The v216 log has launchd reach shared_region check_np at line 2262 with no pid-1 exit or panic, then this soft stub returns GATE_HANDOFF(0) without waiting. Target 0xfffffff00abdd164 is stubbed once only under AppleImage4; bind this site."
     },
     {
       "site": "0xfffffe00080d5088",
-      "native_symbol": "_yukino_gate_open_trace",
-      "evidence": "v217: v216 boot 20261221-125806 line 2276 hits YU site=0xfffffff008fc625c, the return address of the AppleImage4 bl at stock 0xfffffe0008fc6258 -> import stub 0xfffffe0008fe0d58 -> AppleImage4 __auth_got slot 0xfffffe00080d5088. Stock chained fixup target 0xfffffe000abdd13c is a bti c; mov x0,x1; b 0xfffffe000abdbd2c wrapper. Ghidra shows 0xabdbd2c performs the gate-open fast path (casl current_thread into gt_data, compare holder, return), then gate_ilock, holder check, waitq_wakeup64_all via turnstile, and stores GATE_ILOCK; this matches lck_mtx_gate_open() at osfmk/kern/locks.c:3547 and native _lck_mtx_gate_open at 0xfffffff00726d450 (same mov x0,x1; b wrapper to gate_open at 0xfffffff00726c61c). In the v216 log the wait stub at 0x80d50a0 returned 0 and this open stub also returned 0, leaving the gate closed; bind this site. Target 0xfffffff00abdd13c is stubbed once only under AppleImage4. v218 diagnostic: redirected to _yukino_gate_open_trace (same ABI, prints YG open in/out with lock/gate/gt_data/thread, then calls lck_mtx_gate_open) to locate the post-shared_region hang; revert to _lck_mtx_gate_open after the round."
-    },
-    {
-      "site": "0xfffffe00080d5098",
-      "native_symbol": "_yukino_gate_try_close_trace",
-      "evidence": "v218 diagnostic: the AppleImage4 ignition-blob handler first calls lck_mtx_gate_try_close at stock 0x8fc6208 -> stub 0x8fe0d78 -> AppleImage4 GOT slot 0xfffffe00080d5098 -> stock 0xfffffe000abdceec = _lck_mtx_gate_try_close. Redirect this slot to _yukino_gate_try_close_trace (same ABI, prints lock/gate/gt_data/return/thread, then calls lck_mtx_gate_try_close) to see whether the gate was already closed and why gate_wait is entered."
-    },
-    {
-      "site": "0xfffffe00080d4e70",
-      "native_symbol": "_yukino_iosleep_trace",
-      "evidence": "v218 diagnostic: v217 boot 20261221-141451 (2,274 lines, bootid 0x42ac2fa0) ends after shared_region line 2262 and the same 12 IOMedia reads, with no new YU/PANIC. Ghidra decomp of the AppleImage4 ignition-blob sysctl handler at 0x8fc5eb0 shows the post-gate loop: while ((*(byte *)(cork+0x10)&1)==0) IOSleep(1), where cork is returned by the AppleImage4 'get userspace cork' getter. The loop's IOSleep call at stock 0x8fc6274 -> stub 0x8fe0928 -> AppleImage4 GOT slot 0xfffffe00080d4e70 -> stock 0xfffffe000b2d4670 = _IOSleep. Redirect this slot to _yukino_iosleep_trace (reads caller x22 = cork, prints first 8 iterations and every 1000th with flag/thread/lr, then calls IOSleep) to confirm the loop and the cork flag."
-    },
-    {
-      "site": "0xfffffe00080d5180",
-      "native_symbol": "_yukino_sysctl_opaque_trace",
-      "evidence": "v218 diagnostic: the same AppleImage4 ignition-blob sysctl handler calls sysctl_handle_opaque at stock 0x8fc628c -> stub 0x8fe0f48 -> AppleImage4 GOT slot 0xfffffe00080d5180 -> stock 0xfffffe000b11326c = _sysctl_handle_opaque after the cork flag loop exits. Redirect this slot to _yukino_sysctl_opaque_trace (same 4-argument ABI, prints YS opaque in/out and calls sysctl_handle_opaque) to see whether the handler ever reaches the copy-out."
+      "native_symbol": "_lck_mtx_gate_open",
+      "evidence": "v217: v216 boot 20261221-125806 line 2276 hits YU site=0xfffffff008fc625c, the return address of the AppleImage4 bl at stock 0xfffffe0008fc6258 -> import stub 0xfffffe0008fe0d58 -> AppleImage4 __auth_got slot 0xfffffe00080d5088. Stock chained fixup target 0xfffffe000abdd13c is a bti c; mov x0,x1; b 0xfffffe000abdbd2c wrapper. Ghidra shows 0xabdbd2c performs the gate-open fast path (casl current_thread into gt_data, compare holder, return), then gate_ilock, holder check, waitq_wakeup64_all via turnstile, and stores GATE_ILOCK; this matches lck_mtx_gate_open() at osfmk/kern/locks.c:3547 and native _lck_mtx_gate_open at 0xfffffff00726d450 (same mov x0,x1; b wrapper to gate_open at 0xfffffff00726c61c). In the v216 log the wait stub at 0x80d50a0 returned 0 and this open stub also returned 0, leaving the gate closed; bind this site. Target 0xfffffff00abdd13c is stubbed once only under AppleImage4."
     }
   ],
   "functions": [
