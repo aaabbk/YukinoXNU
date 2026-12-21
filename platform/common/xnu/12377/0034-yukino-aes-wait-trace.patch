@@ -1,0 +1,40 @@
+diff --git a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
+index 6824ed8..de71171 100644
+--- a/iokit/Kernel/IOService.cpp
++++ b/iokit/Kernel/IOService.cpp
+@@ -69,6 +69,8 @@
+ 
+ #include <machine/pal_routines.h>
+ 
++extern "C" int printf(const char *, ...);
++
+ #define LOG kprintf
+ //#define LOG IOLog
+ #define MATCH_DEBUG     0
+@@ -6721,6 +6723,15 @@ IOService::waitForMatchingServiceWithToken( OSDictionary * matching,
+ 		return NULL;
+ 	}
+ 
++	const OSSymbol *yukinoClass = OSDynamicCast(OSSymbol,
++	    matching->getObject(gIOProviderClassKey));
++	bool yukinoTrace = yukinoClass &&
++	    !strcmp(yukinoClass->getCStringNoCopy(), "IOAESAccelerator");
++	if (yukinoTrace) {
++		printf("YW wait in thr=%p timeout=%llu\n",
++		    (void *)current_thread(), (unsigned long long)timeout);
++	}
++
+ 	result = NULL;
+ 	cancelArgs.ref = &result;
+ 	cancelArgs.canceled = false;
+@@ -6811,6 +6822,10 @@ IOService::waitForMatchingServiceWithToken( OSDictionary * matching,
+ 
+ 	OSSafeReleaseNULL(cancellationHandler);
+ 
++	if (yukinoTrace) {
++		printf("YW wait out thr=%p result=%p\n",
++		    (void *)current_thread(), (void *)result);
++	}
+ 	return result;
+ }
+ 

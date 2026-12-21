@@ -6,6 +6,8 @@
 // provider must exist before the Image4 service is started.
 #include <IOKit/IOLib.h>
 #include <IOKit/IOService.h>
+#include <libkern/c++/OSDictionary.h>
+#include <libkern/c++/OSIterator.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <libkern/OSKextLib.h>
 #include <kern/thread.h>
@@ -71,6 +73,35 @@ yukino_software_aes_worker(void *, wait_result_t)
     }
     started = aes->start(parent);
     printf("YA aes start=%d\n", started ? 1 : 0);
+    if (started) {
+        const OSMetaClass *meta = aes->getMetaClass();
+        const OSMetaClass *superClass = meta ? meta->getSuperClass() : nullptr;
+        OSDictionary *matching = IOService::serviceMatching("IOAESAccelerator");
+        OSIterator *iterator = matching
+            ? IOService::getMatchingServices(matching) : nullptr;
+        unsigned matches = 0;
+
+        if (iterator) {
+            while (OSObject *entry = iterator->getNextObject()) {
+                if (OSDynamicCast(IOService, entry)) matches++;
+            }
+            iterator->release();
+        }
+        printf("YA aes class=%s super=%s state=%x match=%u\n",
+            meta ? meta->getClassName() : "null",
+            superClass ? superClass->getClassName() : "null",
+            (unsigned)aes->getState(), matches);
+
+        IOService *found = matching
+            ? IOService::waitForMatchingService(matching, 1000000000ULL)
+            : nullptr;
+        printf("YA aes wait=%p state=%x found=%s\n", (void *)found,
+            (unsigned)aes->getState(),
+            found && found->getMetaClass()
+                ? found->getMetaClass()->getClassName() : "null");
+        if (found) found->release();
+        if (matching) matching->release();
+    }
     aes->release();
     yukino_software_aes_state = started ? 1 : -5;
     thread_terminate(current_thread());
