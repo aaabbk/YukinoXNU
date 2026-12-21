@@ -61,6 +61,14 @@
 #include <string.h>
 #include <sys/types.h>
 
+/*
+ * SoftwareAES (NativeAES) is a late kernel archive.  Keep this a weak import
+ * so a build without the 24A446 archive still links; when the archive is
+ * force-loaded, the strong definition resolves the reference.
+ */
+extern "C" void yukino_software_aes_start(const char *)
+    __attribute__((weak_import));
+
 #define	super	IOService
 OSDefineMetaClassWithInit(IOBlockStorageDevice, IOService, )
 IOBlockStorageDevice::MetaClass::MetaClass()
@@ -943,6 +951,15 @@ yukino_io_media_count_services(const char *className, unsigned *count)
 static bool
 yukino_io_media_setup(void)
 {
+    /*
+     * AppleImage4's start waits for an IOAESAccelerator while holding the
+     * userspace-cork gate.  Register our SoftwareAES provider before the
+     * root-device setup starts any more IOKit matching, so the Image4 start
+     * can finish and release the gate before launchd queries the blob.
+     */
+    if (yukino_software_aes_start) {
+        yukino_software_aes_start("com.apple.iokit.IOCryptoAcceleratorFamily");
+    }
     if (g_yukino_media_setup_done) {
         return g_yukino_media_setup_ok;
     }
