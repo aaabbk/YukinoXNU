@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // YukinoXNU: start the SoftwareAES (NativeAES) IOAESAccelerator provider once
-// com.apple.iokit.IOCryptoAcceleratorFamily has loaded.  This is the same
-// mechanism as UniXNU/fuxi's SoftwareAES component: AppleImage4's start waits
-// without a timeout for IOAESAccelerator while holding its expert gate, so the
-// provider must exist before the Image4 service is started.
+// com.apple.iokit.IOCryptoAcceleratorFamily has started.  This is the same
+// mechanism as UniXNU/fuxi's SoftwareAES component: AppleImage4's expert
+// finalize waits for IOAESAccelerator while holding its expert gate, so the
+// provider must be registered before Image4 asks for it.
 #include <IOKit/IOLib.h>
 #include <IOKit/IOService.h>
 #include <libkern/c++/OSDictionary.h>
@@ -23,8 +23,8 @@ namespace {
 
 volatile int yukino_software_aes_state = 0;
 
-void
-yukino_software_aes_worker(void *, wait_result_t)
+bool
+yukino_software_aes_setup(void)
 {
     void *handle;
     kern_return_t kr;
@@ -33,14 +33,13 @@ yukino_software_aes_worker(void *, wait_result_t)
     IOService *parent;
     bool started;
 
-    printf("YA aes worker enter\n");
+    printf("YA aes setup enter\n");
     handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
     printf("YA aes preModLoad handle=%p\n", handle);
     if (!handle) {
         yukino_software_aes_state = -1;
         printf("YA aes fail preModLoad\n");
-        thread_terminate(current_thread());
-        return;
+        return false;
     }
     native_aes_static_init();
     printf("YA aes static init done\n");
@@ -49,8 +48,7 @@ yukino_software_aes_worker(void *, wait_result_t)
     if (kr != 0) {
         yukino_software_aes_state = -2;
         printf("YA aes fail postModLoad\n");
-        thread_terminate(current_thread());
-        return;
+        return false;
     }
     object = OSMetaClass::allocClassWithName("NativeAES");
     aes = OSDynamicCast(IOService, object);
@@ -61,15 +59,13 @@ yukino_software_aes_worker(void *, wait_result_t)
         if (object) object->release();
         yukino_software_aes_state = -3;
         printf("YA aes fail init\n");
-        thread_terminate(current_thread());
-        return;
+        return false;
     }
     if (!aes->attach(parent)) {
         aes->release();
         yukino_software_aes_state = -4;
         printf("YA aes fail attach\n");
-        thread_terminate(current_thread());
-        return;
+        return false;
     }
     started = aes->start(parent);
     printf("YA aes start=%d\n", started ? 1 : 0);
@@ -92,8 +88,11 @@ yukino_software_aes_worker(void *, wait_result_t)
             superClass ? superClass->getClassName() : "null",
             (unsigned)aes->getState(), matches);
 
+        /* NativeAES registers synchronously, so this check should return at
+         * once.  A small timeout only bounds a diagnostic failure; it must
+         * never delay boot or hold up AppleImage4's wait. */
         IOService *found = matching
-            ? IOService::waitForMatchingService(matching, 1000000000ULL)
+            ? IOService::waitForMatchingService(matching, 1000000ULL)
             : nullptr;
         printf("YA aes wait=%p state=%x found=%s\n", (void *)found,
             (unsigned)aes->getState(),
@@ -104,6 +103,13 @@ yukino_software_aes_worker(void *, wait_result_t)
     }
     aes->release();
     yukino_software_aes_state = started ? 1 : -5;
+    return started;
+}
+
+void
+yukino_software_aes_worker(void *, wait_result_t)
+{
+    (void)yukino_software_aes_setup();
     thread_terminate(current_thread());
 }
 
@@ -122,6 +128,27 @@ yukino_software_aes_kick(void)
     }
 }
 
+}
+
+/* Called by OSKext::start right after IOCryptoAcceleratorFamily's start
+ * function returns.  It runs on the kext-loading thread, which already holds
+ * sKextLock (recursively); NativeAES::start publishes with synchronous
+ * matching, so the service is matched before the outer AppleImage4 load
+ * reaches its own start/expert finalize. */
+extern "C" int
+yukino_software_aes_ensure(const char *identifier)
+{
+    if (!identifier ||
+        strcmp(identifier, "com.apple.iokit.IOCryptoAcceleratorFamily") != 0) {
+        return 0;
+    }
+    if (yukino_software_aes_state != 0) {
+        return yukino_software_aes_state == 1 ? 1 : 0;
+    }
+    printf("YA aes ensure in\n");
+    bool started = yukino_software_aes_setup();
+    printf("YA aes ensure state=%d\n", (int)yukino_software_aes_state);
+    return started ? 1 : 0;
 }
 
 extern "C" void

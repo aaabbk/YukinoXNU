@@ -143,7 +143,11 @@ bool NativeAES::start(IOService *provider)
   if (native_aes_kat_status != 1) return false;
   setProperty("NativeAESSoftwareKeysOnly", true);
   native_aes_registered = 1;
-  registerService();
+  /* Publish synchronously: AppleImage4's expert finalize waits for an
+   * IOAESAccelerator and must find this provider before it starts waiting.
+   * The default asynchronous matching job can otherwise run after that
+   * wait has already blocked the boot path. */
+  registerService(kIOServiceSynchronous);
   return true;
 }
 
