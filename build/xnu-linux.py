@@ -986,7 +986,7 @@ def macho_object(raw):
                 sectname = raw[section_offset:section_offset + 16].rstrip(b"\0").decode()
                 addr, size = struct.unpack_from("<QQ", raw, section_offset + 32)
                 file_offset, _align, reloff, nreloc, _sflags, _r1, _r2, _r3 = \
-                    struct.unpack_from("<IIIIIIII", raw, section_offset + 40)
+                    struct.unpack_from("<IIIIIIII", raw, section_offset + 48)
                 sections.append(dict(name=sectname, va=addr, size=size,
                                      offset=file_offset, reloff=reloff,
                                      nreloc=nreloc))
@@ -1088,24 +1088,32 @@ def build_software_aes(source, jobs, manifest):
     for index in range(vtable_section["nreloc"]):
         address, bits = struct.unpack_from(
             "<II", raw, vtable_section["reloff"] + index * 8)
-        if not (bits >> 27 & 1 and bits >> 25 & 3 == 3 and bits >> 28 == 11):
+        reloc_type = bits >> 28
+        # The production kernel is built with YUKINO_NO_APPLE_PAC and the
+        # ptrauth codegen disabled, so its vtable entries are plain pointers
+        # (type 0).  A PAC-enabled compiler emits type 11 instead; accept both.
+        if not (bits >> 27 & 1 and bits >> 25 & 3 == 3 and
+                reloc_type in (0, 11)):
             continue
         symbol_index = bits & 0xffffff
         word = struct.unpack_from(
             "<Q", raw, vtable_section["offset"] + address)[0]
         relocation_map[vtable_section["va"] + address] = (
-            symbols[symbol_index][0], word)
+            symbols[symbol_index][0], word, reloc_type)
     entries = [relocation_map.get(vtable + 16 + index * 8)
                for index in range(len(slots) + 1)]
     if not all(entries[:len(slots)]) or entries[len(slots)] is not None:
         raise ValueError("NativeAES vtable does not match the 24A446 AES ABI")
     bindings = {name: int(value, 16) + slide
                 for name, value in fixture["bindings"].items()}
-    for index, (name, word) in enumerate(entries[:len(slots)]):
-        if not (word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and
-                (word >> 32) & 0xffff == slots[index][1]):
-            raise ValueError(
-                f"NativeAES vtable slot {index} ({name}) diversity mismatch")
+    pac_checked = 0
+    for index, (name, word, reloc_type) in enumerate(entries[:len(slots)]):
+        if reloc_type == 11:
+            if not (word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and
+                    (word >> 32) & 0xffff == slots[index][1]):
+                raise ValueError(
+                    f"NativeAES vtable slot {index} ({name}) diversity mismatch")
+            pac_checked += 1
         if name.startswith(own):
             continue
         if any(token in name for token in family):
@@ -1142,7 +1150,7 @@ def build_software_aes(source, jobs, manifest):
     run([*archive, "rcs", str(library), str(native_late), str(bindings_o),
          str(addresses_o), str(probe_obj)], "software-aes-archive")
     print(f"SoftwareAES: {len(bindings)} original bindings, "
-          f"{len(slots)} vtable diversities", flush=True)
+          f"{len(slots)} vtable slots ({pac_checked} PAC-checked)", flush=True)
 
 
 def build_kernel(source, jobs):
