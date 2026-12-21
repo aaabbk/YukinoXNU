@@ -30,13 +30,32 @@ jobs:
           xcrun clang --version | head -2
           xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Ensure llvm-objcopy for SoftwareAES
+      - name: Use the runner LLVM for SoftwareAES
         run: |
           set -eu
-          if ! xcrun --find llvm-objcopy >/dev/null 2>&1 && ! command -v llvm-objcopy >/dev/null 2>&1; then
-            brew install llvm
-            echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          if objcopy=$(xcrun --find llvm-objcopy 2>/dev/null); then
+            echo "Using Xcode LLVM: $objcopy"
+            exit 0
           fi
+          if objcopy=$(command -v llvm-objcopy 2>/dev/null); then
+            echo "Using PATH LLVM: $objcopy"
+            exit 0
+          fi
+          # The hosted images ship keg-only Homebrew LLVM: llvm@20 on
+          # macos-26 arm64 and llvm@18 on macos-15 arm64.  Prefer the newest
+          # installed one before paying for `brew install llvm`.
+          for base in /opt/homebrew/opt /usr/local/opt; do
+            for formula in llvm@21 llvm@20 llvm@19 llvm@18 llvm@17 llvm; do
+              if [ -x "$base/$formula/bin/llvm-objcopy" ]; then
+                echo "Using runner LLVM: $base/$formula"
+                echo "$base/$formula/bin" >> "$GITHUB_PATH"
+                exit 0
+              fi
+            done
+          done
+          echo "No runner LLVM found; falling back to Homebrew llvm" >&2
+          brew install llvm
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
 
       - name: Build the comparison kernel
         env:
