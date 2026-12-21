@@ -1042,16 +1042,18 @@ def build_software_aes(source, jobs, manifest):
         f"\t$(CXX) $(CXXFLAGS) $(CFLAGS) $(CXXWARNFLAGS) $(INCFLAGS) -I{ROOT / 'application/xnu'} "
         f"-I{ROOT / 'application/include'} -I{source / 'osfmk'} -I{source / 'libkern'} "
         f"-I{source / 'bsd'} -I{source / 'iokit'} -I{source / 'EXTERNAL_HEADERS'} "
-        f"-I{OUT / 'obj/bsd'} -I{target / 'iokit/RELEASE'} -Wno-error "
+        f"-I{OUT / 'obj/bsd'} -I{target / 'iokit/RELEASE'} -Wno-error -fno-lto "
         f"-c {native_src} -o {native_obj}\n"
         f"\t$(CXX) $(CXXFLAGS) $(CFLAGS) $(CXXWARNFLAGS) $(INCFLAGS) -I{ROOT / 'application/xnu'} "
         f"-I{ROOT / 'application/include'} -I{source / 'osfmk'} -I{source / 'libkern'} "
         f"-I{source / 'bsd'} -I{source / 'iokit'} -I{source / 'EXTERNAL_HEADERS'} "
-        f"-I{OUT / 'obj/bsd'} -I{target / 'iokit/RELEASE'} -Wno-error "
+        f"-I{OUT / 'obj/bsd'} -I{target / 'iokit/RELEASE'} -Wno-error -fno-lto "
         f"-c {probe_src} -o {probe_obj}\n"
         "yukino-software-aes-asm:\n"
-        f"\t$(CC) $(SFLAGS) $(INCFLAGS) -c {bindings_s} -o {bindings_o}\n"
-        f"\t$(CC) $(SFLAGS) $(INCFLAGS) -c {addresses_s} -o {addresses_o}\n")
+        f"\t$(CC) $(SFLAGS) $(INCFLAGS) -I{OUT / 'obj/bsd'} -I{target / 'iokit/RELEASE'} "
+        f"-c {bindings_s} -o {bindings_o}\n"
+        f"\t$(CC) $(SFLAGS) $(INCFLAGS) -I{OUT / 'obj/bsd'} -I{target / 'iokit/RELEASE'} "
+        f"-c {addresses_s} -o {addresses_o}\n")
     run(["make", "-r", "-C", aes_out, "-f", recipe,
          *[key + "=" + str(value) for key, value in options.items()],
          "yukino-software-aes-cpp"], "software-aes-cpp")
