@@ -956,13 +956,27 @@ def find_llvm_objcopy():
                                 capture_output=True, text=True)
         if result.returncode == 0:
             candidates.append(result.stdout.strip())
-        candidates += ["/opt/homebrew/opt/llvm/bin/llvm-objcopy",
-                       "/usr/local/opt/llvm/bin/llvm-objcopy"]
+        # Hosted macOS runners ship keg-only Homebrew LLVM (llvm@20 on
+        # macos-26 arm64, llvm@18 on macos-15 arm64).  Prefer the newest
+        # version without paying for `brew install llvm`.
+        for prefix in ("/opt/homebrew", "/usr/local"):
+            opt = Path(prefix) / "opt"
+            versioned = []
+            if opt.is_dir():
+                for path in opt.glob("llvm@*/bin/llvm-objcopy"):
+                    match = re.search(r"llvm@(\d+)$", path.parent.parent.name)
+                    versioned.append(
+                        (int(match.group(1)) if match else -1, path))
+            for _, path in sorted(versioned, key=lambda item: item[0],
+                                  reverse=True):
+                candidates.append(str(path))
+            candidates.append(f"{prefix}/opt/llvm/bin/llvm-objcopy")
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
             return candidate
-    raise ValueError("llvm-objcopy is required for SoftwareAES; "
-                     "install LLVM (for example: brew install llvm)")
+    raise ValueError("llvm-objcopy is required for SoftwareAES; use the "
+                     "runner's keg-only LLVM (llvm@20 on macOS 26 arm64 or "
+                     "llvm@18 on macOS 15 arm64) or install LLVM")
 
 
 def macho_object(raw):
