@@ -3705,6 +3705,34 @@
       "original_sha256": "c53c09382a890a5fd844d558def3b1908e013322411bc489b1ca151627e682ba",
       "native_symbol": "_vfs_event_signal",
       "evidence": "v213: adding the reviewed _vnode_get anchor removes the old reference-order pairing for stock 0xfffffe000adb9408 and makes the APFS GOT slot 0xfffffe00084384f0 (reported stubbed target 0xfffffff00adb9408) unresolved. Stock 0xfffffe000adb9408 (608 B) tests event 0x20 (VQ_DEAD) or 0x1 (VQ_NOTRESP), traverses the mount list by fsid, locks mp+0x18 and updates mnt_lflag at +0x7c according to data, then locks fs_klist_lock, calls knote and unlocks: this is XNU's vfs_event_signal at bsd/vfs/vfs_subr.c:4787. Native _vfs_event_signal (unique at 0xfffffff007419a44) performs the same operation with the lock helpers out of line: cmp 0x20/0x1, lck_mtx_lock_spin 0xfffffff0072629d4 on mp+0x18, update +0x7c, lck_mtx_lock 0xfffffff0072629a0 on fs_klist_lock, knote 0xfffffff0076c154c, unlock. Pin the correct identity as reviewed and restore the APFS slot."
+    },
+    {
+      "original": "0xfffffe000b44e330",
+      "original_size": 664,
+      "original_sha256": "dda88f6650d33da4371388ff6b4ff1e8b5ca7a5d8aae895377d5a6e0c95d87e5",
+      "native_symbol": "_SecureDTLookupEntry",
+      "evidence": "v219 prelink bound this stock function to native _SecureDTLookupEntry (data-users). The Xcode 26 reference matcher loses it; v220 would otherwise stub it for AppleARMWatchdogTimer, AppleImage4 and Image4. The stock function is the 664-byte SecureDT lookup implementation and the native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000adda350",
+      "original_size": 1132,
+      "original_sha256": "8750198d6b8cb98a47660e900d346365cc34ecefeb06e5e222ebbe9c3ae075bb",
+      "native_symbol": "_utf8_encodestr",
+      "evidence": "v219 prelink bound this stock function to native _utf8_encodestr (calls). The Xcode 26 matcher loses it; v220 would otherwise stub the IOStorageFamily closure reference. The stock function is the 1132-byte UTF-8 encoder and the native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000addb66c",
+      "original_size": 564,
+      "original_sha256": "8bd0fc0a27f02be538926dc975bb1213a68340e3eae645464454979cb91bff8f",
+      "native_symbol": "_utf8_normalizestr",
+      "evidence": "v219 prelink bound this stock function to native _utf8_normalizestr (calls). The Xcode 26 matcher loses it; v220 would otherwise stub the APFS closure reference. The stock function is the 564-byte UTF-8 normalizer and the native symbol is unique."
+    },
+    {
+      "original": "0xfffffe000b3eccc8",
+      "original_size": 208,
+      "original_sha256": "ca3e01f388f78997223d6e97a442a63be42780b8c828a143658024af31d42784",
+      "native_symbol": "_PE_get_default",
+      "evidence": "v219 prelink bound this stock function to native _PE_get_default (reference-order). The Xcode 26 matcher loses it; v220 would otherwise stub the APFS closure reference. The stock function is the 208-byte platform-expert defaults accessor and the native symbol is unique."
     }
   ],
   "data": [
