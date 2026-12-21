@@ -1,0 +1,108 @@
+diff --git a/bsd/kern/kern_newsysctl.c b/bsd/kern/kern_newsysctl.c
+index 20d071c..00c0ba2 100644
+--- a/bsd/kern/kern_newsysctl.c
++++ b/bsd/kern/kern_newsysctl.c
+@@ -1564,6 +1564,23 @@ sysctl_handle_opaque(__unused struct sysctl_oid *oidp, void *arg1, int arg2,
+ 	return sysctl_io_opaque(req, arg1, arg2, NULL);
+ }
+ 
++/*
++ * YukinoXNU diagnostic: trace the AppleImage4 ignition-blob copy-out.
++ * The Image4 kext GOT slot is redirected here by the prelink fixture.
++ */
++__attribute__((used, noinline))
++int
++yukino_sysctl_opaque_trace(__unused struct sysctl_oid *oidp, void *arg1, int arg2,
++    struct sysctl_req *req)
++{
++	int ret;
++
++	printf("YS opaque in arg1=%p arg2=%d req=%p\n", arg1, arg2, req);
++	ret = sysctl_handle_opaque(oidp, arg1, arg2, req);
++	printf("YS opaque out ret=%d\n", ret);
++	return ret;
++}
++
+ /*
+  * Transfer functions to/from kernel space.
+  */
+diff --git a/osfmk/kern/locks.c b/osfmk/kern/locks.c
+index 94a34dc..e86c4cf 100644
+--- a/osfmk/kern/locks.c
++++ b/osfmk/kern/locks.c
+@@ -3669,6 +3669,75 @@ lck_mtx_gate_wait(lck_mtx_t *lock, gate_t *gate, lck_sleep_action_t lck_sleep_ac
+ 	}
+ }
+ 
++/*
++ * YukinoXNU diagnostic: trace the AppleImage4 ignition-blob gate path.
++ * The Image4 kext GOT slots are redirected here by the prelink fixture.
++ */
++__attribute__((used, noinline))
++int
++yukino_gate_try_close_trace(lck_mtx_t *lock, gate_t *gate)
++{
++	int ret;
++
++	ret = lck_mtx_gate_try_close(lock, gate);
++	printf("YG try_close lock=%p gate=%p data=%lx ret=%d thr=%p\n",
++	    lock, gate, (unsigned long)gate->gt_data, ret, (void *)current_thread());
++	return ret;
++}
++
++__attribute__((used, noinline))
++gate_wait_result_t
++yukino_gate_wait_trace(lck_mtx_t *lock, gate_t *gate,
++    lck_sleep_action_t lck_sleep_action, wait_interrupt_t interruptible,
++    uint64_t deadline)
++{
++	gate_wait_result_t ret;
++
++	printf("YG wait in lock=%p gate=%p data=%lx act=%x intr=%x dl=%llx thr=%p\n",
++	    lock, gate, (unsigned long)gate->gt_data, (unsigned)lck_sleep_action,
++	    (unsigned)interruptible, (unsigned long long)deadline,
++	    (void *)current_thread());
++	ret = lck_mtx_gate_wait(lock, gate, lck_sleep_action, interruptible, deadline);
++	printf("YG wait out ret=%d gate=%p data=%lx thr=%p\n",
++	    (int)ret, gate, (unsigned long)gate->gt_data, (void *)current_thread());
++	return ret;
++}
++
++__attribute__((used, noinline))
++void
++yukino_gate_open_trace(lck_mtx_t *lock, gate_t *gate)
++{
++	printf("YG open in lock=%p gate=%p data=%lx thr=%p\n",
++	    lock, gate, (unsigned long)gate->gt_data, (void *)current_thread());
++	lck_mtx_gate_open(lock, gate);
++	printf("YG open out gate=%p data=%lx thr=%p\n",
++	    gate, (unsigned long)gate->gt_data, (void *)current_thread());
++}
++
++extern void IOSleep(unsigned milliseconds);
++
++__attribute__((used, noinline))
++void
++yukino_iosleep_trace(unsigned milliseconds)
++{
++	static uint64_t count;
++	uint64_t n;
++	uint64_t cork;
++	unsigned int flag = 0;
++
++	__asm__ volatile("mov %0, x22" : "=r"(cork));
++	n = count++;
++	if (cork != 0) {
++		flag = *(volatile unsigned char *)(cork + 0x10) & 1;
++	}
++	if (n < 8 || (n % 1000) == 0) {
++		printf("YI iosleep n=%llu ms=%u x22=%p flag=%u thr=%p lr=%p\n",
++		    (unsigned long long)n, milliseconds, (void *)cork, flag,
++		    (void *)current_thread(), __builtin_return_address(0));
++	}
++	IOSleep(milliseconds);
++}
++
+ /*
+  * Name: lck_mtx_gate_assert
+  *
