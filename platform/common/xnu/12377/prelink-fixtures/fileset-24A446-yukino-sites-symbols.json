@@ -1368,6 +1368,21 @@
       "site": "0xfffffe00084381b8",
       "native_symbol": "_smr_enter",
       "evidence": "v213: boot 20261220-225511 line 2264 YU site=0xfffffff00a98815c (return address of APFS bl 0xfffffff00a988158) -> auth stub 0xfffffff00aa7a334 -> APFS __auth_got slot 0xfffffe00084381b8 (collection slot 0xfffffff0084381b8). Stock raw fixup 0x8011000003b50ef0 decodes to 0xfffffe000ac04b44. Ghidra stock 0xac04b44: mrs tpidr_el1; increments thread->machine.preemption_count (+0x1c0); loads cpu_number (+0x1b0); writes smr->smr_pcpu[cpu*0x80].c_rd_seq = smr->smr_clock.s_wr_seq; dmb ish; ret. This matches osfmk/kern/smr.c smr_enter and native _smr_enter 0xfffffff007288f68. The same APFS function then calls the _smr_leave slot 0xfffffe00084381e0 (target 0xfffffe000ac04b74, already mapped to _smr_leave); because this enter slot soft-stubbed, its preemption increment never happened and _smr_leave decremented 0 at preemption_disable.c:172, causing the line 2265 panic. Target 0xfffffff00ac04b44 is stubbed only under apfs (count 1); bind this site."
+    },
+    {
+      "site": "0xfffffe00080d5118",
+      "native_symbol": "_proc_isinitproc",
+      "evidence": "v216: v215 boot 20261221-114807 lines 2335/2337 hit site 0xfffffff008fc61d0/0xfffffff008fc6398; the caller at 0xfffffe0008fc61cc/0xfffffe0008fc6394 calls an import stub whose GOT slot is 0xfffffe00080d5118. The stock chained fixup target 0xfffffe000b0f4bf4 is decompiled by Ghidra as \"initproc != NULL && p == initproc\", matching proc_isinitproc() at bsd/kern/kern_proc.c:2100. The YU x0=0xfffffff4f5c041b8 is the proc pointer passed after the IOTaskHasEntitlement fallback. Only AppleImage4 has this closure slot (one stubbed pair), so bind the single slot with a site anchor. Native _proc_isinitproc is at 0xfffffff0076df858."
+    },
+    {
+      "site": "0xfffffe00080d4e78",
+      "native_symbol": "_IOTaskHasEntitlement",
+      "evidence": "v216: v215 boot 20261221-114807 lines 2334/2336 hit site 0xfffffff008fc61c4/0xfffffff008fc638c; the caller at 0xfffffe0008fc61c0/0xfffffe0008fc6388 calls an import stub (0xfffffe0008fe0938) whose GOT slot is 0xfffffe00080d4e78. v215 boot 20261221-114807 (2,342 lines, bootid 0x39c82ee0) runs launchd and dyld through exec to userland, then pid 1 exits at line 2338 with \"failed to query ignition blob: 1\". The stock target 0xfffffe000b3b1fd4 is decompiled by Ghidra as IOTaskHasEntitlement(task, entitlement): NULL task -> current_task(), reject kernel_task, get_bsdtask_info(task), then amfi->OSEntitlements.queryEntitlementBooleanWithProc(proc, entitlement). The YU x1=0xfffffff007523ead points to the C string \"com.apple.private.img4.ignition-blob\". Native _IOTaskHasEntitlement is at 0xfffffff0079064ec. Use a site anchor instead of functions: the reviewed function anchor would add the pair 0xfffffe000b3b1fd4 and cascade reference-order/calls into 15 added and 2 removed mappings, so the narrower site binding is audited here."
+    },
+    {
+      "site": "0xfffffe0008410608",
+      "native_symbol": "_IOTaskHasEntitlement",
+      "evidence": "v216: v215 prelink report lists the same runtime target 0xfffffff00b3b1fd4 as stubbed once in com.apple.security.AppleImage4 and once in com.apple.security.Image4. Stock fixup sweep finds the Image4 closure GOT slot 0xfffffe0008410608 (inside Image4 __DATA_CONST 0xfffffe000840d650..0xfffffe00084108e0) resolving to the identical stock target 0xfffffe000b3b1fd4. v215 boot 20261221-114807 (2,342 lines, bootid 0x39c82ee0) runs launchd and dyld through exec to userland, then pid 1 exits at line 2338 with \"failed to query ignition blob: 1\". The stock target 0xfffffe000b3b1fd4 is decompiled by Ghidra as IOTaskHasEntitlement(task, entitlement): NULL task -> current_task(), reject kernel_task, get_bsdtask_info(task), then amfi->OSEntitlements.queryEntitlementBooleanWithProc(proc, entitlement). The YU x1=0xfffffff007523ead points to the C string \"com.apple.private.img4.ignition-blob\". Native _IOTaskHasEntitlement is at 0xfffffff0079064ec. Use a site anchor instead of functions: the reviewed function anchor would add the pair 0xfffffe000b3b1fd4 and cascade reference-order/calls into 15 added and 2 removed mappings, so the narrower site binding is audited here."
     }
   ],
   "functions": [
