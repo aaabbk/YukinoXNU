@@ -27,10 +27,10 @@ index 20d071c..00c0ba2 100644
   * Transfer functions to/from kernel space.
   */
 diff --git a/osfmk/kern/locks.c b/osfmk/kern/locks.c
-index 94a34dc..e86c4cf 100644
+index 94a34dc..3f9dccb 100644
 --- a/osfmk/kern/locks.c
 +++ b/osfmk/kern/locks.c
-@@ -3669,6 +3669,75 @@ lck_mtx_gate_wait(lck_mtx_t *lock, gate_t *gate, lck_sleep_action_t lck_sleep_ac
+@@ -3669,6 +3669,83 @@ lck_mtx_gate_wait(lck_mtx_t *lock, gate_t *gate, lck_sleep_action_t lck_sleep_ac
  	}
  }
  
@@ -43,10 +43,13 @@ index 94a34dc..e86c4cf 100644
 +yukino_gate_try_close_trace(lck_mtx_t *lock, gate_t *gate)
 +{
 +	int ret;
++	unsigned int flag;
 +
++	flag = *(volatile unsigned char *)((char *)gate + 8);
 +	ret = lck_mtx_gate_try_close(lock, gate);
-+	printf("YG try_close lock=%p gate=%p data=%lx ret=%d thr=%p\n",
-+	    lock, gate, (unsigned long)gate->gt_data, ret, (void *)current_thread());
++	printf("YG try_close cork=%p lock=%p gate=%p data=%lx flag=%u ret=%d thr=%p\n",
++	    (void *)((char *)gate - 8), lock, gate, (unsigned long)gate->gt_data,
++	    flag, ret, (void *)current_thread());
 +	return ret;
 +}
 +
@@ -57,14 +60,19 @@ index 94a34dc..e86c4cf 100644
 +    uint64_t deadline)
 +{
 +	gate_wait_result_t ret;
++	unsigned int flag;
 +
-+	printf("YG wait in lock=%p gate=%p data=%lx act=%x intr=%x dl=%llx thr=%p\n",
-+	    lock, gate, (unsigned long)gate->gt_data, (unsigned)lck_sleep_action,
-+	    (unsigned)interruptible, (unsigned long long)deadline,
++	flag = *(volatile unsigned char *)((char *)gate + 8);
++	printf("YG wait in cork=%p lock=%p gate=%p data=%lx flag=%u act=%x intr=%x dl=%llx thr=%p\n",
++	    (void *)((char *)gate - 8), lock, gate, (unsigned long)gate->gt_data,
++	    flag, (unsigned)lck_sleep_action, (unsigned)interruptible,
++	    (unsigned long long)deadline,
 +	    (void *)current_thread());
 +	ret = lck_mtx_gate_wait(lock, gate, lck_sleep_action, interruptible, deadline);
-+	printf("YG wait out ret=%d gate=%p data=%lx thr=%p\n",
-+	    (int)ret, gate, (unsigned long)gate->gt_data, (void *)current_thread());
++	flag = *(volatile unsigned char *)((char *)gate + 8);
++	printf("YG wait out ret=%d cork=%p gate=%p data=%lx flag=%u thr=%p\n",
++	    (int)ret, (void *)((char *)gate - 8), gate,
++	    (unsigned long)gate->gt_data, flag, (void *)current_thread());
 +	return ret;
 +}
 +
@@ -72,11 +80,17 @@ index 94a34dc..e86c4cf 100644
 +void
 +yukino_gate_open_trace(lck_mtx_t *lock, gate_t *gate)
 +{
-+	printf("YG open in lock=%p gate=%p data=%lx thr=%p\n",
-+	    lock, gate, (unsigned long)gate->gt_data, (void *)current_thread());
++	unsigned int flag;
++
++	flag = *(volatile unsigned char *)((char *)gate + 8);
++	printf("YG open in cork=%p lock=%p gate=%p data=%lx flag=%u thr=%p\n",
++	    (void *)((char *)gate - 8), lock, gate, (unsigned long)gate->gt_data,
++	    flag, (void *)current_thread());
 +	lck_mtx_gate_open(lock, gate);
-+	printf("YG open out gate=%p data=%lx thr=%p\n",
-+	    gate, (unsigned long)gate->gt_data, (void *)current_thread());
++	flag = *(volatile unsigned char *)((char *)gate + 8);
++	printf("YG open out cork=%p gate=%p data=%lx flag=%u thr=%p\n",
++	    (void *)((char *)gate - 8), gate, (unsigned long)gate->gt_data,
++	    flag, (void *)current_thread());
 +}
 +
 +extern void IOSleep(unsigned milliseconds);
@@ -87,18 +101,12 @@ index 94a34dc..e86c4cf 100644
 +{
 +	static uint64_t count;
 +	uint64_t n;
-+	uint64_t cork;
-+	unsigned int flag = 0;
 +
-+	__asm__ volatile("mov %0, x22" : "=r"(cork));
 +	n = count++;
-+	if (cork != 0) {
-+		flag = *(volatile unsigned char *)(cork + 0x10) & 1;
-+	}
 +	if (n < 8 || (n % 1000) == 0) {
-+		printf("YI iosleep n=%llu ms=%u x22=%p flag=%u thr=%p lr=%p\n",
-+		    (unsigned long long)n, milliseconds, (void *)cork, flag,
-+		    (void *)current_thread(), __builtin_return_address(0));
++		printf("YI iosleep n=%llu ms=%u thr=%p lr=%p\n",
++		    (unsigned long long)n, milliseconds, (void *)current_thread(),
++		    __builtin_return_address(0));
 +	}
 +	IOSleep(milliseconds);
 +}
