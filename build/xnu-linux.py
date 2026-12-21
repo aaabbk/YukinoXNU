@@ -10,6 +10,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -199,6 +200,11 @@ def build_fingerprint():
     files += hfs_patches()
     files += hid_patches()
     files += bootstrap_sources()
+    if software_aes_required():
+        files += [ROOT / "application/xnu/NativeAES.cpp",
+                  ROOT / "application/xnu/OriginalAESABI.h",
+                  ROOT / "application/xnu/yukino_software_aes_probe.cpp",
+                  ROOT / "application/xnu/software-aes-24A446.json"]
     value = hashlib.sha256()
     value.update(b"arch=" + PINNED_ARCH.encode() + b"\0")
     for path in files:
@@ -839,6 +845,9 @@ def make_options(source, jobs):
         sdk_kernel = OUT / "sdk/usr/local/lib/kernel"
         archives = [f"-L{sdk_kernel}", f"-L{sdk_kernel / 'platform'}", "-lfirehose_kernel",
                     *[str(path) for path in found]]
+        if software_aes_required():
+            archives.append(
+                f"-Wl,-force_load,{sdk_kernel / 'libyukino_software_aes.a'}")
         if LTO_BUILD:
             # osfmk/device/subrs.c defines memcmp, but under LTO ld64 can still
             # report the reference from arm_init as "bitcode symbol ... not
@@ -929,6 +938,209 @@ def build_firehose(source, jobs, manifest):
     run(["make", "-r", "-C", target / "osfmk/RELEASE", "-f", recipe,
          *[key + "=" + str(value) for key, value in options.items()],
          "yukino-firehose"], "firehose-build")
+
+
+def software_aes_required():
+    # SoftwareAES/NativeAES is the 24A446 arm64e IOAESAccelerator provider.
+    # Other source generations or arch targets do not share this ABI.
+    return IS_DARWIN and PINNED_SOURCE == "12377" and PINNED_ARCH == "arm64e"
+
+
+def find_llvm_objcopy():
+    candidates = []
+    which = shutil.which("llvm-objcopy")
+    if which:
+        candidates.append(which)
+    if IS_DARWIN:
+        result = subprocess.run(["xcrun", "--find", "llvm-objcopy"],
+                                capture_output=True, text=True)
+        if result.returncode == 0:
+            candidates.append(result.stdout.strip())
+        candidates += ["/opt/homebrew/opt/llvm/bin/llvm-objcopy",
+                       "/usr/local/opt/llvm/bin/llvm-objcopy"]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return candidate
+    raise ValueError("llvm-objcopy is required for SoftwareAES; "
+                     "install LLVM (for example: brew install llvm)")
+
+
+def macho_object(raw):
+    """Minimal 64-bit Mach-O object reader for the NativeAES vtable."""
+    magic, _cpu, _sub, _filetype, ncmds, _sizeofcmds, _flags = \
+        struct.unpack_from("<IiiIIII", raw, 0)
+    if magic != 0xFEEDFACF:
+        raise ValueError(f"unexpected Mach-O object magic {magic:#x}")
+    offset = 32
+    segments = []
+    symtab = None
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", raw, offset)
+        if cmd == 0x19:  # LC_SEGMENT_64
+            segname = raw[offset + 8:offset + 24].rstrip(b"\0").decode()
+            vmaddr, vmsize, fileoff, filesize, _maxprot, _initprot, nsects, _flags = \
+                struct.unpack_from("<QQQQIIII", raw, offset + 24)
+            sections = []
+            section_offset = offset + 72
+            for _ in range(nsects):
+                sectname = raw[section_offset:section_offset + 16].rstrip(b"\0").decode()
+                addr, size = struct.unpack_from("<QQ", raw, section_offset + 32)
+                file_offset, _align, reloff, nreloc, _sflags, _r1, _r2, _r3 = \
+                    struct.unpack_from("<IIIIIIII", raw, section_offset + 40)
+                sections.append(dict(name=sectname, va=addr, size=size,
+                                     offset=file_offset, reloff=reloff,
+                                     nreloc=nreloc))
+                section_offset += 80
+            segments.append(dict(name=segname, va=vmaddr, size=vmsize,
+                                 sections=sections))
+        elif cmd == 0x2:  # LC_SYMTAB
+            symoff, nsyms, stroff, strsize = struct.unpack_from("<IIII", raw, offset + 8)
+            symtab = (symoff, nsyms, stroff, strsize)
+        offset += cmdsize
+    if symtab is None:
+        raise ValueError("NativeAES object has no symbol table")
+    symoff, nsyms, stroff, _strsize = symtab
+    symbols = []
+    for index in range(nsyms):
+        strx, n_type, _n_sect, _n_desc, value = struct.unpack_from(
+            "<IBBHQ", raw, symoff + index * 16)
+        end = raw.index(b"\0", stroff + strx)
+        name = raw[stroff + strx:end].decode()
+        symbols.append((name, value, n_type))
+    return segments, symbols
+
+
+def build_software_aes(source, jobs, manifest):
+    """Build the SoftwareAES provider as a late kernel archive."""
+    if not software_aes_required():
+        return
+    target = OUT / "obj/RELEASE_ARM64_VMAPPLE"
+    # The iokit Makefile has the same CXX/CXXFLAGS/INCFLAGS the kernel uses.
+    configuration = target / "iokit/conf"
+    configuration.mkdir(parents=True, exist_ok=True)
+    options = core_options(source, jobs, "iokit/conf")
+    options["TARGET"] = target / "iokit"
+    run(["make", "-r", "-C", configuration, "-f", source / "iokit/conf/Makefile",
+         *[key + "=" + str(value) for key, value in options.items()],
+         target / "iokit/RELEASE/Makefile"], "software-aes-config")
+
+    aes_out = OUT / "software-aes"
+    aes_out.mkdir(parents=True, exist_ok=True)
+    native_src = ROOT / "application/xnu/NativeAES.cpp"
+    probe_src = ROOT / "application/xnu/yukino_software_aes_probe.cpp"
+    native_obj = aes_out / "NativeAES.o"
+    probe_obj = aes_out / "yukino_software_aes_probe.o"
+    bindings_s = aes_out / "yukino_software_aes_bindings.S"
+    addresses_s = aes_out / "yukino_software_aes_addresses.S"
+    bindings_o = aes_out / "yukino_software_aes_bindings.o"
+    addresses_o = aes_out / "yukino_software_aes_addresses.o"
+    recipe = aes_out / "software-aes.mk"
+    recipe.write_text(
+        f"include {target}/iokit/RELEASE/Makefile\n"
+        ".PHONY: yukino-software-aes-cpp yukino-software-aes-asm\n"
+        "yukino-software-aes-cpp:\n"
+        f"\t$(CXX) $(CXXFLAGS) $(INCFLAGS) -I{ROOT / 'application/xnu'} "
+        f"-I{ROOT / 'application/include'} -I{source / 'osfmk'} -I{source / 'libkern'} "
+        f"-I{source / 'bsd'} -I{source / 'iokit'} -I{source / 'EXTERNAL_HEADERS'} "
+        f"-c {native_src} -o {native_obj}\n"
+        f"\t$(CXX) $(CXXFLAGS) $(INCFLAGS) -I{ROOT / 'application/xnu'} "
+        f"-I{ROOT / 'application/include'} -I{source / 'osfmk'} -I{source / 'libkern'} "
+        f"-I{source / 'bsd'} -I{source / 'iokit'} -I{source / 'EXTERNAL_HEADERS'} "
+        f"-c {probe_src} -o {probe_obj}\n"
+        "yukino-software-aes-asm:\n"
+        f"\t$(CC) $(SFLAGS) $(INCFLAGS) -c {bindings_s} -o {bindings_o}\n"
+        f"\t$(CC) $(SFLAGS) $(INCFLAGS) -c {addresses_s} -o {addresses_o}\n")
+    run(["make", "-r", "-C", aes_out, "-f", recipe,
+         *[key + "=" + str(value) for key, value in options.items()],
+         "yukino-software-aes-cpp"], "software-aes-cpp")
+
+    # NativeAES was copied from UniXNU's SoftwareAES component.  The object's
+    # static initializer must not run during OSRuntimeInitializeCPP(); the
+    # probe calls it after the CryptoAcceleratorFamily has loaded.
+    objcopy = find_llvm_objcopy()
+    native_late = aes_out / "NativeAES.late.o"
+    run([objcopy, "--remove-section=__DATA,__mod_init_func",
+         "--globalize-symbol=__GLOBAL__sub_I_NativeAES.cpp",
+         str(native_obj), str(native_late)], "software-aes-late")
+
+    fixture = json.loads((ROOT / "application/xnu/software-aes-24A446.json").read_text())
+    if fixture["kernelcache_sha256"] != (
+            "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3"):
+        raise ValueError("SoftwareAES ABI does not name the 24A446 kernelcache")
+    slide = int(fixture["collection_slide"], 16)
+    if slide != 0x1f000000000:
+        raise ValueError("SoftwareAES collection slide changed; regenerate the ABI")
+    slots = [(int(target_va, 16), int(diversity, 16))
+             for target_va, diversity in fixture["slots"]]
+    pure_target = int(fixture["pure_target"], 16)
+    own = ("__ZN9NativeAES", "__ZNK9NativeAES")
+    family = ("19IOCryptoAccelerator", "16IOAESAccelerator")
+
+    raw = native_obj.read_bytes()
+    segments, symbols = macho_object(raw)
+    vtable = next(value for name, value, _kind in symbols if name == "__ZTV9NativeAES")
+    vtable_section = next(section for segment in segments
+                          for section in segment["sections"]
+                          if section["va"] <= vtable < section["va"] + section["size"])
+    relocation_map = {}
+    for index in range(vtable_section["nreloc"]):
+        address, bits = struct.unpack_from(
+            "<II", raw, vtable_section["reloff"] + index * 8)
+        if not (bits >> 27 & 1 and bits >> 25 & 3 == 3 and bits >> 28 == 11):
+            continue
+        symbol_index = bits & 0xffffff
+        word = struct.unpack_from(
+            "<Q", raw, vtable_section["offset"] + address)[0]
+        relocation_map[vtable_section["va"] + address] = (
+            symbols[symbol_index][0], word)
+    entries = [relocation_map.get(vtable + 16 + index * 8)
+               for index in range(len(slots) + 1)]
+    if not all(entries[:len(slots)]) or entries[len(slots)] is not None:
+        raise ValueError("NativeAES vtable does not match the 24A446 AES ABI")
+    bindings = {name: int(value, 16) + slide
+                for name, value in fixture["bindings"].items()}
+    for index, (name, word) in enumerate(entries[:len(slots)]):
+        if not (word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and
+                (word >> 32) & 0xffff == slots[index][1]):
+            raise ValueError(
+                f"NativeAES vtable slot {index} ({name}) diversity mismatch")
+        if name.startswith(own):
+            continue
+        if any(token in name for token in family):
+            if slots[index][0] == pure_target:
+                raise ValueError(f"abstract original AES slot {index} is implemented")
+            bindings.setdefault(name, slots[index][0] + slide)
+    undefined = {name for name, _value, kind in symbols
+                 if kind == 1 and any(token in name for token in family)}
+    missing = undefined - set(bindings)
+    if missing:
+        raise ValueError(f"unbound original AES symbols: {sorted(missing)}")
+
+    text = [".text", ".p2align 2"]
+    addresses = [".text"]
+    for name in sorted(bindings):
+        value = bindings[name]
+        if name.endswith("10gMetaClassE") or name.startswith("__ZTV"):
+            addresses.append(f".globl {name}")
+            addresses.append(f".set {name}, {value:#x}")
+        else:
+            text += [f".globl {name}", f"{name}:", " bti c", f" b {name}.original"]
+            addresses += [f".globl {name}.original",
+                          f".set {name}.original, {value:#x}"]
+    bindings_s.write_text("\n".join(text) + "\n")
+    addresses_s.write_text("\n".join(addresses) + "\n")
+    run(["make", "-r", "-C", aes_out, "-f", recipe,
+         *[key + "=" + str(value) for key, value in options.items()],
+         "yukino-software-aes-asm"], "software-aes-asm")
+
+    library = OUT / "sdk/usr/local/lib/kernel/libyukino_software_aes.a"
+    library.parent.mkdir(parents=True, exist_ok=True)
+    library.unlink(missing_ok=True)
+    archive = ["xcrun", "ar"] if IS_DARWIN else ["ar"]
+    run([*archive, "rcs", str(library), str(native_late), str(bindings_o),
+         str(addresses_o), str(probe_obj)], "software-aes-archive")
+    print(f"SoftwareAES: {len(bindings)} original bindings, "
+          f"{len(slots)} vtable diversities", flush=True)
 
 
 def build_kernel(source, jobs):
@@ -1082,6 +1294,7 @@ def main():
         make(source, args.jobs, "exporthdrs")
         if args.stage in ("kernel", "reference"):
             build_firehose(source, args.jobs, manifest)
+            build_software_aes(source, args.jobs, manifest)
             kernel = build_kernel(source, args.jobs)
             if args.stage == "reference":
                 # Symbol-bearing comparison kernel for XnuPrelink: not booted, not

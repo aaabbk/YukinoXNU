@@ -30,6 +30,14 @@ jobs:
           xcrun clang --version | head -2
           xcrun --sdk iphoneos --show-sdk-version
 
+      - name: Ensure llvm-objcopy for SoftwareAES
+        run: |
+          set -eu
+          if ! xcrun --find llvm-objcopy >/dev/null 2>&1 && ! command -v llvm-objcopy >/dev/null 2>&1; then
+            brew install llvm
+            echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Build the comparison kernel
         env:
           YUKINO_XNU_SOURCE: '12377'

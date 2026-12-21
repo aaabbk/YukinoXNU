@@ -1,0 +1,24 @@
+diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
+index 186c3a9..b5edcf5 100644
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -8385,6 +8385,11 @@ OSKext::OSKextLogDriverKitInfoLoad(OSKext *kext)
+ 
+ /*********************************************************************
+ *********************************************************************/
++extern "C" __attribute__((weak)) void
++yukino_software_aes_start(const char *)
++{
++}
++
+ OSReturn
+ OSKext::start(bool startDependenciesFlag)
+ {
+@@ -8492,6 +8497,7 @@ OSKext::start(bool startDependenciesFlag)
+ 		    kOSKextLogLoadFlag,
+ 		    "Kext %s is now started.",
+ 		    getIdentifierCString());
++		yukino_software_aes_start(getIdentifierCString());
+ 	} else {
+ 		invokeOrCancelRequestCallbacks(
+ 			/* result not actually used */ kOSKextReturnStartStopError,

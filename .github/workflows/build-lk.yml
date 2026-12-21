@@ -186,6 +186,14 @@ jobs:
 
       # The kernel build writes its own log and the interesting line is never in
       # the runner output, which turns every failure into a guessing round.
+      - name: Ensure llvm-objcopy for SoftwareAES
+        run: |
+          set -eu
+          if ! xcrun --find llvm-objcopy >/dev/null 2>&1 && ! command -v llvm-objcopy >/dev/null 2>&1; then
+            brew install llvm
+            echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Build the source-only ARM64 kernel
         run: |
           set +e
