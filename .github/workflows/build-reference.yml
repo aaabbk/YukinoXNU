@@ -13,7 +13,7 @@ on:
 jobs:
   reference:
     name: Build RE6022L1 LTO comparison kernel
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the source

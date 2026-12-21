@@ -78,7 +78,7 @@ concurrency:
 jobs:
   build:
     name: Build RE6022L1 loader
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - name: Check out the source
@@ -123,7 +123,7 @@ jobs:
 
   xnu:
     name: Build RE6022L1 XNU kernel
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out the source
