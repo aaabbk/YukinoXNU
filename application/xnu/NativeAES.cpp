@@ -98,8 +98,21 @@ static bool knownAnswerTest(NativeAES *provider)
     for (unsigned i = 0; i < 16; ++i) iv[i] = static_cast<unsigned char>(i);
     result = result && !cbc(output, output, 16, iv, wideKeys[n], IOAESDecrypt) && !memcmp(output, input, 16);
   }
-  IOBufferMemoryDescriptor *source = IOBufferMemoryDescriptor::withCapacity(128, kIODirectionInOut);
-  IOBufferMemoryDescriptor *destination = IOBufferMemoryDescriptor::withCapacity(128, kIODirectionInOut);
+  /*
+   * NativeAES is a CPU-only provider: performAES() uses readBytes/writeBytes
+   * and never needs an IOMapper.  Use kIOMemoryMapperNone for the KAT
+   * descriptors so NativeAES can be brought up before IOPlatformExpert
+   * installs the system mapper.  withCapacity() would block in
+   * IOMapper::waitForSystemMapper() because the boot thread that must later
+   * initialize the platform is the same thread waiting for NativeAES to
+   * register.
+   */
+  const IOOptionBits katOptions =
+      kIODirectionInOut | kIOMemoryUnshared | kIOMemoryMapperNone;
+  IOBufferMemoryDescriptor *source = IOBufferMemoryDescriptor::withOptions(
+      katOptions, 128, 1);
+  IOBufferMemoryDescriptor *destination = IOBufferMemoryDescriptor::withOptions(
+      katOptions, 128, 1);
   IOAESIV publicIV;
   for (unsigned i = 0; i < 16; ++i) publicIV.bytes[i] = static_cast<unsigned char>(i);
   struct Completion { unsigned count; int status; } completion = {};
