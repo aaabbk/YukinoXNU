@@ -18,6 +18,7 @@ volatile uint32_t native_aes_registered = 0;
 volatile uint32_t native_aes_interface_status = 0;
 volatile uint32_t native_aes_completed = 0;
 volatile uint32_t native_aes_unsupported_key = 0;
+int printf(const char *, ...);
 }
 
 class NativeAES : public IOAESAccelerator {
@@ -101,11 +102,13 @@ static bool knownAnswerTest(NativeAES *provider)
   /*
    * NativeAES is a CPU-only provider: performAES() uses readBytes/writeBytes
    * and never needs an IOMapper.  Use kIOMemoryMapperNone for the KAT
-   * descriptors so NativeAES can be brought up before IOPlatformExpert
-   * installs the system mapper.  withCapacity() would block in
-   * IOMapper::waitForSystemMapper() because the boot thread that must later
-   * initialize the platform is the same thread waiting for NativeAES to
-   * register.
+   * buffer descriptors and the address-range descriptors in performAES(void *)
+   * so NativeAES can be brought up before IOPlatformExpert installs the
+   * system mapper.  Without the option, IOBufferMemoryDescriptor touches
+   * IOMapper::checkForSystemMapper() during allocation and withAddressRange()
+   * treats its NULL mapper argument as kIOMapperSystem.  Either path sleeps
+   * in IOMapper::waitForSystemMapper() while the boot thread that must later
+   * initialize the platform is the same thread waiting for NativeAES.
    */
   const IOOptionBits katOptions =
       kIODirectionInOut | kIOMemoryUnshared | kIOMemoryMapperNone;
@@ -113,6 +116,7 @@ static bool knownAnswerTest(NativeAES *provider)
       katOptions, 128, 1);
   IOBufferMemoryDescriptor *destination = IOBufferMemoryDescriptor::withOptions(
       katOptions, 128, 1);
+  printf("YA aes kat buffers src=%p dst=%p\n", source, destination);
   IOAESIV publicIV;
   for (unsigned i = 0; i < 16; ++i) publicIV.bytes[i] = static_cast<unsigned char>(i);
   struct Completion { unsigned count; int status; } completion = {};
@@ -133,12 +137,14 @@ static bool knownAnswerTest(NativeAES *provider)
   key.selector = 0;
   interface = interface && provider->performAES(source, destination, 64, &publicIV,
     IOAESEncrypt, &key, 16, 80, callback, &completion) == kIOReturnBadArgument && completion.count == 1;
+  printf("YA aes kat desc=%d\n", interface ? 1 : 0);
   for (unsigned i = 0; i < 16; ++i) publicIV.bytes[i] = static_cast<unsigned char>(i);
   interface = interface && !provider->performAES(const_cast<unsigned char *>(input), output, kernel_task,
     64, &publicIV, IOAESEncrypt, &key, nullptr, nullptr) && !memcmp(output, expected, 64);
   for (unsigned i = 0; i < 16; ++i) publicIV.bytes[i] = static_cast<unsigned char>(i);
   interface = interface && !provider->performAES(output, output, kernel_task, 64, &publicIV,
     IOAESDecrypt, &key, nullptr, nullptr) && !memcmp(output, input, 64) && !memcmp(publicIV.bytes, expected + 48, 16);
+  printf("YA aes kat pointer=%d\n", interface ? 1 : 0);
   native_aes_interface_status = interface ? 1 : 2;
   if (source) source->release();
   if (destination) destination->release();
@@ -153,6 +159,7 @@ bool NativeAES::start(IOService *provider)
   if (!g_crypto_funcs || !g_crypto_funcs->ccaes_cbc_encrypt || !g_crypto_funcs->ccaes_cbc_decrypt ||
       !IOService::start(provider)) return false;
   native_aes_kat_status = knownAnswerTest(this) ? 1 : 2;
+  printf("YA aes kat status=%u\n", native_aes_kat_status);
   if (native_aes_kat_status != 1) return false;
   setProperty("NativeAESSoftwareKeysOnly", true);
   native_aes_registered = 1;
@@ -161,6 +168,7 @@ bool NativeAES::start(IOService *provider)
    * The default asynchronous matching job can otherwise run after that
    * wait has already blocked the boot path. */
   registerService(kIOServiceSynchronous);
+  printf("YA aes registered\n");
   return true;
 }
 
@@ -223,10 +231,13 @@ IOReturn NativeAES::performAES(void *input, void *output, task_t task, unsigned 
                               IOAESCompletion callback, void *refcon)
 {
   if (!task || !input || !output || !bytes) return kIOReturnBadArgument;
+  /* KAT may call this before the platform installs the system mapper. */
   IOMemoryDescriptor *source = IOMemoryDescriptor::withAddressRange(
-      reinterpret_cast<mach_vm_address_t>(input), bytes, kIODirectionOut, task);
+      reinterpret_cast<mach_vm_address_t>(input), bytes,
+      kIODirectionOut | kIOMemoryMapperNone, task);
   IOMemoryDescriptor *destination = IOMemoryDescriptor::withAddressRange(
-      reinterpret_cast<mach_vm_address_t>(output), bytes, kIODirectionIn, task);
+      reinterpret_cast<mach_vm_address_t>(output), bytes,
+      kIODirectionIn | kIOMemoryMapperNone, task);
   if (!source || !destination) {
     if (source) source->release();
     if (destination) destination->release();
