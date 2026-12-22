@@ -54,7 +54,19 @@ yukino_software_aes_setup(void)
     }
     object = OSMetaClass::allocClassWithName("NativeAES");
     aes = OSDynamicCast(IOService, object);
-    parent = IOService::getResourceService();
+    /*
+     * loadSecurityExtensions() runs before PE_lockdown_iokit() starts IOKit
+     * matching.  IOPlatformExpert::start() calls setPlatform() only then,
+     * and that is where IOResources is attached under the service root.
+     * Attaching NativeAES to IOResources this early would leave it outside
+     * the rooted service tree, so registerService() would return at its
+     * parent-chain check with state still 0 and AppleImage4 could never
+     * match it.  InitIOKit() has already attached the service root, so use
+     * that as the provider until the platform startup path exists.
+     */
+    parent = IOService::getServiceRoot();
+    YA_LOG("YA aes root=%p resources=%p\n",
+        (void *)parent, (void *)IOService::getResourceService());
     YA_LOG("YA aes alloc object=%p aes=%p parent=%p\n",
         (void *)object, (void *)aes, (void *)parent);
     if (!aes || !parent || !aes->init()) {
