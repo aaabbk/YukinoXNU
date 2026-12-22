@@ -87,7 +87,11 @@ int YukinoPlatformExpert::haltRestart(unsigned int type)
 const char *YukinoPlatformExpert::deleteList(void) { return "()"; }
 const char *YukinoPlatformExpert::excludeList(void)
 {
-    return "('chosen', 'defaults', 'cpus', 'options')";
+    /* /defaults must be published as an IOPlatformDevice: AppleImage4,
+     * Image4 and AppleMobileApNonceNVRAM match it with IONameMatch=defaults.
+     * Excluding it leaves AppleImage4's IOService unstarted, so its
+     * IOAESAccelerator wait and gate handoff never run. */
+    return "('chosen', 'cpus', 'options')";
 }
 
 void YukinoPlatformExpert::processTopLevel(IORegistryEntry *root)
