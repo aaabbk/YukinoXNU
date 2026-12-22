@@ -78,7 +78,7 @@ concurrency:
 jobs:
   build:
     name: Build RE6022L1 loader
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: Check out the source
@@ -123,7 +123,7 @@ jobs:
 
   xnu:
     name: Build RE6022L1 XNU kernel
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 120
     steps:
       - name: Check out the source
@@ -186,32 +186,45 @@ jobs:
 
       # The kernel build writes its own log and the interesting line is never in
       # the runner output, which turns every failure into a guessing round.
-      - name: Use the runner LLVM for SoftwareAES
+      - name: Use LLVM 20 (minimum) for SoftwareAES
         run: |
           set -eu
+          llvm_major() {
+            "$1" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1
+          }
           if objcopy=$(xcrun --find llvm-objcopy 2>/dev/null); then
-            echo "Using Xcode LLVM: $objcopy"
-            exit 0
+            major=$(llvm_major "$objcopy" || true)
+            if [ "${major:-0}" -ge 20 ]; then
+              echo "Using Xcode LLVM $major: $objcopy"
+              exit 0
+            fi
           fi
           if objcopy=$(command -v llvm-objcopy 2>/dev/null); then
-            echo "Using PATH LLVM: $objcopy"
-            exit 0
+            major=$(llvm_major "$objcopy" || true)
+            if [ "${major:-0}" -ge 20 ]; then
+              echo "Using PATH LLVM $major: $objcopy"
+              exit 0
+            fi
           fi
-          # The hosted images ship keg-only Homebrew LLVM: llvm@20 on
-          # macos-26 arm64 and llvm@18 on macos-15 arm64.  Prefer the newest
-          # installed one before paying for `brew install llvm`.
+          # Mach-O --globalize-symbol is supported from LLVM 20.  The macOS-26
+          # Intel image already ships Homebrew llvm@20; prefer the lowest
+          # installed supported version before falling back to brew.
           for base in /opt/homebrew/opt /usr/local/opt; do
-            for formula in llvm@21 llvm@20 llvm@19 llvm@18 llvm@17 llvm; do
-              if [ -x "$base/$formula/bin/llvm-objcopy" ]; then
-                echo "Using runner LLVM: $base/$formula"
-                echo "$base/$formula/bin" >> "$GITHUB_PATH"
-                exit 0
+            for formula in llvm@20 llvm@21 llvm@22 llvm@23 llvm@24 llvm; do
+              objcopy="$base/$formula/bin/llvm-objcopy"
+              if [ -x "$objcopy" ]; then
+                major=$(llvm_major "$objcopy" || true)
+                if [ "${major:-0}" -ge 20 ]; then
+                  echo "Using runner LLVM $major: $objcopy"
+                  echo "$base/$formula/bin" >> "$GITHUB_PATH"
+                  exit 0
+                fi
               fi
             done
           done
-          echo "No runner LLVM found; falling back to Homebrew llvm" >&2
-          brew install llvm
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "No LLVM 20+ found; installing Homebrew llvm@20" >&2
+          brew install llvm@20
+          echo "$(brew --prefix llvm@20)/bin" >> "$GITHUB_PATH"
 
       - name: Build the source-only ARM64 kernel
         run: |

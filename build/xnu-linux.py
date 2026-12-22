@@ -946,6 +946,19 @@ def software_aes_required():
     return IS_DARWIN and PINNED_SOURCE == "12377" and PINNED_ARCH == "arm64e"
 
 
+MIN_LLVM_OBJCOPY_MAJOR = 20
+
+
+def llvm_objcopy_major(path):
+    try:
+        result = subprocess.run([path, "--version"], capture_output=True,
+                                text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    match = re.search(r"version\s+(\d+)", result.stdout)
+    return int(match.group(1)) if match else 0
+
+
 def find_llvm_objcopy():
     candidates = []
     which = shutil.which("llvm-objcopy")
@@ -956,9 +969,9 @@ def find_llvm_objcopy():
                                 capture_output=True, text=True)
         if result.returncode == 0:
             candidates.append(result.stdout.strip())
-        # Hosted macOS runners ship keg-only Homebrew LLVM (llvm@20 on
-        # macos-26 arm64, llvm@18 on macos-15 arm64).  Prefer the newest
-        # version without paying for `brew install llvm`.
+        # Hosted macOS 26 runners ship keg-only Homebrew llvm@20.  Mach-O
+        # --globalize-symbol is available from LLVM 20, so prefer the lowest
+        # installed supported version and never fall back to llvm@18.
         for prefix in ("/opt/homebrew", "/usr/local"):
             opt = Path(prefix) / "opt"
             versioned = []
@@ -967,16 +980,16 @@ def find_llvm_objcopy():
                     match = re.search(r"llvm@(\d+)$", path.parent.parent.name)
                     versioned.append(
                         (int(match.group(1)) if match else -1, path))
-            for _, path in sorted(versioned, key=lambda item: item[0],
-                                  reverse=True):
+            for _, path in sorted(versioned, key=lambda item: item[0]):
                 candidates.append(str(path))
             candidates.append(f"{prefix}/opt/llvm/bin/llvm-objcopy")
     for candidate in candidates:
-        if candidate and Path(candidate).is_file():
+        if (candidate and Path(candidate).is_file() and
+                llvm_objcopy_major(candidate) >= MIN_LLVM_OBJCOPY_MAJOR):
             return candidate
-    raise ValueError("llvm-objcopy is required for SoftwareAES; use the "
-                     "runner's keg-only LLVM (llvm@20 on macOS 26 arm64 or "
-                     "llvm@18 on macOS 15 arm64) or install LLVM")
+    raise ValueError(
+        "llvm-objcopy >= 20 is required for SoftwareAES (Mach-O "
+        "--globalize-symbol); use the runner's llvm@20 or install llvm@20")
 
 
 def macho_object(raw):
