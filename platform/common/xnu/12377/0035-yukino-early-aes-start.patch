@@ -4,25 +4,28 @@
  extern "C" kmod_info_t *source_corecrypto14_original(void);
  extern "C" kern_return_t source_corecrypto14_start_once(kmod_info_t *module, void *data);
  #endif
-+extern "C" int yukino_software_aes_ensure(const char *) __attribute__((weak_import));
++extern "C" void yukino_software_aes_start(const char *) __attribute__((weak_import));
  
  #include <IOKit/IOLib.h>
  #include <IOKit/IOCatalogue.h>
-@@ -8822,6 +8823,18 @@
+@@ -8822,6 +8823,21 @@
  		    kOSKextLogLoadFlag,
  		    "Kext %s is now started.",
  		    getIdentifierCString());
 +		/*
 +		 * AppleImage4's expert finalize waits for IOAESAccelerator while
 +		 * holding its expert gate.  IOCryptoAcceleratorFamily is its
-+		 * dependency, so its start has just returned on this thread and
-+		 * sKextLock is still held recursively.  Publish NativeAES here,
-+		 * synchronously, before AppleImage4 reaches its own start.
++		 * dependency, so kick the SoftwareAES worker as soon as its start
++		 * returns.  Do not register the class synchronously here: v221
++		 * called OSMetaClass::preModLoad/postModLoad on this kext-loading
++		 * thread and stopped after "Kext __kernel__ registered class
++		 * NativeAES."; the worker does the registration outside the
++		 * active kext load and reports each step to the boot log.
 +		 */
 +		if (strcmp(getIdentifierCString(),
 +		    "com.apple.iokit.IOCryptoAcceleratorFamily") == 0 &&
-+		    yukino_software_aes_ensure != NULL) {
-+			(void)yukino_software_aes_ensure(getIdentifierCString());
++		    yukino_software_aes_start != NULL) {
++			yukino_software_aes_start(getIdentifierCString());
 +		}
  	} else {
  		invokeOrCancelRequestCallbacks(
