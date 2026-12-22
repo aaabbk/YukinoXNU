@@ -172,3 +172,46 @@ yukino_software_aes_start(const char *identifier)
     YA_LOG("YA aes kick\n");
     yukino_software_aes_kick();
 }
+
+/*
+ * Called at the start of KLDBootstrap::loadSecurityExtensions(), before
+ * AppleImage4 and its dependency IOCryptoAcceleratorFamily are loaded.
+ * Load the family here, which triggers the OSKext::start hook to kick the
+ * SoftwareAES worker, then wait for the worker to publish NativeAES.  The
+ * boot must not load AppleImage4 until IOAESAccelerator is already registered:
+ * otherwise Image4's expert finalize closes its userspace gate without a
+ * provider to hand off to and later launchd blocks in lck_mtx_gate_wait.
+ */
+extern "C" void
+yukino_software_aes_prepare_early(void)
+{
+    OSReturn ret;
+
+    if (yukino_software_aes_state == 1) {
+        YA_LOG("YA aes early ready\n");
+        return;
+    }
+    if (yukino_software_aes_state != 0) {
+        YA_LOG("YA aes early skip state=%d\n", (int)yukino_software_aes_state);
+        return;
+    }
+
+    YA_LOG("YA aes early load family\n");
+    ret = OSKextLoadKextWithIdentifier(
+        "com.apple.iokit.IOCryptoAcceleratorFamily");
+    YA_LOG("YA aes early family ret=%d state=%d\n", (int)ret,
+        (int)yukino_software_aes_state);
+    if (yukino_software_aes_state == 0) {
+        /* The family may have been loaded before the start hook existed. */
+        yukino_software_aes_start("com.apple.iokit.IOCryptoAcceleratorFamily");
+    }
+
+    /* The worker cannot acquire the kext load lock until
+     * OSKextLoadKextWithIdentifier returns.  Give it a bounded window to
+     * publish NativeAES; a timeout is diagnostics, not a boot stop. */
+    for (unsigned int i = 0;
+        i < 200 && yukino_software_aes_state == -7; i++) {
+        IOSleep(10);
+    }
+    YA_LOG("YA aes early wait state=%d\n", (int)yukino_software_aes_state);
+}

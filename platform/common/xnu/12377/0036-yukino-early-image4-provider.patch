@@ -1,0 +1,29 @@
+--- a/libsa/bootstrap.cpp
++++ b/libsa/bootstrap.cpp
+@@ -43,6 +43,8 @@
+ #include <IOKit/IODeviceTreeSupport.h>
+ #include <IOKit/IOCatalogue.h>
+ 
++extern "C" void yukino_software_aes_prepare_early(void) __attribute__((weak_import));
++
+ #if __x86_64__
+ #define KASLR_KEXT_DEBUG 0
+ #endif
+@@ -514,6 +516,17 @@
+ 	    kOSKextLogLoadFlag,
+ 	    "Loading security extensions.");
+ 
++	/*
++	 * Publish IOAESAccelerator before AppleImage4 starts.  Image4's expert
++	 * finalize waits for that service while holding its userspace gate; if
++	 * the provider only appears after the load, launchd later blocks in
++	 * lck_mtx_gate_wait.  Load the family here, outside the Image4 load,
++	 * so its OSKext::start hook can kick the SoftwareAES worker.
++	 */
++	if (yukino_software_aes_prepare_early != NULL) {
++		yukino_software_aes_prepare_early();
++	}
++
+ 	extensionsDict = OSKext::copyKexts();
+ 	if (!extensionsDict) {
+ 		return;
