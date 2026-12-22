@@ -14,8 +14,8 @@
 #include <string.h>
 
 extern "C" int printf(const char *, ...);
-extern "C" int yukino_bootlog_flush(void);
-#define YA_LOG(...) do { printf(__VA_ARGS__); (void)yukino_bootlog_flush(); } while (0)
+extern "C" int yukino_bootlog_flush_throttled(void);
+#define YA_LOG(...) do { printf(__VA_ARGS__); (void)yukino_bootlog_flush_throttled(); } while (0)
 // The object is compiled from NativeAES.cpp; the static initializer is moved
 // out of __DATA,__mod_init_func and called manually after preModLoad().
 extern "C" void native_aes_static_init(void) __asm__("__GLOBAL__sub_I_NativeAES.cpp");
