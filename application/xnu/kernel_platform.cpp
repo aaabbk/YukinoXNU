@@ -96,13 +96,14 @@ const char *YukinoPlatformExpert::excludeList(void)
 
 void YukinoPlatformExpert::processTopLevel(IORegistryEntry *root)
 {
-    /* Publish actual CPU nubs without requiring Apple's NVRAM /options node. */
-    IORegistryEntry *cpus = root->childFromPath("cpus", gIODTPlane);
-    if (cpus) {
-        createNubs(this, IODTFindMatchingEntries(cpus, kIODTExclusive, NULL));
-        cpus->release();
-    }
-    createNubs(this, IODTFindMatchingEntries(root, kIODTExclusive, excludeList()));
+    /*
+     * Keep the generic top-level path: it calls publishNVRAM(), which
+     * registers the /options IODTNVRAM and sets dtNVRAM. Image4::start waits
+     * for a registered IODTNVRAM service before its magazine/NVRAM write;
+     * calling only createNubs() leaves that wait to time out.
+     */
+    IODTPlatformExpert::processTopLevel(root);
+
     IORegistryEntry *armio=root->childFromPath("arm-io",gIODTPlane);
     if(armio){
         createNubs(this,IODTFindMatchingEntries(armio,kIODTExclusive,"('gic', 'uart0')"));
