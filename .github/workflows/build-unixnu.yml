@@ -255,7 +255,7 @@ jobs:
           }
           "$TOOLCHAIN/clang" --version | head -1
 
-      - name: Install the iOS 27.2.1 profile and realme kernel override
+      - name: Install the iOS 27.2.1 profile
         run: |
           set -euo pipefail
           test -f profile-source/os-profiles/ios-27.2.1-24B156/profile.toml
@@ -275,27 +275,6 @@ jobs:
               series.write_text(extra + text)
           PY
 
-          # The profile is the existing diting iOS 27.2.1 profile. Its prelink
-          # command requests options this UniXNU/XnuPrelink revision does not
-          # ship yet (--fileset-no-reference-order), and the device's old
-          # regression policy is tied to the 24A446 kernelcache. Keep the
-          # profile's kernelcache donor, roots, slide and AMFI initializer,
-          # relax only the unsupported matching mode, and use the realme
-          # config fragments for this one OS profile.
-          python3 - <<'PY'
-          from pathlib import Path
-
-          Path("device/board.toml").open("a").write("""\n[os_overrides."ios-27.2.1-24B156"]
-          remove = ["kernel.prelink.regression_policy"]
-
-          [os_overrides."ios-27.2.1-24B156".kernel]
-          config_fragments = ["arch:configs/common.config", "soc:configs/mt6989.config", "os:configs/ios.config"]
-
-          [os_overrides."ios-27.2.1-24B156".kernel.prelink]
-          extra_args = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
-          """)
-          PY
-
           cd UniXNU
           ./unixnu fetch -D ../device --os ios-27.2.1-24B156 2>&1 | tee ../kernel-fetch.log
           ./unixnu status --json -D ../device --os ios-27.2.1-24B156 > ../unixnu-status.json
@@ -307,9 +286,32 @@ jobs:
               "realme-neo7", "MT6989", "ios-27.2.1-24B156"), board
           arch = status["board"]["arch"]
           assert arch["name"] == "arm64e" and arch["page_size"] == 16384, arch
+          ipsw = status["board"].get("ipsw", {})
+          assert ipsw["product"] == "iPhone16,1" and ipsw["device_class"] == "d83ap", ipsw
+          assert (ipsw["chip_id"], ipsw["board_id"]) == (0x8130, 0x04), ipsw
+          assert ipsw["url"].endswith("/iPhone16,1_27.2.1_24B156_Restore.ipsw"), ipsw
+          root = status["board"].get("root", {})
+          assert root.get("os_volume_uuid") == "67A26DB8-3EEB-461F-ADB1-98A968E4BA7F", root
+          assert root.get("systemos_volume_uuid") == "A463D200-9507-4331-A640-2DA7B3CCF88C", root
+          adt = status["board"].get("adt", {})
+          identity = adt["root"]["string"]
+          assert (identity["model"], identity["target-type"], identity["compatible"]) == (
+              "iPhone16,1", "D83", "D83AP"), identity
+          assert adt["chosen"]["u32"]["board-id"] == 4, adt["chosen"]["u32"]
+          product = adt["product"]
+          assert product["string"]["product-name"] == "iPhone 15 Pro", product
+          assert product["u32"]["artwork-device-subtype"] == 2556, product
           prelink = status["board"]["kernel"]["prelink"]
           assert "regression_policy" not in prelink, prelink
           assert prelink["extra_args"][-1] == "--allow-missing", prelink
+          assert prelink["kernelcache_sha256"] == (
+              "0e72702415481c9b9c7b0a8c4fffe440790cc8e00abf2ce3b47b71723d284d10"), prelink
+          assert prelink["early_security_init"] == (
+              "com.apple.driver.AppleMobileFileIntegrity=0xfffffff00919c840"), prelink
+          payload_adt = status["board"]["payload"]["adt"]
+          assert payload_adt["chip_id"] == "8130", payload_adt
+          assert payload_adt["root_match_volume_uuid"] == (
+              "67A26DB8-3EEB-461F-ADB1-98A968E4BA7F"), payload_adt
           roots = prelink["roots"]
           assert "com.apple.filesystems.apfs" in roots
           assert "com.apple.driver.AppleMobileFileIntegrity" in roots
@@ -362,8 +364,9 @@ jobs:
           for key in ("missing", "stubbed"):
               groups = receipt[key].values()
               print(f"{key}: {sum(map(len, groups))} targets, {sum(sum(g.values()) for g in groups)} sites")
-          if not receipt["loadable"] or not receipt["runtime_qualified"]:
-              print("::warning::UniXNU prelink is not runtime-qualified; diagnostic image only")
+          if receipt.get("allow_missing") is not True:
+              raise SystemExit("Receipt differs from the requested diagnostic prelink mode")
+          print("::warning::Diagnostic only: --allow-missing; not a boot candidate")
           PY
 
           python3 - device/board.toml > dist/kernel.args <<'PY'
@@ -392,15 +395,16 @@ jobs:
             echo "profile_ref=$(git -C profile-source rev-parse HEAD)"
             echo "yukino_ref=${LOADER_REF}"
             echo "os_profile=ios-27.2.1-24B156"
+            echo "diagnostic_only=true"
             echo "kernel_args=$(cat dist/kernel.args)"
           } > dist/build-info.txt
           (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
           cat dist/SHA256SUMS
 
-      - name: Upload the UniXNU XNU kernel
+      - name: Upload the diagnostic UniXNU XNU kernel
         uses: actions/upload-artifact@v4
         with:
-          name: unixnu-xnu-kernel-ios-27.2.1
+          name: unixnu-xnu-kernel-ios-27.2.1-diagnostic
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -437,6 +441,18 @@ jobs:
         with:
           ref: ${{ env.LOADER_REF }}
 
+      # An older loader override may predate the workflow's verifier.
+      - name: Get the current verifier when overriding the loader
+        if: inputs.yukino_ref != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: workflow-tools
+          sparse-checkout: |
+            build/verify-unixnu.py
+            build/extract-boot-kernel.py
+          sparse-checkout-cone-mode: false
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -451,7 +467,7 @@ jobs:
       - name: Download the UniXNU XNU kernel
         uses: actions/download-artifact@v4
         with:
-          name: unixnu-xnu-kernel-ios-27.2.1
+          name: unixnu-xnu-kernel-ios-27.2.1-diagnostic
           path: kernel-artifact
 
       - name: Show the kernel receipt
@@ -480,8 +496,10 @@ jobs:
             --set XNU_COLLECTION=1 --target all 2>&1 | tee loader-build.log
 
       - name: Build the collection container, trailer and boot image
+        env:
+          VERIFIER_ROOT: ${{ inputs.yukino_ref && 'workflow-tools' || '.' }}
         run: |
-          set -eu
+          set -euo pipefail
           lk=out/RE6022L1/loader/lk.bin
           test -s "$lk" || { echo "$lk missing" >&2; exit 1; }
           echo "loader: $lk"
@@ -500,68 +518,27 @@ jobs:
             --output "$dist/lk-aug.bin" \
             --report "$dist/augment.json"
 
+          image=RE6022L1-lk-boot-v4-unixnu-diagnostic
           python3 build/pack-boot-v4.py \
             --header inputs/realme-RE6022L1/boot.header \
             --vendor-boot inputs/realme-RE6022L1/vendor_boot.img \
             --kernel "$dist/lk-aug.bin" \
             --partition-size 67108864 --pad \
-            --output "out/RE6022L1-lk-boot-v4-unixnu.img" \
-            --report "out/RE6022L1-lk-boot-v4-unixnu.json"
+            --output "$dist/$image.img" \
+            --report "$dist/$image.json"
 
           cp "$lk" "$dist/lk.bin"
           cp kernel-artifact/kernel.macho kernel-artifact/kernel.json kernel-artifact/kernel.args kernel-artifact/build-info.txt "$dist/"
           echo "yukino_commit=$(git rev-parse HEAD)" >> "$dist/build-info.txt"
-          cp out/RE6022L1-lk-boot-v4-unixnu.img out/RE6022L1-lk-boot-v4-unixnu.json "$dist/"
-
-          python3 - "$dist" <<'PY'
-          import hashlib, json, lzma, pathlib, runpy, struct, sys
-
-          dist = pathlib.Path(sys.argv[1])
-          image = dist / "RE6022L1-lk-boot-v4-unixnu.img"
-          report = json.load(open(dist / "RE6022L1-lk-boot-v4-unixnu.json"))
-          assert image.stat().st_size == 67108864, image.stat().st_size
-          data = image.read_bytes()
-          assert data[:8] == b"ANDROID!", data[:8]
-          assert report["header_version"] == 4, report["header_version"]
-          assert report["partition_size"] == 67108864
-          assert report["kernel_compression"] == "lz4"
-          assert report["ramdisk"] == "none"
-          assert hashlib.sha256(data).hexdigest() == report["sha256"]
-
-          container = dist / "container.bin"
-          raw = container.read_bytes()
-          magic, version, header, total = struct.unpack_from("<8sIIQ", raw, 0)
-          assert (magic, version, header, total) == (b"YUKXNU01", 1, 96, len(raw))
-          augment = json.load(open(dist / "augment.json"))
-          lk = (dist / "lk.bin").read_bytes()
-          augmented = (dist / "lk-aug.bin").read_bytes()
-          assert augment["lk_bytes"] == len(lk)
-          assert augment["image_bytes"] == len(augmented)
-          assert augment["collection_raw"] == len(raw)
-          assert augmented[len(lk):len(lk) + 8] == b"YKCOL001"
-          # Verify the bytes in the final Android kernel slot, not just the
-          # intermediate reports. pack_v4 restamps the Image text_offset to 0.
-          decode = runpy.run_path("build/extract-boot-kernel.py")["lz4_legacy_decode"]
-          slot_size, = struct.unpack_from("<I", data, 8)
-          slot = decode(data[4096:4096 + slot_size])
-          assert slot == augmented[:8] + bytes(8) + augmented[16:]
-          assert lzma.decompress(slot[len(lk) + 32:], format=lzma.FORMAT_ALONE) == raw
-          offset, size = struct.unpack_from("<QQ", raw, 24)
-          assert raw[offset:offset + size] == (dist / "kernel.macho").read_bytes(), "wrong XNU in boot image"
-          print("image:", image.name, len(data), hashlib.sha256(data).hexdigest())
-          print("collection container:", len(raw), hashlib.sha256(raw).hexdigest())
-          print("augment report:", {k: augment[k] for k in
-                                    ("lk_bytes", "trailer_bytes", "image_bytes",
-                                     "collection_raw", "collection_lzma")})
-          PY
-
-          (cd "$dist" && shasum -a 256 RE6022L1-lk-boot-v4-unixnu.img RE6022L1-lk-boot-v4-unixnu.json container.bin container.json augment.json lk-aug.bin lk.bin kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
+          python3 "$VERIFIER_ROOT/build/verify-unixnu.py" kernel-artifact "$dist/$image.img" | tee "$dist/verification.json"
+          echo '### Diagnostic only — experimental prelink, not a boot candidate' >> "$GITHUB_STEP_SUMMARY"
+          (cd "$dist" && shasum -a 256 "$image.img" "$image.json" verification.json container.bin container.json augment.json lk-aug.bin lk.bin kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
           cat "$dist/SHA256SUMS"
 
-      - name: Upload the boot image
+      - name: Upload the diagnostic boot image
         uses: actions/upload-artifact@v4
         with:
-          name: RE6022L1-xnu-unixnu
+          name: RE6022L1-xnu-unixnu-diagnostic
           path: out/RE6022L1/dist/
           if-no-files-found: error
           retention-days: 7

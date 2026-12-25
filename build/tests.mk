@@ -277,6 +277,7 @@ test: out/tests/manifest_test out/tests/wifi_dma_test out/tests/wifi_runtime_tes
 	python3 build/tests/test_image.py
 	python3 build/tests/test_pstore_log.py
 	python3 build/tests/test_xnu_payload.py
+	python3 build/tests/test_unixnu.py
 	python3 build/tests/test_xnu_linux.py
 	python3 build/tests/test_build.py
 	python3 build/tests/test_mininit.py
