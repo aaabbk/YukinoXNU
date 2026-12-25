@@ -40,17 +40,17 @@ on:
       xnu_arch:
         description: Kernel architecture to build
         type: choice
-        default: arm64
+        default: arm64e
         options:
-          - arm64
           - arm64e
+          - arm64
       xnu_source:
         description: XNU source generation
         type: choice
-        default: "8796"
+        default: "12377"
         options:
-          - "8796"
           - "12377"
+          - "8796"
       xnu_lto:
         description: XNU LTO mode
         type: choice
@@ -63,12 +63,10 @@ permissions:
   contents: read
 
 env:
-  # build/xnu-linux.py reads this. Manual runs can still pick 8796/arm64;
-  # pushes on the ios27 branch default to the tree this line of work uses
-  # (xnu-12377 + UniXNU arm64e baseline), so a push never builds the wrong
-  # source tree by accident.
-  YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || (github.ref_name == 'ios27-lk' && 'arm64e' || 'arm64') }}
-  YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || (github.ref_name == 'ios27-lk' && '12377' || '8796') }}
+  # Push and PR events have no dispatch inputs. Use the v234 baseline even
+  # on topic branches; 8796/arm64 is available only by explicit selection.
+  YUKINO_XNU_ARCH: ${{ inputs.xnu_arch || 'arm64e' }}
+  YUKINO_XNU_SOURCE: ${{ inputs.xnu_source || '12377' }}
   YUKINO_XNU_LTO: ${{ inputs.xnu_lto || '0' }}
 
 concurrency:
