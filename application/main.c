@@ -15,6 +15,7 @@
 #include <lk/logview.h>
 #include <lk/memu.h>
 #include <lk/xnu.h>
+#include <lk/xnu_embedded.h>
 #include <lk/xnu_payload.h>
 #include <lk/xnu_trace.h>
 #include <lk/probe.h>
@@ -1226,12 +1227,14 @@ static _Noreturn void main_continue(void)
         lk_entropy_clear(irq_seed);
     }
 #endif
-    /* Menu availability only. The collection lives on the root partition, and
-     * reading it here started the storage controller for every boot — the
-     * Android path included, which then could not take the controller over
-     * (2026-12-12, v74: Android stuck at boot). Asking for the embedded
-     * payload is linker-owned RAM and touches no storage; the real selection
-     * happens in xnu_boot_selected() after the user picks iOS. */
+    /* The UniXNU build has only a collection trailer, no .xnu_payload.
+     * Check its RAM header for the menu dot; do not inflate it or start UFS
+     * until the user chooses iOS. */
+    int xnu_present = lk_xnu_embedded_payload().size != 0;
+#ifdef LK_XNU_COLLECTION_OFFSET
+    struct lk_embedded_collection collection;
+    if (!xnu_present) xnu_present = lk_embedded_collection_find(&collection) == 0;
+#endif
     xnu_boot = (struct lk_xnu_boot){0};
     lk_boot_status.candidate_base = 0;
     lk_boot_status.candidate_size = 0;
@@ -1276,7 +1279,7 @@ static _Noreturn void main_continue(void)
         .boot = boot_android, .context = &boot_tree};
     boot_entries[1] = (struct lk_memu_entry){.name = "iOS",
         .unavailable = 0,
-        .kernel_present = lk_xnu_embedded_payload().size != 0,
+        .kernel_present = xnu_present,
         .boot = xnu_boot_selected, .context = 0};
     boot_entries[2] = (struct lk_memu_entry){.name = "Advanced",
         .action = open_advanced, .context = &boot_menu};

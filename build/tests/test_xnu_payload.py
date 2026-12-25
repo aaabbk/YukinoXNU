@@ -52,8 +52,21 @@ class PayloadTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_xnu.pack(kernel(), trustcache=bad)
 
+    def test_arm64e_fileset_is_preserved(self):
+        # UniXNU ships an MH_FILESET. The outer ARM64E subtype can include
+        # capability bits; the packer must not rewrite the collection.
+        for subtype in (2, 0x80000002):
+            with self.subTest(subtype=subtype):
+                collection = bytearray(kernel())
+                struct.pack_into("<II", collection, 8, subtype, 12)
+                data = pack_xnu.pack(bytes(collection), command_line="-v cpus=1")
+                ko, ks, ro, rs, co, cs = pack_xnu.HEADER.unpack_from(data)[4:10]
+                self.assertEqual(data[ko:ko + ks], collection)
+                self.assertEqual((ro, rs), (0, 0))
+                self.assertEqual(data[co:co + cs], b"-v cpus=1\0")
+
     def test_unsupported_inputs(self):
-        for offset, value in ((0, 0), (4, 12), (8, 2), (12, 12)):
+        for offset, value in ((0, 0), (4, 12), (8, 1), (12, 6)):
             data = bytearray(kernel()); struct.pack_into("<I", data, offset, value)
             with self.assertRaises(ValueError): pack_xnu.pack(bytes(data))
         with self.assertRaises(ValueError): pack_xnu.pack(b"\x1f\x8b")
