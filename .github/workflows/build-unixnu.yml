@@ -1,0 +1,514 @@
+name: build-unixnu-xnu
+
+# UniXNU builds the XNU kernel; YukinoXNU builds the loader and the boot image.
+# The kernel comes from UniXNU using the realme device repository and the
+# already-ported iOS 27.2.1 (24B156) OS profile, instead of YukinoXNU's
+# source-only XNU recipe. The loader is the normal RE6022L1 YukinoXNU loader
+# with its Android chainload inputs. No device is touched by this workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_ref:
+        description: "UniXNU commit (XNU kernel builder)"
+        type: string
+        default: "484b8a6c688ff05271750ee98a81ebfb4a422453"
+      device_repository:
+        description: "Device repository with the realme board and XNU patches"
+        type: string
+        default: "aaabbk/UniXNU-realme-neo7"
+      device_ref:
+        description: "Device repository commit or branch"
+        type: string
+        default: "main"
+      profile_repository:
+        description: "Repository carrying the existing iOS 27.2.1 profile"
+        type: string
+        default: "dddqmmx/UniXNU-diting"
+      profile_ref:
+        description: "Commit of that repository whose ios-27.2.1-24B156 profile is used"
+        type: string
+        default: "54b7cd546edd1124323e92cfff363812d05beaa9"
+      yukino_ref:
+        description: "YukinoXNU branch or commit whose loader packs the UniXNU kernel"
+        type: string
+        default: "v234-macos26"
+      runner:
+        description: "GitHub macOS runner"
+        type: choice
+        options: ["macos-26-intel", "macos-15-intel", "macos-26"]
+        default: "macos-26-intel"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-unixnu-xnu-${{ github.ref }}-${{ inputs.runner || 'macos-26-intel' }}
+  cancel-in-progress: false
+
+jobs:
+  kernel:
+    name: Build UniXNU XNU kernel (ios-27.2.1-24B156)
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 360
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - name: Check out UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ inputs.unixnu_ref || '484b8a6c688ff05271750ee98a81ebfb4a422453' }}
+          path: UniXNU
+          submodules: recursive
+
+      - name: Check out the realme device repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.device_repository || 'aaabbk/UniXNU-realme-neo7' }}
+          ref: ${{ inputs.device_ref || 'main' }}
+          path: device
+
+      - name: Check out the iOS 27.2.1 OS profile
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.profile_repository || 'dddqmmx/UniXNU-diting' }}
+          ref: ${{ inputs.profile_ref || '54b7cd546edd1124323e92cfff363812d05beaa9' }}
+          path: profile-source
+          sparse-checkout: |
+            os-profiles/ios-27.2.1-24B156
+          sparse-checkout-cone-mode: false
+
+      - name: Apply the realme device fixes to UniXNU
+        run: |
+          set -eu
+          # Same inputs as UniXNU-realme-neo7/.github/workflows/package.yml:
+          # the arm64e ABI/reference exports and the Xcode 26 warning flag.
+          for patch in \
+            linux-arm64e-ios27-tooling.patch \
+            macos-xcode26-unknown-warning.patch \
+            realme-neo7-menu-zh-cn.patch \
+            realme-neo7-android-chainload.patch
+          do
+            git -C UniXNU apply "$GITHUB_WORKSPACE/device/.github/patches/$patch"
+          done
+          git -C UniXNU diff --stat
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Select Xcode
+        run: |
+          set -eu
+          XCODE_DEV=""
+          LATEST="$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$LATEST" ]; then
+            XCODE_DEV="$LATEST/Contents/Developer"
+          fi
+          if [ -z "$XCODE_DEV" ]; then
+            XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
+          fi
+          [ -n "$XCODE_DEV" ] || { echo "No Xcode installation found under /Applications" >&2; exit 1; }
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Cache the prebuilt LLVM toolchain
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: llvm-19.1.7-macOS-${{ runner.arch }}
+
+      - name: Install the prebuilt LLVM toolchain
+        run: |
+          set -eu
+          # Standalone LLVM 19.1.7 supplies llvm-objcopy/llvm-nm for the host
+          # and lld-link/llvm-lib/llvm-rc for the rest of the UniXNU pipeline.
+          # XNU itself is still compiled by the selected Xcode's Apple clang.
+          if [ ! -d "$RUNNER_TEMP/llvm" ]; then
+            ARCH="$(uname -m)"
+            if [ "$ARCH" = "arm64" ]; then
+              ASSET="LLVM-19.1.7-macOS-ARM64.tar.xz"
+            else
+              ASSET="LLVM-19.1.7-macOS-X64.tar.xz"
+            fi
+            curl -fL --retry 3 -o "$RUNNER_TEMP/llvm.tar.xz" \
+              "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/$ASSET"
+            mkdir -p "$RUNNER_TEMP/llvm"
+            python3 - "$RUNNER_TEMP/llvm.tar.xz" "$RUNNER_TEMP/llvm" <<'PY'
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "r:xz") as archive:
+              archive.extractall(sys.argv[2], filter="fully_trusted")
+          PY
+            rm -f "$RUNNER_TEMP/llvm.tar.xz"
+          fi
+          LLVM_DIR="$(dirname "$(dirname "$(find "$RUNNER_TEMP/llvm" -path '*/bin/clang' | head -1)")")"
+          test -x "$LLVM_DIR/bin/clang"
+          test -x "$LLVM_DIR/bin/llvm-objcopy"
+          LLVM_BIN="$LLVM_DIR/bin"
+          echo "LLVM_BIN=$LLVM_BIN" >> "$GITHUB_ENV"
+          "$LLVM_BIN/clang" --version | head -1
+
+      - name: Install dtc, unifdef, mtools and ipsw
+        run: |
+          set -eu
+          # dtc/unifdef have x86_64 Sonoma bottles; mtools has no macOS Intel
+          # bottle and is small enough to build. ipsw ships a prebuilt binary.
+          if ! brew install --force-bottle dtc unifdef; then
+            brew install dtc unifdef
+          fi
+          brew install mtools
+
+          ARCH="$(uname -m)"
+          if [ "$ARCH" = "arm64" ]; then
+            IPSW_ASSET="ipsw_3.1.763_macOS_arm64.tar.gz"
+          else
+            IPSW_ASSET="ipsw_3.1.763_macOS_x86_64.tar.gz"
+          fi
+          mkdir -p "$RUNNER_TEMP/ipsw"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/ipsw.tar.gz" \
+            "https://github.com/blacktop/ipsw/releases/download/v3.1.763/$IPSW_ASSET"
+          tar -xzf "$RUNNER_TEMP/ipsw.tar.gz" -C "$RUNNER_TEMP/ipsw"
+          test -x "$RUNNER_TEMP/ipsw/ipsw"
+          echo "$RUNNER_TEMP/ipsw" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/ipsw:$PATH"
+
+          UNIFDEF_BIN="$(brew --prefix unifdef)/bin"
+          if [ -d "$UNIFDEF_BIN" ]; then
+            echo "$UNIFDEF_BIN" >> "$GITHUB_PATH"
+            export PATH="$UNIFDEF_BIN:$PATH"
+          fi
+
+          mkdir -p "$RUNNER_TEMP/llvm-tools"
+          for tool in llvm-objcopy llvm-nm llvm-ar llvm-as llvm-objdump llvm-readobj \
+                      llvm-lib llvm-rc; do
+            if [ -x "$LLVM_BIN/$tool" ]; then
+              ln -sf "$LLVM_BIN/$tool" "$RUNNER_TEMP/llvm-tools/$tool"
+            fi
+          done
+          echo "$RUNNER_TEMP/llvm-tools" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+          for t in dtc fdtget fdtput mformat mcopy unifdef ipsw \
+                   hdiutil xcodebuild xcrun make git cmake ninja openssl; do
+            command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 1; }
+          done
+          test -x "$RUNNER_TEMP/llvm-tools/llvm-objcopy"
+          test -x "$RUNNER_TEMP/llvm-tools/llvm-nm"
+          dtc --version | head -1
+          ipsw version | head -1
+
+      - name: Verify the Xcode toolchain
+        run: |
+          set -eu
+          XCODE_DEV="${DEVELOPER_DIR:-$(xcode-select -p)}"
+          TOOLCHAIN="$XCODE_DEV/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+          test -x "$TOOLCHAIN/clang"
+          test -x "$TOOLCHAIN/clang++"
+          XNU_CC="$(DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos -find clang)"
+          XNU_CXX="$(DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos -find clang++)"
+          TOOLCHAIN_REAL="$(cd "$TOOLCHAIN" && pwd -P)"
+          XNU_CC_DIR_REAL="$(cd "$(dirname "$XNU_CC")" && pwd -P)"
+          XNU_CXX_DIR_REAL="$(cd "$(dirname "$XNU_CXX")" && pwd -P)"
+          [ "$XNU_CC_DIR_REAL" = "$TOOLCHAIN_REAL" ] || {
+            echo "unexpected XNU clang: $XNU_CC" >&2
+            exit 1
+          }
+          [ "$XNU_CXX_DIR_REAL" = "$TOOLCHAIN_REAL" ] || {
+            echo "unexpected XNU clang++: $XNU_CXX" >&2
+            exit 1
+          }
+          "$TOOLCHAIN/clang" --version | head -1
+
+      - name: Install the iOS 27.2.1 profile and realme kernel override
+        run: |
+          set -eu
+          test -f profile-source/os-profiles/ios-27.2.1-24B156/profile.toml
+          rm -rf UniXNU/profiles/os/ios-27.2.1-24B156
+          cp -a profile-source/os-profiles/ios-27.2.1-24B156 UniXNU/profiles/os/
+          # The realme post-series hooks the boot-progress area that this
+          # patch introduces. The diting profile omits it because diting has
+          # its own diagnostics; the realme 24A446 profile applies it before
+          # the Darwin26 additions, so do the same for this profile.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          series = Path("UniXNU/profiles/os/ios-27.2.1-24B156/patches/xnu/series")
+          extra = "arch:../../../patches/xnu-12377/zzz-boot-progress.patch\n"
+          text = series.read_text()
+          if extra not in text:
+              series.write_text(extra + text)
+          PY
+
+          # The profile is the existing diting iOS 27.2.1 profile. Its prelink
+          # command requests options this UniXNU/XnuPrelink revision does not
+          # ship yet (--fileset-no-reference-order), and the device's old
+          # regression policy is tied to the 24A446 kernelcache. Keep the
+          # profile's kernelcache donor, roots, slide and AMFI initializer,
+          # relax only the unsupported matching mode, and use the realme
+          # config fragments for this one OS profile.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          Path("device/board.toml").open("a").write("""\n[os_overrides."ios-27.2.1-24B156"]
+          remove = ["kernel.prelink.regression_policy"]
+
+          [os_overrides."ios-27.2.1-24B156".kernel]
+          config_fragments = ["arch:configs/common.config", "soc:configs/mt6989.config", "os:configs/ios.config"]
+
+          [os_overrides."ios-27.2.1-24B156".kernel.prelink]
+          extra_args = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
+          """)
+          PY
+
+          cd UniXNU
+          ./unixnu fetch -D ../device --os ios-27.2.1-24B156 2>&1 | tee ../kernel-fetch.log
+          ./unixnu status --json -D ../device --os ios-27.2.1-24B156 > ../unixnu-status.json
+          python3 - ../unixnu-status.json <<'PY'
+          import json, sys
+          status = json.load(open(sys.argv[1]))
+          prelink = status["board"]["kernel"]["prelink"]
+          assert "regression_policy" not in prelink, prelink
+          assert prelink["extra_args"][-1] == "--allow-missing", prelink
+          roots = prelink["roots"]
+          assert "com.apple.filesystems.apfs" in roots
+          assert "com.apple.driver.AppleMobileFileIntegrity" in roots
+          print("status: profile", status.get("profiles", {}).get("os"))
+          print("status: prelink roots", len(roots), "early_security_init", prelink["early_security_init"])
+          for fragment in status["board"]["kernel"]["config_fragments"]:
+              print("status: config fragment", fragment)
+          PY
+
+      - name: Build and prelink the XNU kernel
+        run: |
+          set -eu
+          cd UniXNU
+          ./unixnu defconfig realme-neo7_defconfig -D ../device --os ios-27.2.1-24B156 2>&1 | tee ../kernel-defconfig.log
+          ./unixnu build kernel -D ../device --os ios-27.2.1-24B156 -j"$(sysctl -n hw.ncpu)" 2>&1 | tee ../kernel-build.log
+
+      - name: Stage the kernel and its receipt
+        run: |
+          set -eu
+          OUT="$(find UniXNU/out/realme-neo7/ios-27.2.1-24B156 -mindepth 2 -maxdepth 2 -type d -name realme-neo7 -print -quit)"
+          test -n "$OUT" || { echo "kernel output directory missing" >&2; exit 1; }
+          test -f "$OUT/kernel/kernel.macho" || { echo "kernel.macho missing" >&2; exit 1; }
+          mkdir -p dist
+          cp "$OUT/kernel/kernel.macho" "$OUT/kernel/kernel.json" dist/
+          echo "$OUT" > dist/kernel-output.txt
+
+          python3 - "$OUT/kernel/kernel.macho" dist <<'PY'
+          import hashlib, pathlib, struct, sys
+
+          kernel = pathlib.Path(sys.argv[1])
+          dist = pathlib.Path(sys.argv[2])
+          data = kernel.read_bytes()
+          magic, cputype, subtype, filetype = struct.unpack_from("<4I", data, 0)
+          assert magic == 0xfeedfacf, hex(magic)
+          assert cputype == 0x0100000c, hex(cputype)
+          assert (subtype & 0x00ffffff) == 2, hex(subtype)
+          assert filetype == 12, filetype       # MH_FILESET, a kernel collection
+          print(f"kernel: {len(data)} bytes sha256={hashlib.sha256(data).hexdigest()}")
+          print(f"kernel: MH_FILESET arm64e subtype={subtype:#x}")
+          PY
+
+          python3 - device/board.toml > dist/kernel.args <<'PY'
+          import sys, tomllib
+
+          board = tomllib.load(open(sys.argv[1], "rb"))
+          args = board["payload"]["kernel_args"]
+          if not isinstance(args, list) or not all(isinstance(a, str) and a for a in args):
+              raise SystemExit("board payload.kernel_args must be a string list")
+          print(" ".join(args))
+          PY
+          test "$(wc -c < dist/kernel.args | tr -d ' ')" -lt 1023
+
+          {
+            echo "unixnu_ref=${INPUT_UNIXNU_REF}"
+            echo "device_repository=${INPUT_DEVICE_REPOSITORY}"
+            echo "device_ref=${INPUT_DEVICE_REF}"
+            echo "profile_repository=${INPUT_PROFILE_REPOSITORY}"
+            echo "profile_ref=${INPUT_PROFILE_REF}"
+            echo "yukino_ref=${INPUT_YUKINO_REF}"
+            echo "os_profile=ios-27.2.1-24B156"
+            echo "kernel_args=$(cat dist/kernel.args)"
+          } > dist/build-info.txt
+          (cd dist && sha256sum kernel.macho kernel.json kernel.args > SHA256SUMS)
+          cat dist/SHA256SUMS
+        env:
+          INPUT_UNIXNU_REF: ${{ inputs.unixnu_ref }}
+          INPUT_DEVICE_REPOSITORY: ${{ inputs.device_repository }}
+          INPUT_DEVICE_REF: ${{ inputs.device_ref }}
+          INPUT_PROFILE_REPOSITORY: ${{ inputs.profile_repository }}
+          INPUT_PROFILE_REF: ${{ inputs.profile_ref }}
+          INPUT_YUKINO_REF: ${{ inputs.yukino_ref }}
+
+      - name: Upload the UniXNU XNU kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: unixnu-xnu-kernel-ios-27.2.1
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload kernel build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unixnu-xnu-kernel-failure
+          path: |
+            kernel-fetch.log
+            kernel-defconfig.log
+            kernel-build.log
+            unixnu-status.json
+            UniXNU/out/realme-neo7/ios-27.2.1-24B156/**/kernel/*.json
+            UniXNU/out/realme-neo7/ios-27.2.1-24B156/**/logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  image:
+    name: Build YukinoXNU loader boot image with the UniXNU kernel
+    needs: kernel
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 120
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      # The loader was built for the xnu-12377 / arm64e boot-args shape.
+      YUKINO_XNU_SOURCE: "12377"
+      YUKINO_XNU_ARCH: "arm64e"
+    steps:
+      - name: Check out YukinoXNU
+        uses: actions/checkout@v4
+        with:
+          repository: aaabbk/YukinoXNU
+          ref: ${{ inputs.yukino_ref || 'v234-macos26' }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache the pinned Arm GNU toolchain
+        uses: actions/cache@v4
+        with:
+          path: build/tools/arm-gnu-toolchain-13.3.rel1-*
+          key: arm-gnu-13.3-rel1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Download the UniXNU XNU kernel
+        uses: actions/download-artifact@v4
+        with:
+          name: unixnu-xnu-kernel-ios-27.2.1
+          path: kernel-artifact
+
+      - name: Show the kernel receipt
+        run: |
+          set -eu
+          cat kernel-artifact/kernel.args
+          echo
+          cat kernel-artifact/build-info.txt
+          (cd kernel-artifact && sha256sum -c SHA256SUMS)
+
+      - name: Build the YukinoXNU loader
+        run: |
+          set -eu
+          # The kernel rides in the loader's boot-image trailer, not in the
+          # loader's embedded payload: the prelinked collection is tens of
+          # megabytes and XNU_COLLECTION implements this trailer path.
+          jobs="$(sysctl -n hw.ncpu)"
+          ./build.sh RE6022L1 debug -j"$jobs" --xnu-bootstrap \
+            --set XNU_COLLECTION=1 --target all 2>&1 | tee loader-build.log
+
+      - name: Build the collection container, trailer and boot image
+        run: |
+          set -eu
+          lk="$(find out/RE6022L1 -mindepth 2 -maxdepth 2 -name lk.bin -print -quit)"
+          test -n "$lk" || { echo "lk.bin missing" >&2; exit 1; }
+          echo "loader: $lk"
+          mkdir -p out/RE6022L1/dist
+          dist=out/RE6022L1/dist
+
+          python3 build/pack-xnu.py \
+            --kernel kernel-artifact/kernel.macho \
+            --command-line "$(cat kernel-artifact/kernel.args)" \
+            --output "$dist/container.bin" \
+            --report "$dist/container.json"
+
+          python3 build/augment-payload.py \
+            --lk "$lk" \
+            --collection "$dist/container.bin" \
+            --output "$dist/lk-aug.bin" \
+            --report "$dist/augment.json"
+
+          python3 build/pack-boot-v4.py \
+            --header inputs/realme-RE6022L1/boot.header \
+            --vendor-boot inputs/realme-RE6022L1/vendor_boot.img \
+            --kernel "$dist/lk-aug.bin" \
+            --partition-size 67108864 --pad \
+            --output "out/RE6022L1-lk-boot-v4-unixnu.img" \
+            --report "out/RE6022L1-lk-boot-v4-unixnu.json"
+
+          cp "$lk" "$dist/lk.bin"
+          cp kernel-artifact/kernel.macho kernel-artifact/kernel.args kernel-artifact/build-info.txt "$dist/"
+          cp out/RE6022L1-lk-boot-v4-unixnu.img out/RE6022L1-lk-boot-v4-unixnu.json "$dist/"
+
+          python3 - "$dist" <<'PY'
+          import hashlib, json, pathlib, struct, sys
+
+          dist = pathlib.Path(sys.argv[1])
+          image = dist / "RE6022L1-lk-boot-v4-unixnu.img"
+          report = json.load(open(dist / "RE6022L1-lk-boot-v4-unixnu.json"))
+          assert image.stat().st_size == 67108864, image.stat().st_size
+          data = image.read_bytes()
+          assert data[:8] == b"ANDROID!", data[:8]
+          assert report["header_version"] == 4, report["header_version"]
+          assert report["partition_size"] == 67108864
+          assert report["kernel_compression"] == "lz4"
+          assert report["ramdisk"] == "none"
+          assert hashlib.sha256(data).hexdigest() == report["sha256"]
+
+          container = dist / "container.bin"
+          raw = container.read_bytes()
+          magic, version, header, total = struct.unpack_from("<8sIIQ", raw, 0)
+          assert (magic, version, header, total) == (b"YUKXNU01", 1, 96, len(raw))
+          augment = json.load(open(dist / "augment.json"))
+          lk = (dist / "lk.bin").read_bytes()
+          augmented = (dist / "lk-aug.bin").read_bytes()
+          assert augment["lk_bytes"] == len(lk)
+          assert augment["image_bytes"] == len(augmented)
+          assert augment["collection_raw"] == len(raw)
+          assert augmented[len(lk):len(lk) + 8] == b"YKCOL001"
+          print("image:", image.name, len(data), hashlib.sha256(data).hexdigest())
+          print("collection container:", len(raw), hashlib.sha256(raw).hexdigest())
+          print("augment report:", {k: augment[k] for k in
+                                    ("lk_bytes", "trailer_bytes", "image_bytes",
+                                     "collection_raw", "collection_lzma")})
+          PY
+
+          (cd "$dist" && sha256sum RE6022L1-lk-boot-v4-unixnu.img RE6022L1-lk-boot-v4-unixnu.json container.bin container.json lk-aug.bin lk.bin kernel.macho kernel.args build-info.txt > SHA256SUMS)
+          cat "$dist/SHA256SUMS"
+
+      - name: Upload the boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: RE6022L1-xnu-unixnu
+          path: out/RE6022L1/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload image build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RE6022L1-xnu-unixnu-failure
+          path: |
+            loader-build.log
+            out/RE6022L1/**/logs/
+            out/RE6022L1/**/augment.json
+            out/RE6022L1/**/container.json
+            out/RE6022L1/**/lk.bin
+          if-no-files-found: ignore
+          retention-days: 7
