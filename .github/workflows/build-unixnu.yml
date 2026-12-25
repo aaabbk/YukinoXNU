@@ -323,6 +323,13 @@ jobs:
           args = board["payload"]["kernel_args"]
           if not isinstance(args, list) or not all(isinstance(a, str) and a for a in args):
               raise SystemExit("board payload.kernel_args must be a string list")
+          # The v234 realme loader declares profile.single_cpu=1 and
+          # application/xnu/prepare.c refuses a payload unless it has exactly
+          # one cpus=1 word. board.toml's payload.kernel_args does not carry
+          # it because lk.mk only appends cpus=$(XNU_CPU_COUNT) in its own
+          # xnu-ufs-payload target; this workflow packs the kernel directly.
+          args = [a for a in args if not a.startswith("cpus=")]
+          args.append("cpus=1")
           print(" ".join(args))
           PY
           test "$(wc -c < dist/kernel.args | tr -d ' ')" -lt 1023
@@ -411,6 +418,12 @@ jobs:
           echo
           cat kernel-artifact/build-info.txt
           (cd kernel-artifact && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          from pathlib import Path
+          words = Path("kernel-artifact/kernel.args").read_text().split()
+          assert words.count("cpus=1") == 1, words
+          assert not any(word.startswith("cpus=") and word != "cpus=1" for word in words), words
+          PY
 
       - name: Build the YukinoXNU loader
         run: |
