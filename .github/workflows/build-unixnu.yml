@@ -136,19 +136,22 @@ jobs:
           DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Cache the prebuilt LLVM toolchain
-        uses: actions/cache@v4
+      - name: Restore the prebuilt LLVM toolchain from Actions cache
+        id: llvm-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/llvm
           key: llvm-19.1.7-macOS-${{ runner.arch }}
 
-      - name: Install the prebuilt LLVM toolchain
+      - name: Install the prebuilt LLVM toolchain on cache miss
+        env:
+          LLVM_CACHE_HIT: ${{ steps.llvm-cache.outputs.cache-hit }}
         run: |
           set -eu
           # Standalone LLVM 19.1.7 supplies llvm-objcopy/llvm-nm for the host
           # and lld-link/llvm-lib/llvm-rc for the rest of the UniXNU pipeline.
           # XNU itself is still compiled by the selected Xcode's Apple clang.
-          if [ ! -d "$RUNNER_TEMP/llvm" ]; then
+          if [ "$LLVM_CACHE_HIT" != "true" ]; then
             ARCH="$(uname -m)"
             if [ "$ARCH" = "arm64" ]; then
               ASSET="LLVM-19.1.7-macOS-ARM64.tar.xz"
@@ -173,6 +176,13 @@ jobs:
           LLVM_BIN="$LLVM_DIR/bin"
           echo "LLVM_BIN=$LLVM_BIN" >> "$GITHUB_ENV"
           "$LLVM_BIN/clang" --version | head -1
+
+      - name: Save the LLVM toolchain to Actions cache
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: llvm-19.1.7-macOS-${{ runner.arch }}
 
       - name: Install dtc, unifdef, mtools and ipsw
         run: |
