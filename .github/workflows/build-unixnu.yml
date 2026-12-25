@@ -29,6 +29,10 @@ on:
         description: "Commit of that repository whose ios-27.2.1-24B156 profile is used"
         type: string
         default: "54b7cd546edd1124323e92cfff363812d05beaa9"
+      yukino_ref:
+        description: "YukinoXNU branch or commit whose loader packs the UniXNU kernel"
+        type: string
+        default: "v234-macos26"
       runner:
         description: "GitHub macOS runner"
         type: choice
@@ -329,6 +333,7 @@ jobs:
             echo "device_ref=${INPUT_DEVICE_REF}"
             echo "profile_repository=${INPUT_PROFILE_REPOSITORY}"
             echo "profile_ref=${INPUT_PROFILE_REF}"
+            echo "yukino_ref=${INPUT_YUKINO_REF}"
             echo "os_profile=ios-27.2.1-24B156"
             echo "kernel_args=$(cat dist/kernel.args)"
           } > dist/build-info.txt
@@ -340,6 +345,7 @@ jobs:
           INPUT_DEVICE_REF: ${{ inputs.device_ref }}
           INPUT_PROFILE_REPOSITORY: ${{ inputs.profile_repository }}
           INPUT_PROFILE_REF: ${{ inputs.profile_ref }}
+          INPUT_YUKINO_REF: ${{ inputs.yukino_ref }}
 
       - name: Upload the UniXNU XNU kernel
         uses: actions/upload-artifact@v4
@@ -377,6 +383,9 @@ jobs:
     steps:
       - name: Check out YukinoXNU
         uses: actions/checkout@v4
+        with:
+          repository: aaabbk/YukinoXNU
+          ref: ${{ inputs.yukino_ref || 'v234-macos26' }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
