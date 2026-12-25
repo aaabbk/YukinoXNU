@@ -255,6 +255,26 @@ jobs:
           }
           "$TOOLCHAIN/clang" --version | head -1
 
+      # Pinned XnuPrelink cannot place the native __DATA_CONST against the D83
+      # collection (free prefix 0x11b578 < native 0x138000). Keep the 24B156
+      # iPhone18,2 donor while the target identity/root are D83; pin its hash.
+      - name: Fetch the 24B156 iPhone18,2 prelink donor kernelcache
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/kc-donor"
+          mkdir -p "$RUNNER_TEMP/kc-donor"
+          ipsw extract --kernel --remote \
+            "https://updates.cdn-apple.com/2026FallFCS/5cf23110-0e1e-4f62-aef3-746ff41c71f4/iPhone18,2_27.2.1_24B156_Restore.ipsw" \
+            -o "$RUNNER_TEMP/kc-donor" 2>&1 | tee "$RUNNER_TEMP/kc-donor-extract.log"
+          donor="$(find "$RUNNER_TEMP/kc-donor" -type f -name 'kernelcache.release.*' | head -n 1)"
+          test -n "$donor"
+          test "$(find "$RUNNER_TEMP/kc-donor" -type f -name 'kernelcache.release.*' | wc -l | tr -d ' ')" = 1
+          digest="$(shasum -a 256 "$donor" | awk '{print $1}')"
+          test "$digest" = "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
+          cp "$donor" "$RUNNER_TEMP/kernelcache.donor"
+          echo "prelink donor: $donor"
+          echo "prelink donor sha256: $digest"
+
       - name: Install the iOS 27.2.1 profile
         run: |
           set -euo pipefail
@@ -305,9 +325,9 @@ jobs:
           assert "regression_policy" not in prelink, prelink
           assert prelink["extra_args"][-1] == "--allow-missing", prelink
           assert prelink["kernelcache_sha256"] == (
-              "0e72702415481c9b9c7b0a8c4fffe440790cc8e00abf2ce3b47b71723d284d10"), prelink
+              "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"), prelink
           assert prelink["early_security_init"] == (
-              "com.apple.driver.AppleMobileFileIntegrity=0xfffffff00919c840"), prelink
+              "com.apple.driver.AppleMobileFileIntegrity=0xfffffe000927b430"), prelink
           payload_adt = status["board"]["payload"]["adt"]
           assert payload_adt["chip_id"] == "8130", payload_adt
           assert payload_adt["root_match_volume_uuid"] == (
@@ -322,8 +342,13 @@ jobs:
           PY
 
       - name: Build and prelink the XNU kernel
+        env:
+          # The target profile's IPSW is D83; this explicit 24B156 donor is the
+          # only input the pinned XnuPrelink can lay out (see the fetch step).
+          UNIXNU_KERNELCACHE: ${{ runner.temp }}/kernelcache.donor
         run: |
           set -euo pipefail
+          test -s "$UNIXNU_KERNELCACHE"
           cd UniXNU
           ./unixnu defconfig realme-neo7_defconfig -D ../device --os ios-27.2.1-24B156 2>&1 | tee ../kernel-defconfig.log
           ./unixnu build kernel -D ../device --os ios-27.2.1-24B156 -j"$(sysctl -n hw.ncpu)" 2>&1 | tee ../kernel-build.log
@@ -396,6 +421,8 @@ jobs:
             echo "yukino_ref=${LOADER_REF}"
             echo "os_profile=ios-27.2.1-24B156"
             echo "diagnostic_only=true"
+            echo "kernelcache_donor=iPhone18,2_27.2.1_24B156_Restore.ipsw"
+            echo "kernelcache_donor_sha256=f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
             echo "kernel_args=$(cat dist/kernel.args)"
           } > dist/build-info.txt
           (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
