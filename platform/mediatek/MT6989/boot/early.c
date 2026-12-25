@@ -515,8 +515,9 @@ void lk_platform_hardware_layout(struct lk_hardware_layout *layout)
      * Two controllers, two channels each, CONA at offset zero of every channel
      * window; that is exactly what application/cpu/hardware.c expects and what
      * the shared lk_emi_v2_capacity() decodes. The CPU kind stays unknown: DSU
-     * identification is not needed for the RAM inventory, and the SMP map is
-     * still unverified, so nothing here may promise secondary CPUs.
+     * identification is not needed for the RAM inventory. SMP uses the
+     * eight DT CPU reg values in lk_platform_smp_config(), not a guessed
+     * DSU version.
      */
     *layout = (struct lk_hardware_layout){
         .dram_kind = LK_HW_DRAM_MTK_EMI_V2,
@@ -530,10 +531,25 @@ void lk_platform_hardware_layout(struct lk_hardware_layout *layout)
 
 int lk_platform_smp_config(lk_u32 hardware_pes, struct lk_smp_config *config)
 {
-    (void)hardware_pes;
-    (void)config;
-    /* PSCI affinity map for MT6989 is not verified; stay single-CPU. */
-    return -1;
+    /* MT6989 DT (live.dts / vendor mt6989.dts) has eight PSCI CPU nodes:
+     * cpu0..cpu3 at 0x000..0x300, cpu4..cpu6 at 0x400..0x600 and cpu7 at
+     * 0x700. They are the MPIDR affinity values passed to PSCI CPU_ON.
+     */
+    static const lk_u64 affinity[8] = {
+        0x000, 0x100, 0x200, 0x300, 0x400, 0x500, 0x600, 0x700,
+    };
+    if (!config) return -1;
+    /* Hardware inventory is not available yet on this SoC (cpu_kind is
+     * unknown); accept zero and reject a conflicting known count. */
+    if (hardware_pes && hardware_pes != 8) return -1;
+    *config = (struct lk_smp_config){
+        .conduit = LK_PSCI_SMC,
+        .count = 8,
+        .main_parts = {0, 0},
+    };
+    for (lk_u32 i = 0; i < 8; ++i)
+        config->affinity[i] = affinity[i];
+    return 0;
 }
 
 void lk_platform_xnu_profile(struct lk_xnu_profile *profile)
@@ -544,10 +560,10 @@ void lk_platform_xnu_profile(struct lk_xnu_profile *profile)
     profile->compatible = "mediatek,mt6989";
     profile->resources = mt6989_xnu_resources;
 #ifdef LK_XNU_BOOTSTRAP
-    /* First bring-up runs on one CPU: the MT6989 PSCI affinity map is not
-     * verified yet (lk_platform_smp_config refuses above), so declaring SMP
-     * would promise secondaries that nobody can start. The single-CPU handoff
-     * still makes LK confirm every other PE is OFF before the jump.
+    /* The loader now brings up all eight PEs through the PSCI affinity map
+     * above and retires the secondaries before the kernel. Keep the XNU
+     * handoff single-CPU for now: the ADT emits only the boot CPU and the
+     * payload still carries cpus=1.
      */
     profile->single_cpu = 1;
     profile->psci_method = LK_PSCI_SMC;

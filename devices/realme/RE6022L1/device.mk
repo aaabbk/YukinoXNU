@@ -19,9 +19,9 @@ PLATFORM_INCLUDES += devices/realme/RE6022L1/include
 DIAGNOSTIC ?= ramoops-display
 DEVICE_DIAGNOSTICS := ramoops ramoops-display
 XNU_NATIVE_SUPPORTED := 1
-# One CPU until the MT6989 PSCI affinity map is verified (lk_platform_smp_config
-# refuses, so the profile declares a single-CPU handoff). Raising this without
-# the map would promise secondaries that cannot be started.
+# The loader brings up the eight MT6989 CPUs through PSCI. The XNU handoff
+# intentionally remains single-CPU for now (the ADT emits only the boot CPU
+# and the payload passes cpus=1); raising this is a separate XNU/ADT step.
 XNU_CPU_COUNT := 1
 # First entry only: enough to bring the kernel, console, timer and GIC up and
 # to halt on a panic. The corot userland flags (ios-userland, root-rw, launchd,
