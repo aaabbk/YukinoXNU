@@ -5,7 +5,11 @@
 #include <lk/memory.h>
 #include <lk/xnu_trace.h>
 #include <lk/log.h>
+#ifdef LK_UNIXNU_D83
+#include <lk/ios_identity_d83.h>
+#else
 #include <lk/ios_identity.h>
+#endif
 
 _Static_assert(sizeof(struct lk_xnu_boot_args) <= LK_XNU_ADT_OFFSET, "boot_args before ADT");
 _Static_assert(LK_XNU_TRACE_OFFSET >= sizeof(struct lk_xnu_boot_args) &&
@@ -24,6 +28,15 @@ static void put64(unsigned char *p, lk_u64 v)
 
 static int platform_compatible(struct lk_adt_writer *w, const char *primary)
 {
+#ifdef LK_UNIXNU_D83
+    /* OS identity first, followed by the board DTS compatible list. */
+    static const char compatible[] = "D83AP\0realme,RE6022L1\0mediatek,mt6989";
+    const lk_u32 cells = 2;
+    (void)primary;
+    return lk_adt_property(w, "compatible", compatible, sizeof(compatible)) ||
+           lk_adt_property(w, "#address-cells", &cells, 4) ||
+           lk_adt_property(w, "#size-cells", &cells, 4);
+#else
     char names[128]; lk_u32 n = 0;
     const char generic[] = "yukino,arm64";
     if (!primary) return -1;
@@ -34,6 +47,7 @@ static int platform_compatible(struct lk_adt_writer *w, const char *primary)
     names[n++] = 0;
     memcpy(names + n, generic, sizeof(generic));
     return lk_adt_property(w, "compatible", names, n + sizeof(generic));
+#endif
 }
 
 static int argument(const char *command,const char *wanted)
@@ -51,6 +65,24 @@ static int argument(const char *command,const char *wanted)
 }
 static int ios_mode(const char *command){return argument(command,"yukino-ios-userland=1");}
 
+#ifdef LK_UNIXNU_D83
+/* Match the first enabled CPU in mt6989.dtsi. The loader's secondary
+ * self-test never contributes additional CPU nubs to this profile. */
+static int boot_cpu(struct lk_adt_writer *w, const struct lk_xnu_environment *env)
+{
+    const lk_u32 affinity = 0, cluster = 'E';
+    if (env->boot_affinity != affinity || env->counter_frequency != 13000000U) return -1;
+    return lk_adt_begin(w, "cpus") || lk_adt_begin(w, "cpu0") ||
+           lk_adt_string(w, "device_type", "cpu") ||
+           lk_adt_string(w, "compatible", "arm,cortex-a720") ||
+           lk_adt_property(w, "reg", &affinity, 4) ||
+           lk_adt_property(w, "cluster-type", &cluster, 4) ||
+           lk_adt_property(w, "timebase-frequency", &env->counter_frequency, 4) ||
+           lk_adt_string(w, "state", "running") || lk_adt_end(w) || lk_adt_end(w) ||
+           lk_adt_begin(w, "psci") || lk_adt_string(w, "compatible", "arm,psci-1.0") ||
+           lk_adt_string(w, "method", "smc") || lk_adt_end(w);
+}
+#else
 /* One /cpus child. XNU's generic ARM64 platform reads timebase-frequency from
  * the node whose state is "running", and ml_parse_cpu_topology() takes phys_id
  * from "reg", so all four properties are load bearing. */
@@ -71,6 +103,8 @@ static int cpu_entry(struct lk_adt_writer *w, const char *name, lk_u32 core, lk_
                  lk_adt_end(w);
     return failed ? -1 : 0;
 }
+
+#endif
 
 /* IODTNVRAM::initImageFormat() reads the volatile CHRP bank out of /chosen
  * (nvram-bank-size, nvram-bank-count, nvram-current-bank, nvram-proxy-data)
@@ -129,14 +163,23 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
     struct lk_adt_writer w;
     int ios=ios_mode(command);
     int development=ios && argument(command,"yukino-desktop=1");
+#ifdef LK_UNIXNU_D83
+    /* The UniXNU command line has no legacy yukino-ios-userland switch.
+     * Select identity independently of desktop, storage and display policy. */
+    const int ios_identity = 1;
+    if (!profile->single_cpu || profile->psci_method != LK_PSCI_SMC ||
+        profile->sparse_memory || env->root_partition) return -1;
+#else
+    const int ios_identity = ios;
+#endif
     lk_u32 method=profile->psci_method ? (lk_u32)profile->psci_method:LK_PSCI_SMC;
     lk_u32 security_domain=1, platform_code_only=1;
     lk_u32 production=0, security=1;
     lk_u32 kernel_ctrr=0;
     if (lk_adt_init(&w, (void *)(lk_uptr)boot->adt, LK_ADT_MAX_SIZE) ||
-        lk_adt_begin(&w, "device-tree") || lk_adt_string(&w, "model", ios ? lk_ios_product:profile->model) ||
-        platform_compatible(&w, ios ? lk_ios_board:profile->compatible) ||
-        (ios && lk_adt_string(&w,"target-type",lk_ios_target)) ||
+        lk_adt_begin(&w, "device-tree") || lk_adt_string(&w, "model", ios_identity ? lk_ios_product:profile->model) ||
+        platform_compatible(&w, ios_identity ? lk_ios_board:profile->compatible) ||
+        (ios_identity && lk_adt_string(&w,"target-type",lk_ios_target)) ||
         (development && lk_adt_string(&w,"serial-number",lk_ios_development_serial)) ||
         lk_adt_begin(&w, "chosen") || lk_adt_string(&w, "boot-args", command) ||
         lk_adt_string(&w, "firmware-version", "YukinoXNU") ||
@@ -160,6 +203,10 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
         lk_adt_property(&w,"effective-production-status-ap",&production,4) ||
         lk_adt_property(&w,"certificate-security-mode",&security,4) ||
         lk_adt_property(&w,"effective-security-mode-sep",&security,4) ||
+#ifdef LK_UNIXNU_D83
+        lk_adt_property(&w, "board-id", &lk_ios_board_id, 4) ||
+        lk_adt_string(&w, "root-matching", lk_ios_root_matching) ||
+#endif
         lk_adt_property(&w,"chip-id",&lk_ios_chip_id,4) ||
         lk_adt_property(&w,"unique-chip-id",&lk_ios_development_id,8) ||
         nvram_properties(&w)) return -1;
@@ -214,13 +261,15 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
      * by the native platform. Advertise that limitation to root-domain policy
      * before it attempts to quiesce CPUs after display idle. Display blanking
      * and ordinary per-CPU idle remain independent of system suspend. */
-    lk_u32 sleep_disabled=1, vmm_present=1, max_vnodes=66560;
+    lk_u32 sleep_disabled=1, vmm_present=1;
+#ifdef LK_UNIXNU_D83
+    const lk_u32 max_vnodes = 78848; /* resolved 24B156 adt.defaults */
+#else
+    const lk_u32 max_vnodes = 66560;
+#endif
     if(lk_adt_begin(&w,"defaults") ||
        lk_adt_property(&w,"sleep-disabled",&sleep_disabled,4) ||
-       /* No Apple PMGR exists on this SoC; fuxi's board.toml sets vmm-present
-        * so AMFI skips its PMGRAON BPR latch instead of panicking "No PMGR?".
-        * unix_startup.c clips vnodes to the xsmall 1024 default otherwise, so
-        * carry fuxi's kern.maxvnodes as well. */
+       /* Keep the selected OS profile's platform defaults. */
        lk_adt_property(&w,"vmm-present",&vmm_present,4) ||
        lk_adt_property(&w,"kern.maxvnodes",&max_vnodes,4))return -1;
     if(ios){
@@ -257,6 +306,9 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
         if(!count || lk_adt_begin(&w,"yukino-memory") ||
            lk_adt_property(&w,"usable-ranges",extents,count*16) || lk_adt_end(&w))return -1;
     }
+#ifdef LK_UNIXNU_D83
+    if (boot_cpu(&w, env)) return -1;
+#else
     /* XNU's generic ARM64 platform requires /cpus even for a single core:
      * pe_identify_machine() takes timebase-frequency from the child whose
      * state is "running", and ml_parse_cpu_topology() walks /cpus to build the
@@ -287,10 +339,11 @@ static int tree(struct lk_xnu_boot *boot, const struct lk_xnu_image *image,
                       env->counter_frequency, 1)) return -1;
     }
     if (lk_adt_end(&w)) return -1;
+#endif
     if (profile->resources) {
         struct lk_xnu_io io = {0};
         if (profile->resources(env->tree, &io))return -1;
-        if(ios_mode(command)){io.framebuffer=env->framebuffer;io.display_dpi=env->display_dpi;}
+        if(ios){io.framebuffer=env->framebuffer;io.display_dpi=env->display_dpi;}
         if(lk_xnu_write_io(&w,&io))return -1;
     }
     if (profile->describe && profile->describe(&w, env)) return -1;

@@ -48,7 +48,14 @@ static struct lk_xnu_boot xnu_boot;
 static struct lk_memu boot_menu;
 static struct lk_memu_entry boot_entries[3];
 static struct lk_memu_entry advanced_entries[6];
-#if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
+#if defined(LK_UNIXNU_D83) && (defined(LK_XNU_ROOT_PARTITION) || LK_XNU_LOG_OFFSET || LK_XNU_LOG_BYTES)
+#error "UniXNU D83 must not expose the legacy UFS root or log window"
+#endif
+
+/* The private trace sidecar is consumed only by the Yukino kernel.
+ * UniXNU uses its boot-progress and realme ramoops patches instead. */
+#if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG) && !defined(LK_UNIXNU_D83)
+#define LK_XNU_EARLY_TRACE
 /* The capsule cannot use the loader's note helper: only the core image is
  * mapped after the handoff. It can, however, write the pstore slot directly
  * while the MMU is still off, because then every address is physical and the
@@ -1068,7 +1075,7 @@ static void xnu_prepare_now(void)
                 lk_debug_event("hardware.dram.fdt", total);
             }
         }
-#if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
+#ifdef LK_XNU_EARLY_TRACE
         const struct lk_xnu_trace_config trace = {
             .callback = (lk_uptr)xnu_early_trace,
             .code = {(lk_uptr)__image_start, (lk_uptr)__core_end - (lk_uptr)__image_start},
@@ -1087,7 +1094,7 @@ static void xnu_prepare_now(void)
             .counter_frequency = counter_frequency, .tree = &boot_tree,
             .random_seed = seed_status ? 0 : seed,
             .framebuffer = lk_boot_status.framebuffer_status == 1 ? &framebuffer_console.framebuffer : 0,
-#if defined(LK_XNU_BOOTSTRAP) && defined(LK_DEBUG)
+#ifdef LK_XNU_EARLY_TRACE
             .trace = &trace,
 #endif
         };

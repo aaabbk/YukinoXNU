@@ -140,14 +140,35 @@ static void identity_bus_test(void)
 
 static void apple_tree(struct lk_xnu_io io)
 {
-    unsigned char data[2048]; struct lk_adt_writer w; lk_u32 size, length; const void *value;
+    unsigned char data[2048]; struct lk_adt_writer w; lk_u32 size, length;
+    const void *value;
+#ifdef LK_UNIXNU_D83
+    const void *intc_reg, *gic_reg;
+#endif
     assert(!lk_adt_init(&w, data, sizeof(data)) && !lk_adt_begin(&w, "device-tree"));
     assert(!lk_xnu_write_io(&w, &io) && !lk_adt_end(&w) && !lk_adt_finish(&w, &size));
     assert(!lk_adt_lookup(data, size, "/arm-io", "ranges", &value, &length) && length == 24);
     assert(lk_read_le64(value) == 0 && lk_read_le64((const unsigned char *)value + 8) == io.soc.base);
+#ifdef LK_UNIXNU_D83
+    assert(!lk_adt_lookup(data, size, "/arm-io/intc", "reg", &value, &length) && length == 32);
+    intc_reg = value;
+    assert(lk_read_le64(value) == io.gicd.base - io.soc.base);
+    assert(lk_read_le64((const unsigned char *)value + 16) == io.gicr.base - io.soc.base);
+    assert(!lk_adt_lookup(data, size, "/arm-io/intc", "compatible", &value, &length) &&
+           length == 11 && !memcmp(value, "arm,gic-v3", 11));
+    assert(!lk_adt_lookup(data, size, "/arm-io/intc", "redistributor-stride", &value, &length) &&
+           length == 8 && lk_read_le64(value) == 0x20000);
+    assert(!lk_adt_lookup(data, size, "/arm-io/gic", "reg", &value, &length) && length == 32);
+    gic_reg = value;
+    assert(!memcmp(intc_reg, gic_reg, 32));
+    assert(lk_adt_lookup(data, size, "/arm-io/gic", "compatible", &value, &length) == -2);
+    assert(lk_adt_lookup(data, size, "/arm-io/gic", "redistributor-stride", &value, &length) == -2);
+#else
     assert(!lk_adt_lookup(data, size, "/arm-io/gic", "reg", &value, &length) && length == 32);
     assert(lk_read_le64(value) == io.gicd.base - io.soc.base);
     assert(lk_read_le64((const unsigned char *)value + 16) == io.gicr.base - io.soc.base);
+    assert(lk_adt_lookup(data, size, "/arm-io/intc", "reg", &value, &length) == -2);
+#endif
     assert(lk_adt_lookup(data, size, "/arm-io/uart0", "reg", &value, &length) == -2);
     for (unsigned mode = 0; mode < 5; ++mode) {
         struct lk_xnu_io invalid = io;

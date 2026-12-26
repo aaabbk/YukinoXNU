@@ -552,30 +552,6 @@ int lk_platform_smp_config(lk_u32 hardware_pes, struct lk_smp_config *config)
     return 0;
 }
 
-void lk_platform_xnu_profile(struct lk_xnu_profile *profile)
-{
-    if (!profile) return;
-    *profile = (struct lk_xnu_profile){0};
-    profile->model = "YukinoXNU MT6989";
-    profile->compatible = "mediatek,mt6989";
-    profile->resources = mt6989_xnu_resources;
-#ifdef LK_XNU_BOOTSTRAP
-    /* The loader now brings up all eight PEs through the PSCI affinity map
-     * above and retires the secondaries before the kernel. Keep the XNU
-     * handoff single-CPU for now: the ADT emits only the boot CPU and the
-     * payload still carries cpus=1.
-     */
-    profile->single_cpu = 1;
-    profile->psci_method = LK_PSCI_SMC;
-    profile->sparse_memory = 1;
-    profile->describe = mt6989_xnu_describe;
-    profile->trace_io = mt6989_xnu_trace_io;
-    profile->unavailable = 0;
-#else
-    profile->unavailable = "MT6989 XNU: select the native bring-up build";
-#endif
-}
-
 /* The secure-RNG config comes from platform/mediatek/MT6985/entropy/entropy.c
  * (included by platform.mk): MT6989's live DT carries the same "arm,sec-rng"
  * node, so the parser and the 0x026a SiP call are shared, not duplicated. */

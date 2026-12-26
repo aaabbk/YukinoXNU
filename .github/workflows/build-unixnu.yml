@@ -401,7 +401,7 @@ jobs:
           args = board["payload"]["kernel_args"]
           if not isinstance(args, list) or not all(isinstance(a, str) and a for a in args):
               raise SystemExit("board payload.kernel_args must be a string list")
-          # The v234 realme loader declares profile.single_cpu=1 and
+          # The MT6989 loader declares profile.single_cpu=1 and
           # application/xnu/prepare.c refuses a payload unless it has exactly
           # one cpus=1 word. board.toml's payload.kernel_args does not carry
           # it because lk.mk only appends cpus=$(XNU_CPU_COUNT) in its own
@@ -425,7 +425,22 @@ jobs:
             echo "kernelcache_donor_sha256=f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
             echo "kernel_args=$(cat dist/kernel.args)"
           } > dist/build-info.txt
-          (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
+          # Host comparison only. The synthetic seed and eight-core reference
+          # tree never enter the loader, the kernel or the packed container.
+          PYTHONPATH=UniXNU/scripts python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          from unixnu.devicetree import generate
+
+          status = json.loads(Path("unixnu-status.json").read_text())
+          soc_dts = Path(status["profiles"]["soc"]) / "dts"
+          dtb = Path("realme-neo7.dtb")
+          subprocess.run(["dtc", "-I", "dts", "-O", "dtb", "-i", soc_dts, "-o", dtb,
+                          "device/dts/realme-neo7.dts"], check=True)
+          ref = generate(dtb, status["board"], unique_chip_id="1")
+          Path("dist/host-reference.adt").write_bytes(ref)
+          PY
+          (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt host-reference.adt > SHA256SUMS)
           cat dist/SHA256SUMS
 
       - name: Upload the diagnostic UniXNU XNU kernel
@@ -520,7 +535,7 @@ jobs:
           jobs="$(sysctl -n hw.ncpu)"
           ./build.sh RE6022L1 debug-noxnu -j"$jobs" --xnu-bootstrap \
             --out out/RE6022L1/loader \
-            --set XNU_COLLECTION=1 --target all 2>&1 | tee loader-build.log
+            --set XNU_COLLECTION=1 --set UNIXNU_D83=1 --target all 2>&1 | tee loader-build.log
 
       - name: Build the collection container, trailer and boot image
         env:
@@ -538,6 +553,19 @@ jobs:
             --command-line="$(cat kernel-artifact/kernel.args)" \
             --output "$dist/container.bin" \
             --report "$dist/container.json"
+
+          # Older explicit loader overrides lack the D83 profile. Never
+          # report a successful replay for a loader we did not check.
+          if test -f build/tests/unixnu-handoff.sh; then
+            bash build/tests/unixnu-handoff.sh "$dist/container.bin" "$RUNNER_TEMP/host.adt"
+            python3 build/tests/check_unixnu_adt.py kernel-artifact/host-reference.adt \
+              "$RUNNER_TEMP/host.adt" kernel-artifact/kernel.args | tee "$dist/host-handoff.json"
+          elif test "$LOADER_REF" != "$GITHUB_SHA"; then
+            echo '{"host_replay":false,"reason":"legacy override","device_tested":false}' > "$dist/host-handoff.json"
+          else
+            echo "D83 host handoff test missing" >&2
+            exit 1
+          fi
 
           python3 build/augment-payload.py \
             --lk "$lk" \
@@ -559,7 +587,7 @@ jobs:
           echo "yukino_commit=$(git rev-parse HEAD)" >> "$dist/build-info.txt"
           python3 "$VERIFIER_ROOT/build/verify-unixnu.py" kernel-artifact "$dist/$image.img" | tee "$dist/verification.json"
           echo '### Diagnostic only — experimental prelink, not a boot candidate' >> "$GITHUB_STEP_SUMMARY"
-          (cd "$dist" && shasum -a 256 "$image.img" "$image.json" verification.json container.bin container.json augment.json lk-aug.bin lk.bin kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
+          (cd "$dist" && shasum -a 256 "$image.img" "$image.json" verification.json host-handoff.json container.bin container.json augment.json lk-aug.bin lk.bin kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
           cat "$dist/SHA256SUMS"
 
       - name: Upload the diagnostic boot image

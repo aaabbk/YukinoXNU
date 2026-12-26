@@ -26,10 +26,36 @@ int lk_xnu_write_io(struct lk_adt_writer *w, const struct lk_xnu_io *io)
     for (lk_u32 i = 0; i < 7; ++i)
         for (lk_u32 j = 0; j < 8; ++j)
             (i < 3 ? ranges : gic)[(i < 3 ? i : i - 3) * 8 + j] = values[i] >> (j * 8);
+#ifdef LK_UNIXNU_D83
+    /* mt6989.dtsi exports intc. ArmCpu::mapGic uses that node, while
+     * pe_init_fiq (HAS_GIC_V3) looks up gic/reg relative to the same bus.
+     * Only intc advertises a controller for driver matching. */
+    const lk_u32 cells = 2, interrupt_cells = 4, handle = 1;
+    const lk_u32 maintenance[] = {1, 9, 4, 0};
+    const lk_u64 stride = 0x20000;
+    static const char reg_names[] = "gic_dist\0gic_redist";
+    if (lk_adt_begin(w, "arm-io") || lk_adt_string(w, "device_type", "arm-io") ||
+        lk_adt_property(w, "#address-cells", &cells, 4) ||
+        lk_adt_property(w, "#size-cells", &cells, 4) ||
+        lk_adt_property(w, "ranges", ranges, sizeof(ranges)) ||
+        lk_adt_begin(w, "intc") || lk_adt_string(w, "compatible", "arm,gic-v3") ||
+        lk_adt_property(w, "reg", gic, sizeof(gic)) ||
+        lk_adt_property(w, "reg-names", reg_names, sizeof(reg_names)) ||
+        lk_adt_property(w, "redistributor-stride", &stride, sizeof(stride)) ||
+        lk_adt_property(w, "#interrupt-cells", &interrupt_cells, 4) ||
+        lk_adt_property(w, "interrupt-controller", 0, 0) ||
+        lk_adt_property(w, "phandle", &handle, 4) ||
+        lk_adt_property(w, "interrupt-parent", &handle, 4) ||
+        lk_adt_property(w, "interrupts", maintenance, sizeof(maintenance)) ||
+        lk_adt_end(w) ||
+        lk_adt_begin(w, "gic") || lk_adt_property(w, "reg", gic, sizeof(gic)) ||
+        lk_adt_end(w)) return -1;
+#else
     if (lk_adt_begin(w, "arm-io") || lk_adt_string(w, "device_type", "soc") ||
         lk_adt_property(w, "ranges", ranges, sizeof(ranges)) ||
         lk_adt_begin(w, "gic") || lk_adt_string(w, "compatible", "arm,gic-v3") ||
         lk_adt_property(w, "reg", gic, sizeof(gic)) || lk_adt_end(w)) return -1;
+#endif
     if (io->pl011.size && (lk_adt_begin(w, "uart0") ||
         lk_adt_string(w, "compatible", "arm,pl011") ||
         lk_adt_u64_pair(w, "reg", io->pl011.base - io->soc.base, io->pl011.size) || lk_adt_end(w))) return -1;

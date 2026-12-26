@@ -71,7 +71,21 @@ endif
 # UFS stays untouched by the loader: only the kernel's storage probe ever
 # initialises the controller, so the Android entry always inherits the
 # preloader's "not enabled" state it expects.
+# build-unixnu uses the D83 OS UUID. Do not advertise the legacy writable
+# partition to this loader profile, even if a caller supplies a make override.
+ifeq ($(UNIXNU_D83),1)
+ifneq ($(LK_XNU_BOOTSTRAP),1)
+$(error UNIXNU_D83 needs --xnu-bootstrap)
+endif
+PLATFORM_FLAGS += -DLK_UNIXNU_D83
+override XNU_UFS_ROOT_PARTITION :=
+# XNU_COLLECTION also enables the legacy UFS log. Keep trailer discovery
+# but make lk_platform_log_arm return before the probe or write enable.
+override XNU_LOG_OFFSET := 0
+override XNU_LOG_BYTES := 0
+else
 XNU_UFS_ROOT_PARTITION := xnu
+endif
 # The bootstrap image is the ramoops-display build: that diagnostic is the one
 # that carries the display pipeline, which the XNU console adopts.
 # LK_XNU_BOOTSTRAP stays off by default: the normal image is the Android

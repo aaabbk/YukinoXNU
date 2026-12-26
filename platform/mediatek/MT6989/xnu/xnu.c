@@ -33,7 +33,14 @@ int mt6989_xnu_resources(const struct lk_fdt *tree, struct lk_xnu_io *io)
     if (!tree || lk_fdt_root_resources(tree, "arm,gic-v3", 0x0c400000, reg, 2, &count) ||
         count != 2 || reg[0].size != 0x40000 ||
         reg[1].base != 0x0c440000 || reg[1].size != 0x200000) return -1;
-    *io = (struct lk_xnu_io){.soc = {0x0c400000, 0x240000}, .gicd = reg[0], .gicr = reg[1]};
+    io->gicd = reg[0];
+    io->gicr = reg[1];
+#ifdef LK_UNIXNU_D83
+    /* devicetree.py arm_io_window rounds the exported GIC span to 16 MiB. */
+    io->soc = (struct lk_memory_range){0x0c000000, 0x1000000};
+#else
+    io->soc = (struct lk_memory_range){0x0c400000, 0x240000};
+#endif
     return 0;
 }
 
@@ -91,3 +98,31 @@ int mt6989_xnu_describe(struct lk_adt_writer *w, const struct lk_xnu_environment
         lk_device_xnu_touch(w,env) || lk_device_xnu_power(w,env) || lk_device_xnu_wifi(w,env);
 }
 #endif
+
+void lk_platform_xnu_profile(struct lk_xnu_profile *profile)
+{
+    if (!profile) return;
+    *profile = (struct lk_xnu_profile){0};
+    profile->model = "YukinoXNU MT6989";
+    profile->compatible = "mediatek,mt6989";
+    profile->resources = mt6989_xnu_resources;
+#ifdef LK_XNU_BOOTSTRAP
+    /* The loader now brings up all eight PEs through the PSCI affinity map
+     * above and retires the secondaries before the kernel. Keep the XNU
+     * handoff single-CPU for now: the ADT emits only the boot CPU and the
+     * payload still carries cpus=1.
+     */
+    profile->single_cpu = 1;
+    profile->psci_method = LK_PSCI_SMC;
+#ifndef LK_UNIXNU_D83
+    /* Only the legacy kernel consumes /yukino-memory/usable-ranges.
+     * UniXNU gets a single contiguous extent bounded by the next hole. */
+    profile->sparse_memory = 1;
+#endif
+    profile->describe = mt6989_xnu_describe;
+    profile->trace_io = mt6989_xnu_trace_io;
+    profile->unavailable = 0;
+#else
+    profile->unavailable = "MT6989 XNU: select the native bring-up build";
+#endif
+}
