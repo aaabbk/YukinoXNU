@@ -353,6 +353,22 @@ jobs:
           ./unixnu defconfig realme-neo7_defconfig -D ../device --os ios-27.2.1-24B156 2>&1 | tee ../kernel-defconfig.log
           ./unixnu build kernel -D ../device --os ios-27.2.1-24B156 -j"$(sysctl -n hw.ncpu)" 2>&1 | tee ../kernel-build.log
 
+      # P4 closure analysis: review the remaining unresolved targets on the host
+      # needs the matching map, the native kernel, the LTO fileset reference and
+      # the prelink log, not only the counts in the receipt.
+      - name: Upload the XNU prelink analysis inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: unixnu-xnu-prelink-analysis
+          path: |
+            UniXNU/out/**/kernel/kernel.map.json
+            UniXNU/out/**/kernel/kernel.json
+            UniXNU/out/**/tree/build/xnu/fileset-reference/*.noctf
+            UniXNU/out/**/tree/build/xnu/ios-obj/*/mach.*.unstripped.noctf
+            UniXNU/out/**/logs/prelink.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Stage the kernel and its receipt
         run: |
           set -euo pipefail
