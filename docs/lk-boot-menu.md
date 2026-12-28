@@ -97,3 +97,27 @@ The upstream menu therefore knows only how to call the platform hooks; the
 Pearl port supplies the `[LK][Image]` copy and recovery bootargs logic. Other
 platforms can provide the same hooks with their own payload layout and
 ramdisk source.
+
+## Diagnostic block on the selector page
+
+`application/memu/console.c` draws a 16-row block under the entries, above the
+key-hint band (the band erases `H-114..H-30` when it times out, so everything
+here has to stay above it):
+
+| rows | content | source |
+|---|---|---|
+| 2 | first line of the previous kernel's panic | sticky page 30 `+0xA00` (`PAN C`) |
+| 1 | fixed storage self-check verdict | sticky page 30 `+0x800` (`STAT`) |
+| 11 | the previous kernel's text trace (`TRC1`) | sticky page 30 `+0x200` |
+| 1 | boot counter + handoff verdict | sticky slot 31 |
+
+It is controlled by `LK_MENU_DIAG`, **default 1 since v87**: v56 had turned it
+off because the persistent `YXNBLOG1` window carried every checkpoint, but a
+failed `disk.flush` can freeze that window's header on its first line while the
+screen keeps advancing, which leaves the menu as the only readable record.
+Build with `-DLK_MENU_DIAG=0` to silence it again.
+
+The trace and status belong to the *previous* kernel: nothing clears page 30 at
+boot. Read them together with the boot counter — if the counter advanced but the
+trace shows no line past `Td bsd_init`, that boot never reached the kernel.
+

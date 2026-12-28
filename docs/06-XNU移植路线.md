@@ -278,3 +278,23 @@ Android 现在占着 `userdata`。所以 iOS 用户空间必须排在
 4. 如果死在 entropy，看 `yukino-entropy` 的 `method-fid` 是否是 `0x8200026a`。
 
 每一步都只改一个变量，保证日志能指认。
+
+## 2026-12-12 阶段状态（对照上面的分阶段计划）
+
+| 阶段 | 状态 | 证据 |
+|---|---|---|
+| 阶段 0：能编出来 | ✅ | CI 每轮全绿，当前 v68 = `9c9e10b`（镜像 sha256 `0254a2de…`） |
+| 阶段 1：能进（LK → XNU） | ✅ | `T1 loop end`，startup 3104 条全跑完 |
+| 阶段 2：控制台能画 | ✅ | `T3 screen`（SVE 修复后 `initialize_screen` 通过） |
+| 阶段 3：能走完 Mach 层 | ✅ | `T9 vmrestrict`、`Ta kperf` |
+| 阶段 4：进 BSD | 🔧 | `Td bsd_init` 之后 46 处检查点都可读；v57 跳过 `IORTC` 等待后，v59 已过 `vfsinit`/`amfi`/`socketinit`/`domaininit`，停在 `skywalk_init`；v60 起默认跳过它并给内部加了 7 个子步路标；v61 修掉 `sysctl_mib_init` 里 `ml_wait_max_cpus()` 的永久睡眠；v62/v63 把根挂载交给 VFS 并把 mockfs 编进内核；v67 实测 `mockfs st=22`（EINVAL）死循环，v68 在 `-DYUKINO_MOCKFS_RELAX=1` 下放开 `mockfs_check_macho`，待真机验证；真正的 iOS 根仍要只读 APFS |
+| 阶段 5：存储与持久化日志 | ✅ | `YXNBLOG1` 在绝对块 119,648,512，热复位后仍可读 |
+| 阶段 6：用户态 | ⬜ | 未开始 |
+
+主机侧（不上机）阶段 2026-12-12 下午收口：macOS 参考内核两个档都产出了——非 LTO
+（12,171,672 B）与 **LTO**（11,292,336 B，同 commit 两次 run 逐字节一致）、
+prelink 候选集合已出（kext 目标 487 → LTO 参考 510 / 非 LTO 参考 595，主参考取后者）、
+trustcache 与 receipt 已就位（`work/bundle/`）。
+
+**读日志是现在的主要取证手段**：`su -c 'sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/read-xnu-log.sh'`
+（脚本用字面量块号 16777472，读够 512 块再丢空行，避开 MT 管理器的 32 位算术与 v58 起的 cursor/物理偏移不线性）。

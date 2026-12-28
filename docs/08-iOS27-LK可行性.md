@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 拿到 iOS 27 内核镜像 | ✅ 已解开 | `iPhone16,1_27.2.1_24B156_Restore.ipsw` → 73.4 MB `MH_FILESET` |
 | 加载器要支持 arm64e | ✅ 只是放宽校验 | DarwinBoot 文档：加载器接受 arm64/arm64e `MH_EXECUTE`，**PAC 与 chained fixups 由 XNU 自己初始化/应用** |
-| PAC 硬件可用 | ⚠️ 待真机确认 | 我们的 LK 已正确置位；MT6989 硬件应有，但 Android 用 `arm64.nopauth` 关掉了 |
+| PAC 硬件可用 | ✅ 已证实（2026-12-12） | `arm64e` 内核已在真机跑过 Mach 层；在真机确认后此闸门关闭 |
 | 页大小匹配 | 🟢 我们占优 | 我们是 16 KiB = Apple 原厂；UniXNU 反而改成了 4 KiB 并为此打补丁 |
 | XNU 源码版本 | 🔴 只能跨版本 | 公开源码最高 `xnu-12377.121.6`；iOS 27 内核是 `xnu-13432.42.3` |
 | 构建工具链 | 🔴 重 | 要现场编打过补丁的 clang（LLVM 固定 commit），8 核约 1 小时+/约 20 GB |
@@ -655,7 +655,7 @@ libkern/libkern/amfi/amfi.h:36   CoreEntitlements/V2/Kernel.h
 2. **把 amfi.h 回退到 V1**：改用 8796 的 amfi 接口，代价是 AMFI/信任链语义与 13432 kext 不符。
 3. **整体禁用 AMFI 路径**：与我们现在"绕过 AMFI"的引导策略一致，但要动 pmap 的 CS 钩子。
 
-本喵倾向第 1 条，但必须先统计 `amfi.h` 到底引用了 V2 的多少符号，才能估工作量。
+倾向第 1 条，但必须先统计 `amfi.h` 到底引用了 V2 的多少符号，才能估工作量。
 
 ### 9.26 另两条残留
 
@@ -710,8 +710,8 @@ xnu-xnu-8796.141.3/libkern/libkern/amfi/   同样只有 amfi.h + Makefile
 | 回退到 8796 的 V1 amfi 接口 | 改 amfi.h + 调用点 | 与 13432 kext 的信任语义不符 |
 | 关掉 pmap 的 CS acceleration 路径 | 改配置 + 少量条件编译 | 失去 CDHash 加速校验，但引导不受影响 |
 
-**结论（给主人）：12377 路线不是"不可为"，而是"必须先自己造一个 200~300 行的 CoreEntitlements 桩"。**
-这件事本喵可以做，但需要主人确认：**允许我们在 AMFI 上退化成"永远无 entitlement"吗？**
+**结论：12377 路线不是"不可为"，而是"必须先自己造一个 200~300 行的 CoreEntitlements 桩"。**
+这件事可以做，但需要确认：**允许我们在 AMFI 上退化成"永远无 entitlement"吗？**
 如果是，这条路的剩余工作量就是可预估的。
 
 ### 9.30 桩的工作量再缩小：V1 已经提供 6 个类型中的 4 个
@@ -872,7 +872,7 @@ CodeSignature 工程。`__has_include(<CodeSignature/Entitlements.h>)` 会**通�
 自动重定位把 100+ 文件的改动按"插在哪"而不是"改成什么"来落，
 导致每个被改文件都有小概率被拆散 —— 文件越多，期望被拆散的数量越多。
 
-### 9.40 给主人的战略结论
+### 9.40 战略结论
 
 | 路线 | 状态 | 建议 |
 | --- | --- | --- |
@@ -886,7 +886,7 @@ CodeSignature 工程。`__has_include(<CodeSignature/Entitlements.h>)` 会**通�
    而这件事在 8796 上就能做（prelink 的目标是"我们的内核 + 它们 的 kext"）
 3. 12377 的收益是"源码代际正确"，但对首 boot 没有直接帮助
 
-**所以本喵建议：把力气转到 prelink 验证和真机启动，12377 留在后台慢慢啃。**
+**所以建议：把力气转到 prelink 验证和真机启动，12377 留在后台慢慢啃。**
 
 ### 9.41 第 17 轮：prelink 绑定面的实测数字
 
@@ -937,7 +937,7 @@ prelink 作为独立的大工程单独立项，不要和"能不能启动"绑在�
 
 ### 9.43 第 18 轮：回归自检通过
 
-这些轮次里本喵改了不少**共享源码**（`kernel_storage.c` 的头文件、
+这些轮次里改了不少**共享源码**（`kernel_storage.c` 的头文件、
 `kernel_task_sample.c` 的 include、`build/xnu.mk` 新增 `yukino_source_compat.c`、
 `compiler-compat.h`、`target-cc.py`、`xnu-linux.py`），
 所以专门跑了一次**默认配置回归构建**（8796 + arm64）：
@@ -975,7 +975,7 @@ sha256 72030520453d17ad30ee6a387cccd9bbc3278bed09727a096654cccaa7d54778
 | --- | --- | --- |
 | `IOService.cpp` | `terminate()` 收 `IOOptionBits`；两个 flag 分属**不同的匿名枚举**，C++20 下跨枚举位运算是硬错误 | 给**每个操作数**加 `(IOOptionBits)`；并撤掉之前那条 `-Wno-deprecated-enum-enum-conversion` |
 | `kern_trustcache.c` | 两处 `#if` 头被吃掉，只剩 `type == ... ) return ...; } #endif` 这样的残尾 | 按原意补成完整的"服务不可用则返回 NOT_SUPPORTED"守卫 |
-| `coretrust.h` | **12377 自带 `EXTERNAL_HEADERS/CoreTrust`**，是本喵的 vendoring **覆盖**掉了新版本，才缺 `XROS` 常量 | vendoring 改成"只补缺失文件"，绝不覆盖 pin 已有的 |
+| `coretrust.h` | **12377 自带 `EXTERNAL_HEADERS/CoreTrust`**，是 vendoring **覆盖**掉了新版本，才缺 `XROS` 常量 | vendoring 改成"只补缺失文件"，绝不覆盖 pin 已有的 |
 | `ubc_subr.c` | 一段 `if (amfi == NULL) {...}` 掉在**函数外面**（丢了所属函数） | 整段移除 |
 | `fetch-xnu.py` | 源码缓存键放宽后，8796 的 checkout 会被 12377 的构建捡到并拒绝 | 缓存键带上代际；且 checkout 不是 pin 就**自动替换**（它本来只是缓存） |
 
@@ -1167,7 +1167,7 @@ b5dc31b1e303bcabe789c9f0b136692a6db8e79e
 | --- | --- | --- |
 | `osfmk/arm64/locore.s` | `immediate must be an integer in range [0, 63]` / `[0, 65535]` | `SCTLR_PACIA_ENABLED_SHIFT`、`SCTLR_PAC_KEYS_ENABLED`、`ARM_MACHINE_THREAD_DISABLE_USER_JOP_SHIFT` 三个宏展开为空 |
 | `osfmk/kern/debug.c:2590` | `use of unknown builtin '__builtin_ptrauth_strip'` | 上游 clang 没有 Apple ptrauth 内建 |
-| `osfmk/arm/pmap/pmap.c:97` | `unused function 'sart_bootstrap'` | 本喵自己的 `#if !VMAPPLE` 把唯一调用点编译掉了,UniXNU 的空壳函数没人用 |
+| `osfmk/arm/pmap/pmap.c:97` | `unused function 'sart_bootstrap'` | 本项目自己的 `#if !VMAPPLE` 把唯一调用点编译掉了,UniXNU 的空壳函数没人用 |
 | `bsd/vfs/vfs_lookup.c:121` | `unused function 'native_lookup_note'` | UniXNU 的追踪函数在两边树里都零调用 |
 
 ### 12.2 同一个根源:两套 PAC 宏被当成一件事
@@ -1413,7 +1413,7 @@ rej=0
 
 ### 13.3 iOS 27 固件:有据可查
 
-主人早就把 27 的固件拉下来了,之前只拆了 kernelcache。这一轮补齐:
+27 的固件早已拉下来了,之前只拆了 kernelcache。这一轮补齐:
 
 | 项 | 值 |
 | --- | --- |
@@ -1568,5 +1568,178 @@ CI run `48231496606`(workflow_dispatch,`12377` / `arm64e`)全绿,镜像 sha256:
 2. **探针编号要全局唯一。** 撞号会制造「探针跑了但内容对不上」的假象,比不打印更难查。
 3. **给标记带上地址是廉价的高杠杆改动。** 一行 `__builtin_return_address(0)`,
    把整条链的定位精度提高一个数量级。
-4. **换镜像这一步不能省。** 构建绿了但没替换镜像文件,主人刷的还是旧的,整轮白跑。
+4. **换镜像这一步不能省。** 构建绿了但没替换镜像文件,刷入的还是旧的,整轮白跑。
    装完必须把 sha256 报出来核对。
+
+---
+
+## 15. `0x53` 之后其实早就活了：46,104 条 chained fixup 没被应用（2026-12-09）
+
+### 15.1 新日志把「没进 C」彻底推翻
+
+`24708df1…` 那张图（`e267ccc`）打出了：
+
+```text
+e3 01 02 40 41 42 43
+0x60 .. 0x66
+e2 e1 03 51 52 53
+04   b=fffffff007876088
+67   b=fffffff007876090
+68   b=fffffff0078765cc
+（69 没有，20 秒热复位）
+```
+
+`04` 是 `yukino_trace_begin()` 自己打的「C 通道活了」；`67` 是 `arm_init()` 第一句；
+`68` 在 `arm_slide_rebase_and_sign_image()` 返回之后。`04` 与 `67` 的 `b=` 只差 8 字节，
+正好对应 `bl yukino_trace_begin` 返回到 `mov w0,#0x67; bl yukino_trace_stage`。
+所以死点只剩一个：`arm_static_if_init(args)`。
+
+### 15.2 一个必须先纠正的取证坑：镜像里的 gzip 不能直接抠
+
+从 boot 镜像的 kernel 槽直接找 gzip 会拿到**跨 LZ4 块边界**的残片：
+前几 MB 看着能解，后面全是重复的 16 字节垃圾，CRC/ISIZE 也对不上。
+正确顺序是先把 kernel 槽按 LZ4 legacy 解开，再在 `lk.bin` 里取 gzip：
+
+```bash
+lz4 -dc /mnt/DSH-GO/XNU/XNU-boot-v4.img  # 跳过 4096 的 boot 头
+# 或在 lk.bin 里找 1f 8b 08 08，名字是 payload.bin
+```
+
+按这个顺序解出来的才是真内核：`mov w0,#0x67` 一条、fixup 表完整。
+
+### 15.3 根因：内核是 MH_EXECUTE，chained fixup 得由装载器走
+
+`LC_DYLD_CHAINED_FIXUPS` 在镜像里，载荷有 **46,104 条 rebase、0 bind、0 auth**，
+格式是 `DYLD_CHAINED_PTR_ARM64E_KERNEL`(7)、链粒度 4 KiB。
+
+`__BOOTDATA,__static_ifinit` 里存的是 `0x001fe86c` —— 一个没加上基址的 vm offset。
+它的目标其实是：
+
+```text
+0xfffffff007004000 + 0x001fe86c = 0xfffffff00720286c   ← kern_feature_override_apply
+```
+
+于是 `static_if_init()` 的 `(*f)(args)` 直接 `blr 0x1fe86c`，缺页，`0x69` 永远不出现。
+上一版 `macho.c` 的注释「XNU 自己会应用」只对 `MH_FILESET` 成立；
+`MH_EXECUTE` 内核是 iBoot 在装载时走链的，我们越过了 iBoot。
+
+### 15.4 修法
+
+1. 新增 `lk_xnu_apply_fixups()`（`application/xnu/macho.c`）：逐段逐页走链，
+   写 `header_address + target`；只接受格式 7、零 bind、零 auth；成功后打印
+   `YukinoXNU: XNU fixups=N`。`build/check-xnu.c` 在 ASan/UBSan 下对一份模拟装载的
+   副本跑同一个函数，fixup 表存在却一条都没修就直接让构建失败。
+2. `boot_args` 升到 12377 的 1152 字节（`CommandLine[1024]`、`bootFlags@1136`、
+   `memSizeActual@1144`）。旧 736 字节形状让 `start.s` 的 `BA_BOOT_FLAGS` 与
+   `arm_init()` 的整结构拷贝都读到结构外；trace sidecar 因此从 `+768` 挪到 `+1152`。
+3. 新标记：`0x54`（entries/entries_end/init_entries）、`0x55`（init_end/CommandLine/条数）、
+   `0x56`（初始化器跑完）、`0x57`（icache 刷完）、`0x5d`（bootFlags/memSizeActual）、
+   `0x5e`（本轮构建戳，`a=594e5831 b=11`）。
+
+### 15.5 本轮镜像
+
+| 项 | 值 |
+| --- | --- |
+| 提交 | `9764bc5`（fixup 主体 `9655107`） |
+| CI | run `48245568617`，12377 / arm64e，全绿 |
+| 镜像 | `/mnt/DSH-GO/XNU/XNU-boot-v4.img` |
+| sha256 | `f55f7ae8a74a5801f13c0c0bdf988191dcd745a5df725f83b84704791a046f94` |
+| 离线复核 | `fixups=46104`、`__static_ifinit[0]=0xfffffff00720286c`、构建戳在 |
+
+### 15.6 预期与判读
+
+下一张图按顺序看：
+
+| 观察 | 含义 |
+| --- | --- |
+| `stage=5e a=594e5831 b=0000000b` | 手机上跑的就是本轮内核 |
+| `XNU fixups=46104` | 链真的走了（数字随内核变化，不能为 0） |
+| `54 55 56 57 69` 连续 | `static_if` 过关，继续看 `6a..6d` |
+| `55` 有、`56` 没有 | 初始化器本身出事（指针已修好就只剩 boot-arg 解析） |
+| `54` 有、`55` 没有 | 走表崩了（本轮镜像里表是空的，理论上不该发生） |
+
+---
+
+## 16. 0x21 之后：不是页表，是 256 字节的种子（2026-12-09）
+
+### 16.1 fixup 修好后的推进
+
+`f55f7ae8…` 的日志从 `6d` 一路打到 `0x21`：
+
+```text
+stage=7a  a=00c65d40 b=00000003      ← 13 MHz 时基，bit_index=3
+stage=7c  a=00000001                 ← /cpus 查找成功（kSuccess=1）
+stage=7b  a=00000001                 ← 迭代器成功
+stage=7d  a=00000001 b=00000001 c=fffffff0071301c0
+stage=0c  b=fffffff00732d024         ← 十进制 12，进 arm_vm_init
+stage=20  b=fffffff00732d040
+stage=21  a=fffffff006000000 b=4a000000 c=0003f4000000
+```
+
+`0x21` 之后空白。这一段还在 bootstrap 页表上（换 TTBR 在 `arm_vm_init.c:2294`，
+比 `0x21` 晚 300 多行），所以是**真死**，不是日志通道断了。
+
+### 16.2 死点窗口只有 27 行
+
+`arm_vm_init.c`：
+
+```c
+yukino_trace_values(0x21, gVirtBase, gPhysBase, mem_size);   /* 1963 */
+...
+physmap_base = phystokv(args->topOfKernelData);
+uint64_t physmap_slide = early_random() & ...;               /* 1986 */
+yukino_trace_stage(13);                                      /* 1990 */
+```
+
+两条标记之间唯一的函数调用是 `early_random()`。它是本次启动的第一次调用，
+因此会走 `early_random_init()` → `bootseed_init()` → `PE_get_random_seed()`。
+
+### 16.3 根因：12377 要 4 × SHA512 = 256 字节
+
+`osfmk/prng/prng_random.c`：
+
+```c
+#define SEED_SIZE SHA512_DIGEST_LENGTH          /* 64 */
+#if defined(__x86_64__)
+  #define BOOTLOADER_ENTROPY_REQUEST_SIZE 64
+#else
+  #define BOOTLOADER_ENTROPY_REQUEST_SIZE 4*SEED_SIZE   /* 256 */
+#endif
+```
+
+`bootseed_init_bootloader()` 拿到少于 `request_size` 的字节就 panic：
+
+```c
+n = PE_get_random_seed(dst, request_size);
+if (n < request_size) panic("Expected %u seed bytes from bootloader, but got %u.\n", ...);
+```
+
+而我们的 ADT 只发布 **64** 字节（8796 的 SHA256 时代契约），于是：
+
+```text
+Expected 256 seed bytes from bootloader, but got 64
+```
+
+panic 没有控制台，看门狗 20 秒后复位——与日志现象完全一致。
+
+**UniXNU 是怎么写的**：他们的 27 profile 也是 12377，`scripts/unixnu/devicetree.py` 里直接就是
+`('random-seed', os.urandom(256))`，注释写着
+“xnu-12377 takes 4 x 64 seed bytes on ARM and panics with fewer; older kernels read the first 64.”
+—— 这就是那条“修复教程”，上一轮曾判断“他们用 SHA256/64”，这是错的，错在照抄了旧世代的 64。
+设备记录里那些 64 字节的记载（如 dby-w09 的 `os.urandom(64)`）是旧世代的残留。
+
+### 16.4 修法
+
+1. `LK_XNU_RANDOM_SEED_SIZE = 256`；`main.c` 用 `lk_entropy_fill()` 取 256 字节，
+   失败即清零并拒绝交接；`prepare.c` 写满整个属性；
+2. 新增 `lk_entropy_clear_bytes()`，按实际长度擦除；
+3. 内核侧 `0x58`（`early_random()` 前）/ `0x59`（之后，`a=physmap_slide`）。
+
+### 16.5 判读
+
+| 观察 | 结论 |
+| --- | --- |
+| `58` 有、`59` 没有 | 种子仍然不够或 DRBG 初始化失败 |
+| `59` 有、`13` 有 | 熵这一关过了 |
+| `14` 出现 | 控制台映射完成（换 TTBR 之前） |
+| `1f` 出现 | `arm_vm_init` 返回，回到 `arm_init` |

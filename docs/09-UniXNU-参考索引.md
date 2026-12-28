@@ -1,6 +1,6 @@
 # 09 UniXNU 参考索引（修 bug 第一步）
 
-**规矩（2026-12-09 主人定）**：以后再修任何 bug，**第一步先翻 UniXNU 的仓库**，
+**规矩（2026-12-09 定）**：以后再修任何 bug，**第一步先翻 UniXNU 的仓库**，
 确认有没有人已经踩过、已经修过。翻完再决定自己写，不许一上来就发明。
 
 本文档是"翻哪里"的地图，不是结论集。结论要回到原文和行号。
@@ -179,7 +179,7 @@ panic 文本落进去，复位后由下一次启动 / 恢复系统读出。
 
 **待核的一条（重要）**：`docs/drivers/darwin-boot.md:16-17` 说
 "XNU initializes pointer authentication and applies its chained fixups"。
-本喵在 `work/xnu-12377-merged` 里全文搜 `LC_DYLD_CHAINED_FIXUPS` / `dyld_chained_ptr_*`，
+在 `work/xnu-12377-merged` 里全文搜 `LC_DYLD_CHAINED_FIXUPS` / `dyld_chained_ptr_*`，
 **只在 `EXTERNAL_HEADERS/mach-o/` 里出现定义，没有任何 .c 消费者**。
 也就是说 12377 源码里没有"XNU 自己 apply chained fixups"这段代码。
 两种解释：(a) 那句文档说的是 fileset 路径 / 说得笼统；(b) 我们漏了某个编译期开关。
@@ -241,3 +241,94 @@ rothko 的做法：内核 `thread_call` 每秒喂一次，每 5 s 打一条
   1. handoff 前要不要留狗——这是唯一能解释"日志停在同一格、过一会儿自己重启"的东西；
   2. 内核侧 CMD 推帧（照 `0008` 的思路，几何/层数换成我们自己的）；
   3. panic 文本落粘性槽，下一次 LK 引导读出来显示。
+---
+
+## 8. 遇到新类型问题先查 UniXNU/fuxi（2026-12-21/22 用户指示）
+
+- **规则**：每遇到一类新的启动/内核/用户态问题，先查
+  `/root/XNU/UniXNU`、`/root/XNU/UniXNU-fuxi-iOS27`、`/root/XNU/UniXNU-rothko`
+  的 `docs/`、`scripts/`、`drivers/` 和 `package/`；不要先从零发明，也不要只盯
+  本项目的旧轮次。**XNU 和用户态问题尤其要在修复前先读 UniXNU/fuxi 文档中与本问题相关的部分，再完整对照其源码、补丁序列、调用链和构建接入，不得粗略地看**：逐条列出与本地实现的差异后再动手；
+  查到后仍要用本项目的日志、ABI、源码和上机结果复核，不能照抄。
+- **当前例子：AppleImage4 ignition blob 的 gate 死锁**。
+  - v218 日志 `输出/日志/xnu-boot-20261221-163301.log` 显示
+    `YG try_close ... ret=5`、`YG wait in ... data=...` 后无 `YG wait out`，
+    gate 被另一个线程持有。
+  - UniXNU/fuxi 已给出根因：AppleImage4 的 `start` 在
+    `IOService::waitForMatchingService("IOAESAccelerator")` 上**无超时等待**，
+    并持有 expert lock/gate，直到 IOAESAccelerator 服务出现；本机是 MT6989，
+    没有 Apple AES 引擎节点，所以 gate 永远不释放，`lck_mtx_gate_wait` 阻塞。
+    相关审计与检查脚本：
+    - `UniXNU/scripts/audit-image4-ignition.py`（找 OID、`oid_name`/`oid_handler`、
+      确认 gate 调用绑定）；
+    - `UniXNU/scripts/check-image4-service-checkpoints.py`（确认原始 Image4
+      确实请求 `IOAESAccelerator` 且等待 `UINT64_MAX`）。
+  - 解法：提供 **SoftwareAES / NativeAES**，一个 `IOAESAccelerator` 子类，
+    在启动时做 NIST KAT 并 `registerService()`，让 AppleImage4 的
+    `waitForMatchingService` 立即返回并发布 ignition blob。参考：
+    - `UniXNU-rothko/drivers/NativeAES/NativeAES.cpp` 与 `OriginalAESABI.h`；
+    - `UniXNU-rothko/drivers/NativeAES/README.md`（SoftwareAES 组件说明）；
+    - `UniXNU-fuxi-iOS27/package/SoftwareAesProbe.cpp`（加载
+      `com.apple.iokit.IOCryptoAcceleratorFamily`，注册并启动 NativeAES）；
+    - `UniXNU-fuxi-iOS27/scripts/build-fuxi-legacy-display-27.py` 的 round 80
+      （编译 NativeAES、生成原始 ABI 绑定、移除 `__mod_init_func` 后手动初始化）；
+    - `UniXNU-fuxi-iOS27/scripts/software-aes-24A446.json`：**本机 stock
+      kernelcache sha256 `349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3`
+      完全一致**，可直接作为 24A446 的 ABI/diversity 来源；
+    - `UniXNU/docs/drivers/software-aes.md`（组件说明）。
+  - qemu-sptm 的“把 sysctl handler 改成直接返回 0”是另一种绕过方式
+    （见 `jprx/qemu-sptm` 的 `patch_img4_deadlock`：把 `oid_handler` 指向的函数
+    前三条指令改成 `PACIBSP; MOV X0,#0; RETAB`），能绕过等待但没有 AES
+    引擎能力；优先采用 UniXNU/fuxi 的 SoftwareAES 路线，除非只做一次性诊断。
+- **本项目的落点（v229 已发布待上机）**：v219 已把 NativeAES（SoftwareAES）
+  编入内核并成功启动；v220 日志确认 `NativeAES` 父类 `IOAESAccelerator`、
+  可被 `waitForMatchingService` 返回，但 `start=1` 时 `state=0 match=0`
+  （默认注册异步）；AppleImage4 启动时 `lck_mtx_gate_close` 持有 gate。
+  v221 按 fuxi 的“provider 必须在 Image4 之前存在”语义，在
+  `OSKext::start()` 成功路径里同步 `yukino_software_aes_ensure()`；上机
+  日志停在 `Kext __kernel__ registered class NativeAES.`，没有返回
+  `IOCryptoAcceleratorFamily loaded.`，也没有 AppleImage4 `YG close`。
+  v222 改为只调用 `yukino_software_aes_start()` 异步 kick worker，worker 在
+  独立线程做 preModLoad/postModLoad/alloc/start；日志走
+  `yukino_bootlog_flush_throttled()`（不做逐行全量 flush）。
+  v223 在 `loadSecurityExtensions()` 开头、Image4 之前先加载
+  `IOCryptoAcceleratorFamily` 并等待 worker 发布 NativeAES（0036）；上机
+  日志显示 worker 在 KAT 分配 `IOBufferMemoryDescriptor` 时阻塞于
+  `waitForSystemMapper`，2 秒 early wait 以 `state=-7` 超时。
+  v224 将 KAT 的 `IOBufferMemoryDescriptor` 改为带 `kIOMemoryMapperNone`；
+  v224 上机日志显示该阶段已通过，但 KAT 的指针接口
+  `NativeAES::performAES(void *)` 仍在两处
+  `IOMemoryDescriptor::withAddressRange` 阻塞于 `waitForSystemMapper`
+  （642 行），`YA aes early wait state=-7`（644 行）。
+  v225 再给这两处 `withAddressRange` 加 `kIOMemoryMapperNone`
+  （`0x802`/`0x801`），移除剩余 mapper 依赖。v225 上机日志
+  `输出/日志/xnu-boot-20261222-174749.log` 显示 KAT 的
+  `desc=1`/`pointer=1`/`status=1` 全通过、`early wait state=1` 且无
+  `waitForSystemMapper`；但 `NativeAES::start()` 后
+  `state=0 match=0`，说明 `registerService()` 没有发布 provider。
+  根因：worker 在 `loadSecurityExtensions()` 中把 NativeAES attach 到
+  `gIOResources`，而它只有到 `PE_lockdown_iokit` 的
+  `IOPlatformExpert::start()`/`setPlatform()` 才接到 `gIOServiceRoot`；
+  `registerService()` 在父链检查处提前返回。
+  v226 在提前阶段改用 `IOService::getServiceRoot()` 后，上机日志
+  `xnu-boot-20261222-185941.log` 证明 provider 侧全部通过：`root`/`resources`
+  非零且不同、`parent=root`、KAT 全 1、`state=1e match=1`、`found=NativeAES`、
+  `early wait=1`、无 `waitForSystemMapper`。但 AppleImage4 仍只有 `YG close`，
+  没有 `YW wait(18446744073709551615)`。根因是 stock
+  `AppleImage4`/`Image4`/`AppleMobileApNonceNVRAM` 均要求
+  `IOPlatformDevice:defaults`，而 `YukinoPlatformExpert::excludeList()` 排除了
+  `defaults`，AppleImage4 的 IOService 从未 start。
+  v227 只把 `excludeList()` 改为 `"('chosen', 'cpus', 'options')"`，让
+  `/defaults` 发布成 `IOPlatformDevice`。v227 镜像
+  `/mnt/DSH-GO/XNU/XNU-boot-v227.img`（sha256
+  `55fdb765f0160398c505df23d1394ad8db87baad70555d3d5bb3b9fd94b5fa4d`），
+  后上机仍无 AppleImage4 的 YW wait，被 v228 替换；当时预期先确认 AES 段不变，再看 AppleImage4 的
+  `YW wait(18446744073709551615)` → `YW wait out` 返回 `NativeAES` →
+  `YG open`/`YG handoff` → `YS opaque`。
+  XNU 和用户态问题在修复前先读 UniXNU/fuxi 文档中与本问题相关的部分，再完整对照其源码、补丁序列、调用链和构建接入，不得粗略地看（07 铁律 10）。
+  具体见 04、07、`work/v227/README.md`、`work/v227/CI.md`、
+  `work/v227/audit.json` 与 `work/v227/image4-personalities.json`。
+
+- **v228 的补充教训（2026-12-22）**：v227 已把 `/defaults` 发布成 `IOPlatformDevice`，但上机日志 `输出/日志/xnu-boot-20261222-211256.log` 仍没有 AppleImage4 的 `YW wait(18446744073709551615)`。检查 v227 `collection.img` 的 `__PRELINK_INFO`：AppleImage4 条目存在但 `IOKitPersonalities` 被 prelink 删除；`fileset_emit.py` 只保留 `roots` 列表中 kext 的 personality。fuxi 的 `ios-27.0.1-24A446-v57ap/profile.toml` 恰好把 `com.apple.security.AppleImage4` 列入 `[kernel.prelink] roots`（不列 Image4）。v228 只补这一项 root，仍复用 v227 内核（含 excludeList 改动）；镜像 `/mnt/DSH-GO/XNU/XNU-boot-v228.img`（sha256 `9800bf4a7bdd68a32ded1b1596c5bc8e3ec9679ecc18c76e185d6e8f6afe06c2`）。v228 上机日志确认 AppleImage4 注册类并到 `is now started`，但在 841 行 `YU site=0xfffffff008fc9e98`、1306 行 `PANIC: multiple expert finalizations`：其一次性 CAS64 目标 `0xfffffe000b264d24` 未配对，软桩返回 0。该案例说明“对照 fuxi”不仅看源码调用链，也要看其 prelink roots/personality 与构建接入；不能只看 provider 匹配。
+- **v229 修复（2026-12-22）**：fixture 新增 reviewed function `0xfffffe000b264d24 -> _OSCompareAndSwap64`，将 AppleImage4 的 expert CAS64 绑定到原生 `_OSCompareAndSwap64`（0xfffffff00785c030）；collection 相对 v228 只改 8 B（两个 GOT 槽）。v229 镜像 `/mnt/DSH-GO/XNU/XNU-boot-v229.img`（sha256 `6ad2b08990a71ec790b8770204e37c84822d9b67a28730747c22bb2c866d6e51`）已发布，待上机；期望 0x8fc9e98 的 YU 消失并进入 `YW wait(18446744073709551615)` → `NativeAES` → `YG open`/`YG handoff` → `YS opaque`。
+- **上游更新记录（2026-12-22）**：`UniXNU` ff-only pull 到 `484b8a6c688ff05271750ee98a81ebfb4a422453`（101 个提交），`UniXNU-fuxi-iOS27` ff-only pull 到 `e8a485716d3129c4e46b4219596bf3272e14d4d9`（130 个提交）；submodule 未初始化，未改动上游提交。

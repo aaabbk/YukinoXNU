@@ -1,8 +1,72 @@
 # RE6022L1 / XNU Loader 项目文档
 
-本目录记录 realme Neo7（RMX5060）上移植 YukinoXNU 引导器的完整背景、已经验证的硬件事实、逐轮修复过程与当前待办。
+本目录记录 realme Neo7（RMX5060）上移植 YukinoXNU 引导器的完整背景、已经验证的硬件事实、
+逐轮修复过程与当前待办。
 
-**写作原则**：每一条结论都必须能指回证据（源码文件、设备树节点、寄存器快照、pstore 日志、原厂二进制反编译）。没有证据的推测一律标注「未验证」。
+**写作原则**：每一条结论都必须能指回证据（源码文件、设备树节点、寄存器快照、pstore 日志、
+原厂二进制反编译）。没有证据的推测一律标注「未验证」。
+
+## 最新状态（2026-12-28）：P4 严格预链接主机通过；CI 门禁已按同版本口径改造（待推送/CI）
+
+- 方向不变：引导器 YukinoXNU + XNU 内核由 UniXNU 源码构建；目标 iOS 27.2.1 / 24B156、
+  iPhone16,1 / d83ap，唯一 `cpus=1`。
+- **P4 闭合（主机验证，`device_tested=false`）**：用 donor `f6f31ac…` 与 CI `51973226273`
+  的 native/reference 重跑 matcher（`17021/21843` 函数、`1315` 数据、reviewed
+  `118` 函数 + `10` 数据）并跑**严格** `emit_prelink`（不带 `--allow-missing`）：
+  `missing={}`、`stubbed={}`、`allow_missing=false`、`mapping_complete=true`、
+  `candidate_written=true`，候选 `94,142,464 B`
+  `19f9ff87…`。见 [17](17-P4严格闭合与资格门.md)。
+- **资格口径**：上游 XnuPrelink `fileset_emit.py:753` 固定把 `loadable`、
+  `runtime_qualified` 写为 false；同 24B156 的 diting 仓库采用受支持完成口径
+  （`allow_missing is False`、`mapping_complete is True`、`candidate_written is True`、
+  0 missing / 0 stubbed，并注明静态 `loadable: False` 语义）。本仓库未改发射器布尔值、
+  未加软桩、未改回执，只把 CI/校验门禁对齐该口径。
+- 设备仓库 `4aee11b`：`kits/XnuPrelink/fixtures/fileset-24B156-symbols.json` 补 9 个函数 +
+  10 个数据身份（含新增 `IOService::SetProperties_Invoke` 与 4 个 `metaClass` 常量、2 个
+  IOService 键）；`board.toml` 的 24B156 `extra_args` 去掉 `--allow-missing`。
+- YukinoXNU `mt6989-smp` `aeafd4d`：工作流强制严格门禁（0 missing/0 stubbed、
+  `mapping_complete=true`、`allow_missing=false`），产物改名去掉 `-diagnostic`，
+  image job 用 `verify-unixnu.py --require-qualified`；`build-info.txt` 写
+  `diagnostic_only=false`、`prelink_gate=strict-complete`。
+- **尚未推送/触发 CI**（本机 GitHub 连接器 token 只读，git push / dispatch 403）；
+  CI 严格构建、新镜像、真机结果仍待执行。**不可写“已上机”。**
+
+## 历史状态（2026-12-22，v229 绑定 OSCompareAndSwap64）
+
+- 当时镜像：`/mnt/DSH-GO/XNU/XNU-boot-v229.img`，67,108,864 B，sha256
+  `6ad2b08990a71ec790b8770204e37c84822d9b67a28730747c22bb2c866d6e51`
+  （`IMAGE OK`）。v228 镜像已从发布目录删除，`boot-stock.img` 未动
+  （`281aaa520d9008a1f82da7ee0a3fb0d546f27b05c39e285796015d98f2665b48`）。
+- 内核仍是 **non-LTO xnu-12377**（arm64e）；v229 直接沿用 v227/v228 的
+  CI 内核（源码提交
+  `44445483e2edaf85d75ed96bf88ab4c7a9455544`，包含
+  `YukinoPlatformExpert::excludeList()` 发布 `/defaults` 的改动）。
+  本版没有重新编译内核或 lk，只给 fixture 加一条 reviewed function 并
+  本地重折、打包。
+- 已经打通到：LK → XNU bootstrap → 真实 kext start → IOMedia → APFS
+  `nx_mount`/rootvnode → `load_init_program` → launchd 与 dyld 的 exec
+  全链路 → launchd 查询 AppleImage4 ignition blob → 继续到 shared_region
+  → AppleImage4 personality 匹配与 IOService 启动（v228）。
+- **v228 上机**（`输出/日志/xnu-boot-20261222-233518.log`，1,306 行、
+  72,694 B）：AES 段保持成功；AppleImage4 已注册类并走到
+  `is now started`；第 841 行 `YU site=0xfffffff008fc9e98`，第 1306 行
+  `PANIC: multiple expert finalizations`。根因：`kmod_expert_finalize`
+  的一次性 CAS64 目标 `0xfffffe000b264d24` 未配对，软桩返回 0。
+- **v229 修法**：fixture 只加
+  `0xfffffe000b264d24 -> _OSCompareAndSwap64`（reviewed function）一条，
+  278 sites / 335 functions / 31 data。pairing 新增 1 条；`stubbed`
+  505/321 → 503/320；`missing` 55/55、data 279、personalities 不变。
+  `collection.img` 相对 v228 只改 8 B：AppleARMWatchdogTimer 与
+  AppleImage4 两个 GOT 槽的目标改为平移后的 `_OSCompareAndSwap64`。
+- 当时的 v229 判据：先确认 0x8fc9e98 的 YU 消失、AES 段仍相同 →
+  等 AppleImage4 自己的 `YW wait(18446744073709551615)` 并返回 NativeAES →
+  `YG open`/`YG handoff` → launchd `YG wait out` → `YS opaque`。
+  未出现 `YS opaque` 前不能声称 gate 放行或进入用户态。
+
+当前轮交接见 [04-当前任务.md](04-当前任务.md) 和
+[07-下一轮提示词.md](07-下一轮提示词.md) 开头；逐轮历史在
+[03-修复过程.md](03-修复过程.md)；文件对照先查
+[12-文件与证据索引.md](12-文件与证据索引.md)。
 
 ## 目录
 
@@ -11,26 +75,68 @@
 | [01-背景与目标.md](01-背景与目标.md) | 项目是什么、设备是什么、要做到哪一步 |
 | [02-硬件与固件事实.md](02-硬件与固件事实.md) | 已证实的地址、寄存器、分区、面板、存储 |
 | [03-修复过程.md](03-修复过程.md) | 按轮次记录的故障现象、根因、证据、修法 |
-| [04-当前任务.md](04-当前任务.md) | 进行中与待办，含下一步的具体动作 |
-| [05-构建刷机与取证.md](05-构建刷机与取证.md) | CI 构建、镜像落盘、抓日志、解码工具 |
-| [06-XNU移植路线.md](06-XNU移植路线.md) | XNU 侧的分阶段移植计划、MT6989/MT6985 差异、本轮改动 |
-| [07-下一轮提示词.md](07-下一轮提示词.md) | **开新会话用的完整交接提示词**（背景、现状、标记表、判读树、构建刷机、补丁改法、代码地图） |
+| [04-当前任务.md](04-当前任务.md) | 当前轮任务与判读点，附 v234 历史回退资料 |
+| [05-构建刷机与取证.md](05-构建刷机与取证.md) | CI 构建与主机只读复核，附历史刷机和取证步骤 |
+| [06-XNU移植路线.md](06-XNU移植路线.md) | XNU 侧的分阶段移植计划、平台差异 |
+| [07-下一轮提示词.md](07-下一轮提示词.md) | **开新会话用的完整交接提示词** |
+| [08-iOS27-LK可行性.md](08-iOS27-LK可行性.md) | iOS 27 路线可行性论证 |
+| [09-UniXNU-参考索引.md](09-UniXNU-参考索引.md) | UniXNU 仓库地图 |
+| [10-UniXNU日志方法.md](10-UniXNU日志方法.md) | UniXNU 的日志保存方法 |
+| [11-iOS27用户态计划.md](11-iOS27用户态计划.md) | 总计划：里程碑、缺口、风险、下一步 |
+| [12-文件与证据索引.md](12-文件与证据索引.md) | **动手前先查这里**：证据文件路径索引 |
+| [13-UniXNU-XNU-CI.md](13-UniXNU-XNU-CI.md) | UniXNU 编 XNU、YukinoXNU 封装：各轮证据、资格限制与候选卷 |
+| [14-XNU源码适配计划.md](14-XNU源码适配计划.md) | 从当前 CI 基线到板型/根卷、源码平台、存储、prelink 与单核试启动的分阶段计划（2026-12-26） |
+| [15-P2单核交接与只读根审计.md](15-P2单核交接与只读根审计.md) | P2 单核交接判据、主机回放、P3 只读根审计与 P4 阻断（2026-12-26） |
+| [16-P3只读根主机审计.md](16-P3只读根主机审计.md) | P3 主机审计：MT6989 常量对照、realme 板级差异、实施清单与 UniXNU 接入约束（2026-12-26） |
+| [17-P4严格闭合与资格门.md](17-P4严格闭合与资格门.md) | P4 主机严格预链接 0/0、19 个残差身份证据、diting 同版本资格口径与 CI 门禁改造（2026-12-28） |
+| [UniXNU计划/](../UniXNU计划/README.md) | 历史 UEFI 路线（2026-12-23），非当前入口 |
+| [归档/](../归档/README.md) | 已作废内容的存放处 |
 
-## 工作节奏
+## 硬规矩（安全第一，禁止瞎猜）
 
-**先读日志、先汇报、然后继续做，不等批准。** 拿到新日志先把结论说清楚，汇报完立即继续实现；只有主人明确说「停」才停。一轮只出一个镜像，一次抓全信息。
+1. **安全第一**：这是主人每天用的手机。会碰物理地址的探测先查
+   [12-文件与证据索引.md](12-文件与证据索引.md) 的 `/reserved-memory`；
+   BL31 `0x48800000`、crypto_hw `0x48401000`、TEE `0x70000000`、
+   pstore `0x48090000` 一读就被 EL3 复位。`boot-stock.img` 永不碰。
+2. **不猜**：每条结论指回源码行号 / DTS / 寄存器 / 日志字节 / Ghidra 结果；
+   指不到就写「未验证」，然后去查。写操作必须能读回验证。
+3. **本机硬件按本机原厂源码**：`本机源码/解压/` 是 RMX5060 的 vendor 源码；
+   寄存器偏移、写 key、位定义、时序、上限都以它为准，不许凭别的平台推导。
+4. **反汇编/反编译用 Ghidra**（`work/ghidra-decompile.sh`），不用裸反汇编下结论。
+5. **可复用的东西不放 `/tmp`**：脚本、暂存树、下载目录放 `/root/XNU/work/`。
+6. **只走 CI 编源码**；改动 fixture 或打包可本地做。构建前看 `df -h /`。
+7. **看不到设备**：刷机、看屏、拔插由主人做；一轮一镜像，先写判据再动手。
+8. **改动/提交/推送前先汇报**；不重写/不改上游提交。
+9. **XNU 和用户态问题，修复前先读 UniXNU/fuxi 文档中与本问题相关的部分，再完整对照其源码、补丁序列、调用链和构建接入**：先查 `UniXNU`、`UniXNU-fuxi-iOS27`、
+   `UniXNU-rothko` 的 docs/scripts/drivers/package/patches；不得只看片段或
+   单个调用点，逐条列出与本项目
+   的差异后再动手。例如 Image4 的
+   `waitForMatchingService("IOAESAccelerator")` 无超时等待和 SoftwareAES（NativeAES）
+   解法在 `UniXNU/scripts/check-image4-service-checkpoints.py`、
+   `UniXNU-rothko/drivers/NativeAES/`、`UniXNU-fuxi-iOS27/package/SoftwareAesProbe.cpp`。
+10. **日志 flush 老坑（红线）**：探针/kext 的逐行日志绝不能调用
+    `yukino_bootlog_flush()`，也不要在攒了大量日志后一次性全量 flush；
+    v169/v170 的存储探针与早期 `OSKextVLog` 都因此卡死。新诊断只用
+    `printf`/`yukino_bootlog_printf` 入环，必须推进落盘时只用
+    `yukino_bootlog_flush_throttled()`（与 `OSKextVLog` 相同）；节流会落后
+    几行，最后一行不能当作精确 PC。详见 07 §1.12/§8、03 §一百零一。
 
-## 两条硬规矩
+## 历史：v229 刷机和读日志（本轮不执行）
 
-1. **先读日志 → 先汇报 → 继续做**（不停下来等批准，除非主人说停）。
-2. **改驱动前先读官方内核源码**，照厂商实现写；XNU/iOS 侧参考 [unixnu.com](https://unixnu.com/zh/)，引导链保持本仓库的 LK。
+```sh
+# 刷 v229（主人在 Android 开机状态执行）
+su -c 'IMG=/storage/emulated/0/Download/DSH-Go/XNU/XNU-boot-v229.img CONFIRM=1 \
+       sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/flash-boot.sh'
 
-## 一句话状态
+# 回滚原厂 boot
+su -c 'IMG=/storage/emulated/0/Download/DSH-Go/XNU/boot-stock.img CONFIRM=1 \
+       sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/flash-boot.sh'
 
-Android 正常开机；XNU 侧已锁到 `xnu-12377.121.6` + UniXNU arm64e 基线 + Darwin 26 补丁，
-**能编出内核、能打包、真机上能跑完内核汇编并开 MMU**。当前卡点在
-`start.s` 的 `0x53` 之后：`ret` 进 `arm_init()` 的第一条 C 指令没有留下标记。
-`e267ccc` 已补回丢失的 `yukino_trace_begin()` 调用，并让每根标记带上自己的返回地址。
+# 先只读探针，再读日志
+su -c 'sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/probe-xnu-log.sh'
+su -c 'sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/read-xnu-log.sh'
+```
 
-新会话请先读 [07-下一轮提示词.md](07-下一轮提示词.md)；本轮全过程见
-[08-iOS27-LK可行性.md](08-iOS27-LK可行性.md) 第 13、14 节。
+**注意**：手机上的脚本可能是旧拷贝；MT 管理器的 shell 是 32 位算术，块号在脚本里
+直接写字面量；header 的 `cursor` 只记真实文本，读端要按“读够块数再丢空行”处理，
+不能按 `ceil(cursor/4096)` 算块数（v58 起已踩过）。
