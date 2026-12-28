@@ -618,7 +618,7 @@ jobs:
             gzip -9 -f "$f"
           done
           (cd "$boot" && shasum -a 256 boot.gz | tee boot.gz.sha256)
-          (cd "$dist" && shasum -a 256 * > SHA256SUMS)
+          (cd "$dist" && shasum -a 256 *.gz > SHA256SUMS)
           ls -l "$boot" "$dist"
 
       - name: Upload the diagnostic boot image
