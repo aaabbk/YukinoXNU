@@ -425,4 +425,10 @@ exit 0：两包 `SHA256SUMS` OK、`verify-unixnu.py` exit 0、`--require-qualifi
   `allow_missing=false`。未改发射器布尔值。
 - 提交：realme `4aee11b`（fixture + `board.toml` 去 `--allow-missing`）、YukinoXNU
   `mt6989-smp` `aeafd4d`（工作流严格门禁、去 `-diagnostic` 命名、`verify-unixnu.py`
-  按 diting 口径改 blockers）。**本地提交尚未推送，CI 未跑。**
+  按 diting 口径改 blockers）、`dc644e9`（docs）。
+- 严格 CI **`52210372950`**（event push，`dc644e9`）kernel job `161452642868` 与 image job
+  `161472720184` 均 success：`device_ref=4aee11b`、`unixnu_ref=484b8a6`、
+  `diagnostic_only=false`、`prelink_gate=strict-complete`；`kernel.macho` 94,142,464 B
+  `6e45560d…`；`RE6022L1-lk-boot-v4-unixnu.img` 67,108,864 B `67f20e35…`；
+  `verification.json` blockers `[]`、`diagnostic_only=false`；主机复跑
+  `verify-unixnu.py --require-qualified` exit 0；`device_tested=false`。

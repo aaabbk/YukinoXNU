@@ -6,7 +6,7 @@
 **写作原则**：每一条结论都必须能指回证据（源码文件、设备树节点、寄存器快照、pstore 日志、
 原厂二进制反编译）。没有证据的推测一律标注「未验证」。
 
-## 最新状态（2026-12-28）：P4 严格预链接主机通过；CI 门禁已按同版本口径改造（待推送/CI）
+## 最新状态（2026-12-28）：P4 严格 CI 成功，镜像 `67f20e35…` 待主人 `fastboot boot`
 
 - 方向不变：引导器 YukinoXNU + XNU 内核由 UniXNU 源码构建；目标 iOS 27.2.1 / 24B156、
   iPhone16,1 / d83ap，唯一 `cpus=1`。
@@ -28,8 +28,13 @@
   `mapping_complete=true`、`allow_missing=false`），产物改名去掉 `-diagnostic`，
   image job 用 `verify-unixnu.py --require-qualified`；`build-info.txt` 写
   `diagnostic_only=false`、`prelink_gate=strict-complete`。
-- **尚未推送/触发 CI**（本机 GitHub 连接器 token 只读，git push / dispatch 403）；
-  CI 严格构建、新镜像、真机结果仍待执行。**不可写“已上机”。**
+- **严格 CI `52210372950`（push `dc644e9`）两 job success**：`device_ref=4aee11b`、
+  `diagnostic_only=false`、`prelink_gate=strict-complete`；`kernel.macho` 94,142,464 B
+  `6e45560d…`；`RE6022L1-lk-boot-v4-unixnu.img` 67,108,864 B
+  `67f20e358eef3e9ff172b391898d682a27a591db68e70301d941da411450f1b7`；
+  `verification.json` blockers `[]`，主机 `verify-unixnu.py --require-qualified` exit 0。
+- 下一步由主人执行 `fastboot boot`（**不刷分区**）并判读 pmsg；真机前仍写 `device_tested=false`，
+  **不可写“已上机”。**
 
 ## 历史状态（2026-12-22，v229 绑定 OSCompareAndSwap64）
 
