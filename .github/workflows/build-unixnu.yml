@@ -601,7 +601,35 @@ jobs:
           (cd "$dist" && shasum -a 256 "$image.img" "$image.json" verification.json host-handoff.json container.bin container.json augment.json lk-aug.bin lk.bin kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
           cat "$dist/SHA256SUMS"
 
-      - name: Upload the boot image
+      - name: Prepare gzip upload artifacts
+        run: |
+          set -euo pipefail
+          dist=out/RE6022L1/dist
+          boot=out/RE6022L1/boot
+          mkdir -p "$boot"
+          image=RE6022L1-lk-boot-v4-unixnu
+          gzip -9 -c "$dist/$image.img" > "$boot/boot.gz"
+          rm -f "$dist/$image.img"
+          for f in "$dist"/*; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              */SHA256SUMS|*.gz) continue ;;
+            esac
+            gzip -9 -f "$f"
+          done
+          (cd "$boot" && shasum -a 256 boot.gz | tee boot.gz.sha256)
+          (cd "$dist" && shasum -a 256 * > SHA256SUMS)
+          ls -l "$boot" "$dist"
+
+      - name: Upload the diagnostic boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot.gz
+          path: out/RE6022L1/boot/boot.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the diagnostic outputs
         uses: actions/upload-artifact@v4
         with:
           name: RE6022L1-xnu-unixnu
