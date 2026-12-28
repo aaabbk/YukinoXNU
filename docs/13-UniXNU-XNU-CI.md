@@ -107,6 +107,10 @@ gh workflow run build-unixnu.yml -R aaabbk/YukinoXNU --ref mt6989-smp \
 7. 首轮产物：`RE6022L1-xnu-unixnu` artifact，含
    `RE6022L1-lk-boot-v4-unixnu.img`、同名 JSON、`container.bin`、
    `lk-aug.bin`、`lk.bin`、`kernel.macho`、`kernel.json` 和校验文件。
+   **2026-12-28（`5acec41`）起**：boot 镜像独立为 `boot.gz` artifact（文件
+   `boot.gz`），`RE6022L1-xnu-unixnu` 不再含 `.img`，其余输出全部改为 `.gz`
+   （`container.bin.gz`、`lk.bin.gz`、`kernel.macho.gz`、`*-json.gz`、
+   `build-info.txt.gz` 等）并附重算的 `SHA256SUMS`。
 
 ## 13.4 适配边界与未验证项
 
