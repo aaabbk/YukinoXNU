@@ -323,7 +323,9 @@ jobs:
           assert product["u32"]["artwork-device-subtype"] == 2556, product
           prelink = status["board"]["kernel"]["prelink"]
           assert "regression_policy" not in prelink, prelink
-          assert prelink["extra_args"][-1] == "--allow-missing", prelink
+          assert "--allow-missing" not in prelink["extra_args"], prelink
+          assert prelink["extra_args"] == [
+              "--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"], prelink
           assert prelink["kernelcache_sha256"] == (
               "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"), prelink
           assert prelink["early_security_init"] == (
@@ -405,9 +407,18 @@ jobs:
           for key in ("missing", "stubbed"):
               groups = receipt[key].values()
               print(f"{key}: {sum(map(len, groups))} targets, {sum(sum(g.values()) for g in groups)} sites")
-          if receipt.get("allow_missing") is not True:
-              raise SystemExit("Receipt differs from the requested diagnostic prelink mode")
-          print("::warning::Diagnostic only: --allow-missing; not a boot candidate")
+          # Strict P4 closure gate. XnuPrelink statically writes loadable and
+          # runtime_qualified false (same semantics as diting's 24B156
+          # require_complete_prelink); the supported completion gate is
+          # allow_missing=false, mapping_complete=true, zero missing/stubbed.
+          if receipt.get("allow_missing") is not False or receipt.get("mapping_complete") is not True:
+              raise SystemExit("Strict prelink gate failed: allow_missing/mapping_complete")
+          if any(receipt[key] for key in ("missing", "stubbed")):
+              raise SystemExit("Strict prelink gate failed: unresolved missing/stubbed targets")
+          for name in ("loadable", "runtime_qualified"):
+              if type(receipt.get(name)) is not bool or receipt[name] is not False:
+                  raise SystemExit(f"Unexpected static {name} value")
+          print("strict complete prelink: 0 missing, 0 stubbed, allow_missing=false")
           PY
 
           python3 - device/board.toml > dist/kernel.args <<'PY'
@@ -436,7 +447,8 @@ jobs:
             echo "profile_ref=$(git -C profile-source rev-parse HEAD)"
             echo "yukino_ref=${LOADER_REF}"
             echo "os_profile=ios-27.2.1-24B156"
-            echo "diagnostic_only=true"
+            echo "diagnostic_only=false"
+            echo "prelink_gate=strict-complete"
             echo "kernelcache_donor=iPhone18,2_27.2.1_24B156_Restore.ipsw"
             echo "kernelcache_donor_sha256=f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
             echo "kernel_args=$(cat dist/kernel.args)"
@@ -459,10 +471,10 @@ jobs:
           (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt host-reference.adt > SHA256SUMS)
           cat dist/SHA256SUMS
 
-      - name: Upload the diagnostic UniXNU XNU kernel
+      - name: Upload the UniXNU XNU kernel
         uses: actions/upload-artifact@v4
         with:
-          name: unixnu-xnu-kernel-ios-27.2.1-diagnostic
+          name: unixnu-xnu-kernel-ios-27.2.1
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -525,7 +537,7 @@ jobs:
       - name: Download the UniXNU XNU kernel
         uses: actions/download-artifact@v4
         with:
-          name: unixnu-xnu-kernel-ios-27.2.1-diagnostic
+          name: unixnu-xnu-kernel-ios-27.2.1
           path: kernel-artifact
 
       - name: Show the kernel receipt
@@ -589,7 +601,7 @@ jobs:
             --output "$dist/lk-aug.bin" \
             --report "$dist/augment.json"
 
-          image=RE6022L1-lk-boot-v4-unixnu-diagnostic
+          image=RE6022L1-lk-boot-v4-unixnu
           python3 build/pack-boot-v4.py \
             --header inputs/realme-RE6022L1/boot.header \
             --vendor-boot inputs/realme-RE6022L1/vendor_boot.img \
@@ -601,15 +613,15 @@ jobs:
           cp "$lk" "$dist/lk.bin"
           cp kernel-artifact/kernel.macho kernel-artifact/kernel.json kernel-artifact/kernel.args kernel-artifact/build-info.txt "$dist/"
           echo "yukino_commit=$(git rev-parse HEAD)" >> "$dist/build-info.txt"
-          python3 "$VERIFIER_ROOT/build/verify-unixnu.py" kernel-artifact "$dist/$image.img" | tee "$dist/verification.json"
-          echo '### Diagnostic only — experimental prelink, not a boot candidate' >> "$GITHUB_STEP_SUMMARY"
+          python3 "$VERIFIER_ROOT/build/verify-unixnu.py" --require-qualified kernel-artifact "$dist/$image.img" | tee "$dist/verification.json"
+          echo '### Strict complete prelink — P4 closure gate passed, not device-tested' >> "$GITHUB_STEP_SUMMARY"
           (cd "$dist" && shasum -a 256 "$image.img" "$image.json" verification.json host-handoff.json container.bin container.json augment.json lk-aug.bin lk.bin kernel.macho kernel.json kernel.args build-info.txt > SHA256SUMS)
           cat "$dist/SHA256SUMS"
 
-      - name: Upload the diagnostic boot image
+      - name: Upload the boot image
         uses: actions/upload-artifact@v4
         with:
-          name: RE6022L1-xnu-unixnu-diagnostic
+          name: RE6022L1-xnu-unixnu
           path: out/RE6022L1/dist/
           if-no-files-found: error
           retention-days: 7

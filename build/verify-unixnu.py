@@ -2,7 +2,12 @@
 """Check the final RE6022L1 boot image against the separate UniXNU kernel job.
 
 Exit 0 means the packaging is consistent, not that the device can boot.
-With --require-qualified, exit 2 for a valid but diagnostic-only prelink.
+The supported prelink gate is a strict zero-residual closure: allow_missing is
+false, mapping_complete is true, and missing/stubbed are empty. Upstream
+XnuPrelink statically writes loadable and runtime_qualified false (the same
+semantics recorded by diting's 24B156 require_complete_prelink), so those two
+fields are reported but are not required to be true.
+With --require-qualified, exit 2 when that strict closure gate is not met.
 """
 import argparse
 import hashlib
@@ -29,10 +34,17 @@ def check(condition, message):
 
 def prelink_summary(receipt):
     check(isinstance(receipt, dict), "expected a kernel receipt object")
-    required = dict(allow_missing=False, mapping_complete=True, loadable=True, runtime_qualified=True)
+    required = dict(allow_missing=False, mapping_complete=True)
     for name in required:
         check(type(receipt.get(name)) is bool, f"invalid or absent {name}")
-    result = {name: receipt[name] for name in required}
+    for name in ("loadable", "runtime_qualified"):
+        check(type(receipt.get(name)) is bool, f"invalid or absent {name}")
+    result = {name: receipt[name] for name in
+              ("allow_missing", "mapping_complete", "loadable", "runtime_qualified")}
+    result["qualification"] = "strict-complete-prelink"
+    result["qualification_note"] = (
+        "XnuPrelink reports loadable/runtime_qualified statically false; the gate is "
+        "allow_missing=false, mapping_complete=true and zero missing/stubbed")
     blockers = [name for name, wanted in required.items() if receipt[name] != wanted]
     for name in ("missing", "stubbed"):
         groups = receipt.get(name)
