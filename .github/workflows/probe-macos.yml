@@ -6,9 +6,6 @@ name: probe-macos
 # before any of the Linux build path is ported.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/probe-macos.yml'
 
 jobs:
   probe:

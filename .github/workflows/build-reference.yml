@@ -5,10 +5,6 @@ name: build-reference
 # image pipeline also runs on macOS and uses this reference separately.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/build-reference.yml'
-      - 'build/xnu-linux.py'
 
 jobs:
   reference:

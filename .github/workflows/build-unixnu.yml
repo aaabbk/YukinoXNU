@@ -7,7 +7,7 @@ name: build-unixnu-xnu
 # with its Android chainload inputs. No device is touched by this workflow.
 
 on:
-  push:
+  pull_request:
     paths: &loader_paths
       - "devices/realme/**"
       - "platform/mediatek/MT6989/**"
@@ -20,8 +20,6 @@ on:
       - "build.sh"
       - "Makefile"
       - ".github/workflows/build-unixnu.yml"
-  pull_request:
-    paths: *loader_paths
   workflow_dispatch:
     inputs:
       unixnu_ref:

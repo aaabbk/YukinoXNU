@@ -6,12 +6,6 @@ name: capture-apk
 # machine that is not x86_64 Linux.
 
 on:
-  push:
-    paths:
-      - "build/android-capture.py"
-      - "build/android/**"
-      - "build/tests/AndroidCapture*.java"
-      - ".github/workflows/capture-apk.yml"
   pull_request:
     paths:
       - "build/android-capture.py"
