@@ -29,7 +29,16 @@ int lk_xnu_write_io(struct lk_adt_writer *w, const struct lk_xnu_io *io)
 #ifdef LK_UNIXNU_D83
     /* mt6989.dtsi exports intc. ArmCpu::mapGic uses that node, while
      * pe_init_fiq (HAS_GIC_V3) looks up gic/reg relative to the same bus.
-     * Only intc advertises a controller for driver matching. */
+     * Only intc advertises a controller for driver matching.
+     * XNU pe_arm_map_interrupt_controller() finds the controller with
+     * SecureDTFindEntry("interrupt-controller", "master"), so the property
+     * must be the string "master", not an empty flag (the same 4-cell
+     * maintenance spec and self interrupt-parent are in mt6989.dtsi).
+     * IODT AddPHandle()/IODTFindInterruptParent() index interrupt parents by
+     * "AAPL,phandle" (IODeviceTreeSupport.cpp:160,511), so intc carries that
+     * spelling beside the FDT-style phandle; without it FindPHandle(1)
+     * returns NULL and IODTGetICellCounts(NULL) data-aborts during
+     * IODTMapInterruptsSharing. */
     const lk_u32 cells = 2, interrupt_cells = 4, handle = 1;
     const lk_u32 maintenance[] = {1, 9, 4, 0};
     const lk_u64 stride = 0x20000;
@@ -43,8 +52,9 @@ int lk_xnu_write_io(struct lk_adt_writer *w, const struct lk_xnu_io *io)
         lk_adt_property(w, "reg-names", reg_names, sizeof(reg_names)) ||
         lk_adt_property(w, "redistributor-stride", &stride, sizeof(stride)) ||
         lk_adt_property(w, "#interrupt-cells", &interrupt_cells, 4) ||
-        lk_adt_property(w, "interrupt-controller", 0, 0) ||
+        lk_adt_string(w, "interrupt-controller", "master") ||
         lk_adt_property(w, "phandle", &handle, 4) ||
+        lk_adt_property(w, "AAPL,phandle", &handle, 4) ||
         lk_adt_property(w, "interrupt-parent", &handle, 4) ||
         lk_adt_property(w, "interrupts", maintenance, sizeof(maintenance)) ||
         lk_adt_end(w) ||

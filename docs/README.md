@@ -6,7 +6,23 @@
 **写作原则**：每一条结论都必须能指回证据（源码文件、设备树节点、寄存器快照、pstore 日志、
 原厂二进制反编译）。没有证据的推测一律标注「未验证」。
 
-## 最新状态（2026-12-28）：P4 严格 CI 成功，镜像 `67f20e35…` 待主人 `fastboot boot`
+## 最新状态（2026-12-28）：真机首次进入 XNU；修复中断 ADT 后待第二次上机
+
+- **真机首启（严格镜像 `67f20e35…`）**：pmsg 显示 XNU 进入、VM/sched/KDP 初始化、
+  `corecrypto_kext_start` 全项 PASS（35 ms），无 `_unixnu_fileset_unmapped` 调用；
+  随后 `Kernel data abort`，`pc=0xfffffff00b2e1a94`（`IODTGetICellCounts+0x34`）、
+  `lr=0xfffffff00b2df308`（`IODTMapInterruptsSharing+0x3e0`），`x0=0`、`far=0`。
+  见 [18](18-真机首启与中断ADT修复.md)。
+- **根因**：XNU IODT 以 `AAPL,phandle` 建 phandle 表，loader 只写 `phandle` →
+  `FindPHandle(1)==NULL` → `IODTGetICellCounts(NULL)`；同时
+  `pe_arm_map_interrupt_controller` 要求 `interrupt-controller="master"`，loader 写的是
+  空属性（日志 `failed to find the interrupt-controller`）。
+- **修复（主机回放通过，新 CI 待跑）**：`application/xnu/platform.c` 的 D83 ADT 改为
+  `interrupt-controller="master"` 并补 `AAPL,phandle=1`；
+  `build/tests/check_unixnu_adt.py` 按同口径比对（76 项、ADT 14,576 B、`host_replay=true`）。
+  **修复后镜像未上机，仍不可写“可开机/已进用户态”。**
+
+## 上一状态（2026-12-28）：P4 严格 CI 成功，镜像 `67f20e35…` 待主人 `fastboot boot`
 
 - 方向不变：引导器 YukinoXNU + XNU 内核由 UniXNU 源码构建；目标 iOS 27.2.1 / 24B156、
   iPhone16,1 / d83ap，唯一 `cpus=1`。
@@ -94,6 +110,7 @@
 | [15-P2单核交接与只读根审计.md](15-P2单核交接与只读根审计.md) | P2 单核交接判据、主机回放、P3 只读根审计与 P4 阻断（2026-12-26） |
 | [16-P3只读根主机审计.md](16-P3只读根主机审计.md) | P3 主机审计：MT6989 常量对照、realme 板级差异、实施清单与 UniXNU 接入约束（2026-12-26） |
 | [17-P4严格闭合与资格门.md](17-P4严格闭合与资格门.md) | P4 主机严格预链接 0/0、19 个残差身份证据、diting 同版本资格口径与 CI 门禁改造（2026-12-28） |
+| [18-真机首启与中断ADT修复.md](18-真机首启与中断ADT修复.md) | 严格镜像首次真机进入 XNU、IODTGetICellCounts panic 分析、AAPL,phandle/master 修复与主机回放（2026-12-28） |
 | [UniXNU计划/](../UniXNU计划/README.md) | 历史 UEFI 路线（2026-12-23），非当前入口 |
 | [归档/](../归档/README.md) | 已作废内容的存放处 |
 

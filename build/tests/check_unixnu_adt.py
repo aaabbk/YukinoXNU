@@ -64,10 +64,25 @@ def check(reference, actual, args):
         require(path in actual, f"missing {path}")
         for key, value in properties.items():
             found = actual[path].get(key)
+            if path == "/arm-io/intc" and key == "interrupt-controller":
+                # XNU pe_arm_map_interrupt_controller() looks up the string
+                # value "master"; the UniXNU generator encodes the DTS flag
+                # as an empty property. The loader must emit the Apple form.
+                require(found == b"master\0",
+                        "/arm-io/intc interrupt-controller must be the string master")
+                checked += 1
+                continue
             same = (found and len(found) == len(value) and any(found)
                     if path == "/chosen" and key in variable else found == value)
             require(same, f"{path} {key} differs from resolved UniXNU ADT")
             checked += 1
+
+    # XNU IODT indexes interrupt parents by AAPL,phandle; keep the FDT
+    # phandle value and expose the same handle under Apple's spelling.
+    intc = actual["/arm-io/intc"]
+    require(intc.get("AAPL,phandle") == reference["/arm-io/intc"]["phandle"],
+            "/arm-io/intc AAPL,phandle must equal phandle")
+    checked += 1
 
     chosen = actual["/chosen"]
     require(chosen["boot-args"] == args + b" yukino-src=collection\0", "command line")
