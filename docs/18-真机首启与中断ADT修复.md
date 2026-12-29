@@ -3,7 +3,7 @@
 > 对象：严格 CI `52210372950` 产出的
 > `RE6022L1-lk-boot-v4-unixnu.img`（67,108,864 B
 > `67f20e35…`，`device_ref=4aee11b`、`yukino_ref=dc644e9`）。
-> 主人执行 `fastboot boot` 后导出的 pmsg（`pmsg-ramoops-0.txt`），XNU 段 7,689 B。
+> 用户执行 `fastboot boot` 后导出的 pmsg（`pmsg-ramoops-0.txt`），XNU 段 7,689 B。
 > **状态：首次真机进入 XNU；在 IOKit IODT 中断映射处 data abort；修复已落源码并过主机回放，
 > 新 CI 待跑；`device_tested` 仍只记本次首启，修复后的镜像未上机。**
 
@@ -88,7 +88,7 @@ new 0xfffffff00ab64000`）换算到 native 内核并查符号：
 
 ## 4. 未决
 
-- 修复后的镜像需要新 CI（`mt6989-smp` 推送 `application/**` 自动触发）与主人
+- 修复后的镜像需要新 CI（`mt6989-smp` 推送 `application/**` 自动触发）与用户
   `fastboot boot` 复测；不得把本节主机回放当作真机通过。
 - `pe_arm_map_interrupt_controller` 仍会因 ADT 无 `device_type="timer"` 节点报
   `failed to find the timer`（arm64 路径 `pe_arm_init_timer` 的 `tbd_funcs` 为空，

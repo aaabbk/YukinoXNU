@@ -22,7 +22,7 @@
   `build/tests/check_unixnu_adt.py` 按同口径比对（76 项、ADT 14,576 B、`host_replay=true`）。
   **修复后镜像未上机，仍不可写“可开机/已进用户态”。**
 
-## 上一状态（2026-12-28）：P4 严格 CI 成功，镜像 `67f20e35…` 待主人 `fastboot boot`
+## 上一状态（2026-12-28）：P4 严格 CI 成功，镜像 `67f20e35…` 待用户 `fastboot boot`
 
 - 方向不变：引导器 YukinoXNU + XNU 内核由 UniXNU 源码构建；目标 iOS 27.2.1 / 24B156、
   iPhone16,1 / d83ap，唯一 `cpus=1`。
@@ -49,7 +49,7 @@
   `6e45560d…`；`RE6022L1-lk-boot-v4-unixnu.img` 67,108,864 B
   `67f20e358eef3e9ff172b391898d682a27a591db68e70301d941da411450f1b7`；
   `verification.json` blockers `[]`，主机 `verify-unixnu.py --require-qualified` exit 0。
-- 下一步由主人执行 `fastboot boot`（**不刷分区**）并判读 pmsg；真机前仍写 `device_tested=false`，
+- 下一步由用户执行 `fastboot boot`（**不刷分区**）并判读 pmsg；真机前仍写 `device_tested=false`，
   **不可写“已上机”。**
 
 ## 历史状态（2026-12-22，v229 绑定 OSCompareAndSwap64）
@@ -116,7 +116,7 @@
 
 ## 硬规矩（安全第一，禁止瞎猜）
 
-1. **安全第一**：这是主人每天用的手机。会碰物理地址的探测先查
+1. **安全第一**：这是用户每天用的手机。会碰物理地址的探测先查
    [12-文件与证据索引.md](12-文件与证据索引.md) 的 `/reserved-memory`；
    BL31 `0x48800000`、crypto_hw `0x48401000`、TEE `0x70000000`、
    pstore `0x48090000` 一读就被 EL3 复位。`boot-stock.img` 永不碰。
@@ -127,7 +127,7 @@
 4. **反汇编/反编译用 Ghidra**（`work/ghidra-decompile.sh`），不用裸反汇编下结论。
 5. **可复用的东西不放 `/tmp`**：脚本、暂存树、下载目录放 `/root/XNU/work/`。
 6. **只走 CI 编源码**；改动 fixture 或打包可本地做。构建前看 `df -h /`。
-7. **看不到设备**：刷机、看屏、拔插由主人做；一轮一镜像，先写判据再动手。
+7. **看不到设备**：刷机、看屏、拔插由用户做；一轮一镜像，先写判据再动手。
 8. **改动/提交/推送前先汇报**；不重写/不改上游提交。
 9. **XNU 和用户态问题，修复前先读 UniXNU/fuxi 文档中与本问题相关的部分，再完整对照其源码、补丁序列、调用链和构建接入**：先查 `UniXNU`、`UniXNU-fuxi-iOS27`、
    `UniXNU-rothko` 的 docs/scripts/drivers/package/patches；不得只看片段或
@@ -146,7 +146,7 @@
 ## 历史：v229 刷机和读日志（本轮不执行）
 
 ```sh
-# 刷 v229（主人在 Android 开机状态执行）
+# 刷 v229（用户在 Android 开机状态执行）
 su -c 'IMG=/storage/emulated/0/Download/DSH-Go/XNU/XNU-boot-v229.img CONFIRM=1 \
        sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/flash-boot.sh'
 
