@@ -1,8 +1,9 @@
 # 13 UniXNU 编 XNU 内核，YukinoXNU 打包引导镜像（2026-12-26）
 
-> **`mt6989-smp` → `build-unixnu-xnu` 最新：run `52300909306`（head `0118d582`，
+> 当前构建状态见 [04 当前任务](04-当前任务.md)。
+> **`mt6989-smp` → `build-unixnu-xnu` 历史：run `52300909306`（head `0118d582`，
 > device `3575cc4`）kernel/image 两 job 成功；产物为独立 `boot.gz` + `RE6022L1-xnu-unixnu`
-> 全 `.gz`（详见 [19](19-真机首启与日志落盘.md) §6）。`6ccac5a` 修正 `SHA256SUMS` 自包含问题。
+> 全 `.gz`（详见 [03 · 2026-12-28 CI 与真机状态](03-修复过程.md#6-2026-12-28-ci-与真机状态历史)）。`6ccac5a` 修正 `SHA256SUMS` 自包含问题。
 > 以下为历史记录：五轮成功、均只有诊断包，不可试机。E1 目标已由用户确认为
 > iPhone16,1 / D83AP 24B156；首次配置运行 `51823060854` 在预链接因 D83 kernelcache 的
 > `__DATA_CONST` 布局重叠失败；已保留 D83 身份、恢复 24B156 iPhone18,2 donor。
