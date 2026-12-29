@@ -6,12 +6,16 @@
 **写作原则**：每一条结论都必须能指回证据（源码文件、设备树节点、寄存器快照、pstore 日志、
 原厂二进制反编译）。没有证据的推测一律标注「未验证」。
 
-## 当前入口：验证 XNU 控制台显示和 corecrypto 之后的启动进度
+## 当前入口：定位 24B156 在 AppleImage4 输出之后的启动进度
 
 - [当前任务](04-当前任务.md) · [下一轮提示词](07-下一轮提示词.md) · [文件与证据索引](12-文件与证据索引.md)
-- [真机复测与新补丁](03-修复过程.md#8-2026-12-29-真机复测与新补丁)：设备提交 `0c1e8dc` 已能在屏幕打印 XNU 日志。
-  新提交 `2763a8a` 放大字号、保持背景无色，并修正早期 `io_map` 预留。截至 2026-12-29 05:43 UTC，
-  [CI `52455168500`](https://github.com/aaabbk/YukinoXNU/actions/runs/52455168500) 仍为 `in_progress`，新版本 `device_tested=false`。
+- **2026-12-29 真机复测**：[CI `52528793362`](https://github.com/aaabbk/YukinoXNU/actions/runs/52528793362)
+  成功，设备 `fc0e4ef` 加入软件 NativeAES。[新 pmsg](03-修复过程.md#neo7-pmsg-fc0e4ef) 为 8,888 B，
+  XNU 段仍是 107 行；与 `2763a8a` 一样，最后是 AppleImage4 的 `pdmg`、`cptx` 槽错误 2。
+  18 项 FIPS 自检通过，未见 NativeAES 探针、UFS、挂根或 panic 证据，用户态四项均未验收。
+- [已推翻同步等 AES 的假设](03-修复过程.md#neo7-image4-start)：服务等待在后续 IOKit 匹配阶段。
+  下一轮用[直写 ramoops 标记](07-下一轮提示词.md#2-本轮交接步骤)区分 `cptx` 后处理、`dvdi` 读取、
+  后续失日志与 probe 早退。另见 [SystemOS 仍未发布的源码依据](16-P3只读根主机审计.md#neo7-ufs-fc0e4ef)。
 
 ## 历史：真机首次进入 XNU 与中断 ADT 修复（2026-12-28）
 
