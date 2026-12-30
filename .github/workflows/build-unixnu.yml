@@ -162,7 +162,9 @@ jobs:
             "$clang" --version || return 1
             echo "LLVM_BIN=$bin" >> "$GITHUB_ENV"
           }
+          # Reclaim 1.46 GB from the archive, even if left over on a cache hit.
           if [ "$LLVM_CACHE_HIT" = true ] && use_llvm; then
+            rm -f "$RUNNER_TEMP/llvm.tar.xz" || true
             exit 0
           fi
 
@@ -179,7 +181,7 @@ jobs:
           with tarfile.open(sys.argv[1], "r:xz") as archive:
               archive.extractall(sys.argv[2], filter="fully_trusted")
           PY
-          rm -f "$RUNNER_TEMP/llvm.tar.xz"
+          rm -f "$RUNNER_TEMP/llvm.tar.xz" || true
           use_llvm
 
       - name: Install dtc, unifdef, mtools and ipsw
