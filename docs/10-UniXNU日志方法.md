@@ -4,6 +4,33 @@
 `package/BootReset.c`，以及 `UniXNU/docs/zh/porting/log-capture.md`。
 本机副本：`/root/XNU/work/unixnu-sheng/`。
 
+<a name="neo7-shlog001"></a>
+
+## Neo7 24B156：先看屏幕和 pmsg，开窗后再读 SHLOG001
+
+**写入器已经编入，不等于本轮已经写盘。** [CI `52528793362`](03-修复过程.md#neo7-ci-fc0e4ef) 已走设备仓
+`patches/xnu/post-series:15–17` 的 `realme-neo7-bootlog-logblock.patch`。A、A2 同样应用了写入器和 UFS 人格
+（`work/ci-run-52599066680/run.log:1222,1231`、`work/ci-run-52630863894/run.log:1260,1269`）。
+`native-mtk-ufs-personality.patch:16` 要求 `IOBSD`，到 `bsd_init` 后的 `bsd_autoconf → IOKitBSDInit` 才发布。
+[A 轮真机](03-修复过程.md#neo7-markers-a) 最后可见 AppleImage4，未见 `IOBSD` 或开窗；A2 未上机。
+没有同轮盘上日志不能反推写入器缺失、UFS 失败或最后执行的指令。
+
+| 核对项 | Neo7 实测位置或判据 |
+|---|---|
+| 分区 | GPT `xnu` 约 84 GiB，全盘 LBA `102871040..124891127`（含两端），每块 4,096 B；首块是 `SHNGROOT` 清单 |
+| `Log` 项 | 分区内偏移 68,720,525,312 B，**相对块 `16777472`**，全盘 LBA `119648512`，共 8192 块 / 32 MiB |
+| 写入前提 | 同轮 `NativeMtkUfs: log window open`；仅已校验 GPT、清单、OS 容器、对齐及不重叠的 Log 窗口可供内核写入，系统卷只读 |
+| 读取方式 | 由用户只读导出，按分区相对块字面量 `bs=4096 skip=16777472 count=8192`，不要用全盘 LBA 或 32 位 shell 换算字节数；[03 §4.2](03-修复过程.md#4-xnu-分区-log-块落盘) 有示例 |
+| 本轮解码器 | `UniXNU-realme-neo7/scripts/read-xnu-bootlog.py:53–90` 识别 `SHLOG001` v5。核对 `boot_id`、`rounds`、`write_errors` 与同轮证据后再看 `msgbuf.txt`、`slots.txt`，不要把旧内容当新日志 |
+
+**旧路线不能混用**：`UNIXNU_D83=1` 在 `YukinoXNU/devices/realme/RE6022L1/device.mk:76–85` 把旧日志偏移和长度置零，
+`android/android_probe.c:687–696` 的 `lk_platform_log_arm()` 在探盘和启用写入前即返回。这个开关没有关闭新内核写入器。
+截至本次核对，`/root/XNU/输出/日志/` 只有九对旧 `.log` / `.log.raw`，最新到 2026-12-23，raw 帧头 `YXBLK1`，
+没有 12-29 的文件。`输出/read-xnu-log.sh:60–70` 只认旧头 `YXNBLOG1`，遇 `SHLOG001` 会误报无本格式日志并退出 2。
+
+下文 §0–9 是 sheng 的参考设计，§10 起为旧 LK 方案和当时的验收记录。**不能用参考机的 `userdata`、旧脚本或
+旧写入路径代替 Neo7 当前方案。**
+
 ---
 
 ## 0. 一句话结论
@@ -357,7 +384,7 @@ UniXNU 的做法（`work/unixnu-sheng/package/BootLog.c` +
 2. MT 管理器的 shell 用 **32 位算术**，`68,720,525,312 / 4096` 会算成 `256` →
    脚本必须直接写字面量块号 `16777472`，不要在 shell 里做大数除法。
 
-正确的读法（二选一）：
+当时的 LK 读法（二选一，仅限旧格式，不用于 24B156）：
 
 ```sh
 su -c 'sh /mnt/Droidspaces/Ubuntu-24.04/root/XNU/输出/read-xnu-log.sh'   # 脚本（字面量块号）

@@ -9,13 +9,15 @@
 ## 当前入口：定位 24B156 在 AppleImage4 输出之后的启动进度
 
 - [当前任务](04-当前任务.md) · [下一轮提示词](07-下一轮提示词.md) · [文件与证据索引](12-文件与证据索引.md)
-- **2026-12-29 真机复测**：[CI `52528793362`](https://github.com/aaabbk/YukinoXNU/actions/runs/52528793362)
-  成功，设备 `fc0e4ef` 加入软件 NativeAES。[新 pmsg](03-修复过程.md#neo7-pmsg-fc0e4ef) 为 8,888 B，
-  XNU 段仍是 107 行；与 `2763a8a` 一样，最后是 AppleImage4 的 `pdmg`、`cptx` 槽错误 2。
-  18 项 FIPS 自检通过，未见 NativeAES 探针、UFS、挂根或 panic 证据，用户态四项均未验收。
-- [已推翻同步等 AES 的假设](03-修复过程.md#neo7-image4-start)：服务等待在后续 IOKit 匹配阶段。
-  下一轮用[直写 ramoops 标记](07-下一轮提示词.md#2-本轮交接步骤)区分 `cptx` 后处理、`dvdi` 读取、
-  后续失日志与 probe 早退。另见 [SystemOS 仍未发布的源码依据](16-P3只读根主机审计.md#neo7-ufs-fc0e4ef)。
+- **A2 已发布，尚未真机验证**：[CI `52630863894`](https://github.com/aaabbk/YukinoXNU/actions/runs/52630863894)，
+  设备 `ed0c870d`，[镜像 `8a058d4f…` 与资格回执](04-当前任务.md#复测镜像与来源)。先由用户授权并临时启动，
+  按 [A2 判读表](07-下一轮提示词.md#2-本轮交接步骤) 区分日志收尾、`dvdi` 读取、服务等待及探针早退。不重跑 CI。
+- **最后一次真机证据是 A，不是 A2**：[12-29 22:23:30 UTC 的 pmsg](03-修复过程.md#neo7-markers-a) 为 10,086 B，
+  XNU 段 110 行。`pdmg` 与 `cptx` 间的 `R+ → Rf → R-` 证明这次随机数调用返回；仍以 `cptx` 错误 2 收尾，
+  未见 `D±` 或 `K-`。未证实 NativeAES 注册、UFS 探测、挂根或 panic，用户态四项均未验收。
+- [两个 AppleImage4 启动入口](03-修复过程.md#neo7-image4-start) · [v226 的修复为何没进入新线](03-修复过程.md#neo7-aes-history) ·
+  [参考仓对照](09-UniXNU-参考索引.md#neo7-24b156-compare) · [SHLOG001 开窗条件](10-UniXNU日志方法.md#neo7-shlog001) ·
+  [UFS 与 SystemOS 缺口](16-P3只读根主机审计.md#neo7-ufs-compared)
 
 ## 历史：真机首次进入 XNU 与中断 ADT 修复（2026-12-28）
 

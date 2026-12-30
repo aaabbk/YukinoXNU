@@ -5,18 +5,22 @@
 
 本文档是"翻哪里"的地图，不是结论集。结论要回到原文和行号。
 
+> **24B156 当前对照**：先看 [§9](#neo7-24b156-compare)、[A2 交接](07-下一轮提示词.md#2-本轮交接步骤)。
+> 下文早期版本号和网络状态是历史快照；§8 的 v2xx 为 24A446，不是当前上机计划。
+
 ---
 
 ## 1. 仓库在哪，哪份是新的
 
 | 路径 | 状态 | 用途 |
 | --- | --- | --- |
-| `/root/XNU/UniXNU` | `main` @ `0ae5817`，跟 `origin/main` 同步 | **主参考**，官方文档 + 脚本都在这里 |
+| `/root/XNU/UniXNU` | 早期 `0ae5817`；本地对照 `ef97191f`，A2 CI 固定 `484b8a6` | **主参考**，官方文档 + 脚本都在这里 |
+| `/root/XNU/UniXNU-diting` | `54b7cd5` | 同版 24B156 的 profile、NativeAES、存储和挂载补丁；不能套其板级参数 |
 | `/root/XNU/unixnu-src` | `main` @ `f383c9f`（旧） | 早期抄代码用的，已过时，只作对照 |
 | `/root/XNU/UniXNU-rothko` | `d5808a2`，`woaphone/UniXNU-rothko` | **同 SoC 参考**，MT6989，见第 3 节 |
 
-`git fetch` 在本机不通（GnuTLS recv error -110），所以以本地 clone 为准；
-真要看上游新提交，用网页 / `web_fetch`。
+早期 `git fetch` 曾报 GnuTLS recv error -110，当时以本地 clone 为准。新一轮按
+[07 铁律 13](07-下一轮提示词.md#1-铁律) 核实各仓库和实际构建版本，不拿参考仓最新 HEAD 代替 CI 输入。
 
 ---
 
@@ -250,7 +254,7 @@ rothko 的做法：内核 `thread_call` 每秒喂一次，每 5 s 打一条
   的 `docs/`、`scripts/`、`drivers/` 和 `package/`；不要先从零发明，也不要只盯
   本项目的旧轮次。**XNU 和用户态问题尤其要在修复前先读 UniXNU/fuxi 文档中与本问题相关的部分，再完整对照其源码、补丁序列、调用链和构建接入，不得粗略地看**：逐条列出与本地实现的差异后再动手；
   查到后仍要用本项目的日志、ABI、源码和上机结果复核，不能照抄。
-- **当前例子：AppleImage4 ignition blob 的 gate 死锁**。
+- **24A446 历史例子：AppleImage4 ignition blob 的 gate 死锁**。
   - v218 日志 `输出/日志/xnu-boot-20261221-163301.log` 显示
     `YG try_close ... ret=5`、`YG wait in ... data=...` 后无 `YG wait out`，
     gate 被另一个线程持有。
@@ -332,3 +336,40 @@ rothko 的做法：内核 `thread_call` 每秒喂一次，每 5 s 打一条
 - **v228 的补充教训（2026-12-22）**：v227 已把 `/defaults` 发布成 `IOPlatformDevice`，但上机日志 `输出/日志/xnu-boot-20261222-211256.log` 仍没有 AppleImage4 的 `YW wait(18446744073709551615)`。检查 v227 `collection.img` 的 `__PRELINK_INFO`：AppleImage4 条目存在但 `IOKitPersonalities` 被 prelink 删除；`fileset_emit.py` 只保留 `roots` 列表中 kext 的 personality。fuxi 的 `ios-27.0.1-24A446-v57ap/profile.toml` 恰好把 `com.apple.security.AppleImage4` 列入 `[kernel.prelink] roots`（不列 Image4）。v228 只补这一项 root，仍复用 v227 内核（含 excludeList 改动）；镜像 `/mnt/DSH-GO/XNU/XNU-boot-v228.img`（sha256 `9800bf4a7bdd68a32ded1b1596c5bc8e3ec9679ecc18c76e185d6e8f6afe06c2`）。v228 上机日志确认 AppleImage4 注册类并到 `is now started`，但在 841 行 `YU site=0xfffffff008fc9e98`、1306 行 `PANIC: multiple expert finalizations`：其一次性 CAS64 目标 `0xfffffe000b264d24` 未配对，软桩返回 0。该案例说明“对照 fuxi”不仅看源码调用链，也要看其 prelink roots/personality 与构建接入；不能只看 provider 匹配。
 - **v229 修复（2026-12-22）**：fixture 新增 reviewed function `0xfffffe000b264d24 -> _OSCompareAndSwap64`，将 AppleImage4 的 expert CAS64 绑定到原生 `_OSCompareAndSwap64`（0xfffffff00785c030）；collection 相对 v228 只改 8 B（两个 GOT 槽）。v229 镜像 `/mnt/DSH-GO/XNU/XNU-boot-v229.img`（sha256 `6ad2b08990a71ec790b8770204e37c84822d9b67a28730747c22bb2c866d6e51`）已发布，待上机；期望 0x8fc9e98 的 YU 消失并进入 `YW wait(18446744073709551615)` → `NativeAES` → `YG open`/`YG handoff` → `YS opaque`。
 - **上游更新记录（2026-12-22）**：`UniXNU` ff-only pull 到 `484b8a6c688ff05271750ee98a81ebfb4a422453`（101 个提交），`UniXNU-fuxi-iOS27` ff-only pull 到 `e8a485716d3129c4e46b4219596bf3272e14d4d9`（130 个提交）；submodule 未初始化，未改动上游提交。
+
+<a name="neo7-24b156-compare"></a>
+
+## 9. 24B156：Neo7 与 UniXNU、diting、K70 Ultra（rothko）的差异
+
+以下 P0 / P1 是排查优先级，不是 [04](04-当前任务.md) 的适配阶段编号。**先读 A2 真机日志再决定实现**；
+静态差异不能直接当成 `cptx` 后无输出的原因。设备行号基于 `ed0c870d`，工作流行号按实际构建的 `f042d85`。
+
+### P0：先核实启动阶段、服务发布和回执
+
+- **timer 不是本次阻塞证据**。真机 ADT 来自 `YukinoXNU/application/xnu/platform.c:46–62`，已写 `master`、
+  `AAPL,phandle` 和 `gic` 别名；Python 只生成主机对照。`pe_identify_machine.c:206–243` 找到 master、找不到
+  timer 时不读 timer 的 `reg`。不改 DTS，避免与 `build/tests/check_unixnu_adt.py:61–78` 的比对冲突。
+- **AppleImage4 与 NativeAES**：已在 `post-series` 末尾加入 [A / A2 诊断](03-修复过程.md#neo7-markers-a)。
+  [旧 v226 的修复](03-修复过程.md#neo7-aes-history)与 `UniXNU-diting/drivers/DitingCrypto/DitingSoftwareAes27.cpp:38`
+  所选父节点不同。先分清 kmod 初始化和服务匹配，不因探针无输出就提前挂服务。
+- **安全回执**：`YukinoXNU/.github/workflows/build-unixnu.yml:391–402` 的严格门禁检查
+  `allow_missing=false`、`mapping_complete=true`、零 missing/stubbed、静态 `loadable/runtime_qualified=false`。
+  这不保证每个服务都保留了匹配配置，更不证明 AMFI 已运行。安全对照提出再加 **6 项校验，清单尚未定稿、未实施**，
+  方向是核对 `closure`、`personalities_dropped`、`early_security_init`、Image4 匹配配置和 AMFI 初始化回执。
+  A2 的 `work/ci-run-52630863894/keep/kernel.json:11–50,237–249` 可作反例：闭包同时含 `com.apple.security.AppleImage4`
+  与 `com.apple.security.Image4`，后者在 `personalities_dropped`，前者不在；AMFI 的 `early_security_init` 是
+  `0xfffffe000927b430`。这是**后续服务匹配风险**，不是当前停点的实证。外部 TrustCache 缺失、两段 CSM 和 vnguard
+  的配置边界见 [04 安全接口判据](04-当前任务.md#下一步与判据)。
+- **存储**：对照 `UniXNU-diting/drivers/NativeUfs/DitingUfsTransport.cpp:566–585`，Neo7 只查元类，
+  还缺编译期 ABI 证明、全局锁判空和媒体匹配证据。见 [16 的逐项核对与打点位置](16-P3只读根主机审计.md#neo7-ufs-compared)。
+
+### P1：有相应阶段证据后再扩展
+
+- 引入原版 TrustCache 时须同步调整容器、交接、回解与 ADT 检查：`YukinoXNU/build/tests/unixnu_handoff.c:89,121–129`、
+  `build/verify-unixnu.py:94–102`、`build/tests/check_unixnu_adt.py:93–96`。不能只改一个断言或只塞入数据。
+- SystemOS 的只读第二窗口看 `UniXNU-rothko/drivers/NativeMtkUfs/NativeMtkUfs.cpp:3860–3948`；挂载和 dyld 共享缓存
+  可见性看 `UniXNU-diting/patches/xnu-ios27/diting-ios27-ufs-systemos-data-mount.patch`（191–196 行验证路径）。
+  还需分别验证 Data / Cryptex 视图。Neo7 当前清单无 Data，不能照抄其他设备的分区或开放写入。
+
+**不做**：保留唯一 `cpus=1`；不加 `rd=disk0s1`，不启 ShengUfs、GPT shim，不提前伪造 `IOBSD`，
+不移植 `/chosen` 的 BNCH、CSM / CSR / 签名开关。只读根与唯一 Log 窗口的边界不变。
