@@ -4,7 +4,7 @@ set -euo pipefail
 test "$#" = 2 || { echo "usage: $0 container.bin host.adt" >&2; exit 2; }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-"${CC:-cc}" -std=gnu11 -O2 -Wall -Wextra -Werror -DLK_XNU_BOOTSTRAP -DLK_UNIXNU_D83 \
+"${CC:-cc}" -std=gnu11 -O2 -Wall -Wextra -Werror -DLK_XNU_BOOTSTRAP -DLK_UNIXNU_D83 -DLK_XNU_CPU7 \
     -Iapplication/include -Iplatform/common/include \
     -Iplatform/mediatek/MT6989/include -Iplatform/mediatek/MT6985/include \
     build/tests/unixnu_handoff.c application/xnu/{adt,boot_args,macho,payload,platform,prepare,trace}.c \

@@ -89,14 +89,50 @@ lk_secondary_rejected:
 .hidden lk_smp_release_main
 .type lk_smp_release_main, %function
 lk_smp_release_main:
+#ifdef LK_XNU_CPU7
+    /* The original VBAR saves registers on the stack we are giving away.
+     * Route even an unexpected synchronous fault to a stackless WFE loop. */
+    msr daifset, #0xf
+    mov x1, #-1
+    msr tpidr_el1, x1
+    adr x1, lk_secondary_vectors
+    mrs x2, CurrentEL
+    cmp x2, #8
+    b.eq 1f
+    msr vbar_el1, x1
+    b 2f
+1:  msr vbar_el2, x1
+2:  isb
+    adr x2, lk_smp_entry_primary
+    ldr w2, [x2]
+    adr x3, lk_smp_stop_requests
+    add x3, x3, x2, lsl #2
+#endif
     adr x1, lk_smp_main_target
     dsb sy
     str w0, [x1]
     dsb sy
     sev
+#ifdef LK_XNU_CPU7
+    /* No stores after publication, not even a STOPPING mailbox update.
+     * The new owner must observe PSCI OFF; a returned SMC fails that gate. */
+3:  ldr w1, [x3]
+    dmb sy
+    cbnz w1, 4f
+    wfe
+    b 3b
+4:  mov w0, #2
+    movk w0, #0x8400, lsl #16 /* MT6989 PSCI CPU_OFF */
+    mov x1, xzr
+    mov x2, xzr
+    mov x3, xzr
+    smc #0
+    b lk_secondary_rejected
+#else
     adr x1, lk_smp_entry_primary
     ldr w0, [x1]
     b lk_smp_park_cpu
+#endif
 .size lk_smp_release_main, . - lk_smp_release_main
 
 /* Stackless for both workers and the original entry CPU. The latter's C stack
@@ -187,6 +223,9 @@ lk_secondary_vectors:
 lk_secondary_exception:
     msr daifset, #0xf
     mrs x0, tpidr_el1
+#ifdef LK_XNU_CPU7
+    tbnz x0, #63, lk_secondary_rejected /* released primary, never enter C */
+#endif
     mrs x9, CurrentEL
     cmp x9, #8
     b.eq 5f

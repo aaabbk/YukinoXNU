@@ -78,6 +78,14 @@ ifneq ($(LK_XNU_BOOTSTRAP),1)
 $(error UNIXNU_D83 needs --xnu-bootstrap)
 endif
 PLATFORM_FLAGS += -DLK_UNIXNU_D83
+# Only the iOS selection transfers ownership. Set 0 to build the original
+# entry-CPU path; this does not change the number of CPUs advertised to XNU.
+XNU_BOOT_CPU ?= 7
+ifeq ($(XNU_BOOT_CPU),7)
+PLATFORM_FLAGS += -DLK_XNU_CPU7
+else ifneq ($(XNU_BOOT_CPU),0)
+$(error XNU_BOOT_CPU must be 0 or 7)
+endif
 override XNU_UFS_ROOT_PARTITION :=
 # XNU_COLLECTION also enables the legacy UFS log. Keep trailer discovery
 # but make lk_platform_log_arm return before the probe or write enable.

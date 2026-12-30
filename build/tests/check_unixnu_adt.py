@@ -45,25 +45,35 @@ def decode(data):
 
 
 def check(reference, actual, args):
-    # The reference describes all physical CPUs. Only cpu0 may reach XNU.
+    # The board describes all eight PEs with cpu0 running. LK transfers
+    # ownership to cpu7; only its state may differ from the reference.
     expected = {f"/cpus/cpu{i}" for i in range(8)}
     require({p for p in reference if p.startswith("/cpus/")} == expected, "board CPU count")
     for i in range(8):
         cpu = reference[f"/cpus/cpu{i}"]
         require(cpu["reg"] == struct.pack("<I", i << 8), "board CPU affinity")
         require(cpu["timebase-frequency"] == struct.pack("<I", 13000000), "board timer")
-    require({p for p in actual if p.startswith("/cpus/")} == {"/cpus/cpu0"}, "single CPU")
+        require(cpu["state"] == (b"waiting\0" if i else b"running\0"), "board CPU state")
+    prime = "/cpus/cpu7"
+    require({p for p in actual if p.startswith("/cpus/")} == {prime}, "only CPU7")
+    require(actual[prime]["reg"] == struct.pack("<I", 0x700), "CPU7 affinity")
+    require(actual[prime]["compatible"] == b"arm,cortex-x4\0" and
+            actual[prime]["cluster-type"] == struct.pack("<I", ord("P")), "CPU7 type")
+    require(actual[prime]["state"] == b"running\0", "CPU7 not running")
+    require(actual[prime].keys() == reference[prime].keys(), "CPU7 properties")
     require("/yukino-memory" not in actual, "legacy sparse-memory contract")
     # Addresses in the C fixture point into an anonymous host allocation.
     # Its assertions check the translation and the physical reservation map.
     variable = {"dram-base", "random-seed", "unique-chip-id"}
     checked = 0
     for path, properties in reference.items():
-        if path in expected and path != "/cpus/cpu0":
+        if path in expected and path != prime:
             continue
         require(path in actual, f"missing {path}")
         for key, value in properties.items():
             found = actual[path].get(key)
+            if path == prime and key == "state":
+                value = b"running\0"
             if path == "/arm-io/intc" and key == "interrupt-controller":
                 # XNU pe_arm_map_interrupt_controller() looks up the string
                 # value "master"; the UniXNU generator encodes the DTS flag
@@ -101,7 +111,8 @@ def check(reference, actual, args):
     require(storage["read-only"] == struct.pack("<I", 1) and "root-partition" not in storage,
             "legacy storage must stay read-only")
     return {"host_replay": True, "device_tested": False, "reference_properties": checked,
-            "cpu_count": 1, "timebase_hz": 13000000, "model": actual["/"]["model"][:-1].decode(),
+            "cpu_count": 1, "boot_affinity": "0x700", "timebase_hz": 13000000,
+            "model": actual["/"]["model"][:-1].decode(),
             "adt_bytes": struct.unpack("<QQ", memory["DeviceTree"])[1]}
 
 

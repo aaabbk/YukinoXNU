@@ -66,15 +66,47 @@ static int argument(const char *command,const char *wanted)
 static int ios_mode(const char *command){return argument(command,"yukino-ios-userland=1");}
 
 #ifdef LK_UNIXNU_D83
-/* Match the first enabled CPU in mt6989.dtsi. The loader's secondary
- * self-test never contributes additional CPU nubs to this profile. */
+#ifdef LK_XNU_CPU7
+/* The X4 MIDR is shared by CPUs 4..7. Only MPIDR 0x700 is the prime core.
+ * No second CPU_ON: use the worker verified during the initial SMP session. */
+const char *lk_xnu_select_prime(const struct lk_smp_result *smp, void (*continuation)(void))
+{
+    if (lk_xnu_arch_affinity() == LK_XNU_PRIME_AFFINITY) return 0;
+    if (!smp || smp->requested != 8 || smp->primary >= 8)
+        return "XNU CPU7 fallback: no eight-core topology";
+    const volatile struct lk_smp_cpu *cpu = &lk_smp_cpus[7];
+    if (cpu->cpu_on) return "XNU CPU7 fallback: CPU_ON failed";
+    if (smp->passed_mask != 0xff) return "XNU CPU7 fallback: SMP self-test incomplete";
+    if (cpu->target != LK_XNU_PRIME_AFFINITY ||
+        (cpu->mpidr & LK_MPIDR_AFFINITY_MASK) != LK_XNU_PRIME_AFFINITY)
+        return "XNU CPU7 fallback: MPIDR mismatch";
+    /* AFFINITY_INFO64 at level 0 must report ON, not ON_PENDING. */
+    if (lk_psci_call(LK_PSCI_SMC, 0xc4000004U, cpu->target, 0, 0) != 0)
+        return "XNU CPU7 fallback: PSCI did not confirm ON";
+    struct lk_smp_result selected = *smp;
+    selected.main = 7;
+    /* One way: once the worker reclaims the stack, we cannot migrate back. */
+    (void)lk_smp_handoff(&selected, continuation);
+    return "XNU CPU7 fallback: handoff refused";
+}
+#endif
+
+/* Emit just the executing PE, using the reference ADT's CPU node names. */
 static int boot_cpu(struct lk_adt_writer *w, const struct lk_xnu_environment *env)
 {
-    const lk_u32 affinity = 0, cluster = 'E';
+#ifdef LK_XNU_CPU7
+    const int prime = env->boot_affinity == LK_XNU_PRIME_AFFINITY;
+    const lk_u32 affinity = prime ? LK_XNU_PRIME_AFFINITY : 0;
+    if (env->boot_affinity != lk_xnu_arch_affinity()) return -1;
+#else
+    const int prime = 0;
+    const lk_u32 affinity = 0;
+#endif
+    const lk_u32 cluster = prime ? 'P' : 'E';
     if (env->boot_affinity != affinity || env->counter_frequency != 13000000U) return -1;
-    return lk_adt_begin(w, "cpus") || lk_adt_begin(w, "cpu0") ||
+    return lk_adt_begin(w, "cpus") || lk_adt_begin(w, prime ? "cpu7" : "cpu0") ||
            lk_adt_string(w, "device_type", "cpu") ||
-           lk_adt_string(w, "compatible", "arm,cortex-a720") ||
+           lk_adt_string(w, "compatible", prime ? "arm,cortex-x4" : "arm,cortex-a720") ||
            lk_adt_property(w, "reg", &affinity, 4) ||
            lk_adt_property(w, "cluster-type", &cluster, 4) ||
            lk_adt_property(w, "timebase-frequency", &env->counter_frequency, 4) ||
@@ -567,6 +599,15 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
         blocked(boot, LK_XNU_UNSUPPORTED, "XNU ARM64 entry state or 16KiB granule unsupported"); return;
     }
     if (lk_smp_quiesce(env->smp)) {
+#ifdef LK_XNU_CPU7
+        /* A transferred boot must retire the complete SMP session, including
+         * its original owner. Do not fall back to a partial FDT scan. */
+        if (env->boot_affinity == LK_XNU_PRIME_AFFINITY) {
+            const char *reason = "XNU CPU7 refused: PSCI OFF not confirmed for CPU0-6";
+            lk_puts(reason); lk_puts("\n");
+            blocked(boot, LK_XNU_HANDOFF_MISSING, reason); return;
+        }
+#endif
         /* A single-CPU profile never opened an SMP session, so quiesce has
          * nothing to retire and refuses by construction. Ask the firmware
          * instead: every CPU in the device tree must answer AFFINITY_INFO

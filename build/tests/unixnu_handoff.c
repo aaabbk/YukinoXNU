@@ -17,13 +17,60 @@
 
 int lk_xnu_payload_source = LK_XNU_SOURCE_COLLECTION, lk_xnu_collection_status;
 volatile struct lk_smp_cpu lk_smp_cpus[LK_SMP_MAX_CPUS];
-lk_u64 lk_xnu_arch_affinity(void) { return 0; }
+static lk_u64 executing;
+static int refuse_off;
+lk_u64 lk_xnu_arch_affinity(void) { return executing; }
 int lk_xnu_arch_check(void) { return 0; }
-int lk_smp_quiesce(const struct lk_smp_result *s) { assert(s->passed_mask == 255); return 0; }
+int lk_smp_quiesce(const struct lk_smp_result *s) { assert(s->passed_mask == 255); return refuse_off; }
 int lk_smp_confirm_off(const struct lk_fdt *dt, lk_u64 *id) { (void)dt; (void)id; abort(); }
 void lk_puts(const char *s) { (void)s; }
 void lk_puthex(lk_u64 n) { (void)n; }
 void lk_putdec(lk_u64 n) { (void)n; }
+
+#ifdef LK_XNU_CPU7
+static lk_u64 psci_state;
+static unsigned handoffs;
+lk_u64 lk_psci_call(lk_u64 conduit, lk_u64 fid, lk_u64 target, lk_u64 level, lk_u64 unused)
+{
+    assert(conduit == LK_PSCI_SMC && fid == 0xc4000004U && target == 0x700 && !level && !unused);
+    return psci_state;
+}
+int lk_smp_handoff(const struct lk_smp_result *s, void (*continuation)(void))
+{
+    assert(s->main == 7 && s->primary == (executing >> 8) && s->primary != 7 && continuation == abort);
+    ++handoffs;
+    return -1; /* A real successful transfer cannot return. */
+}
+static void selection(struct lk_smp_result smp)
+{
+    executing = 0x700;
+    smp.primary = smp.main = 7;
+    assert(!lk_xnu_select_prime(&smp, abort) && !handoffs);
+    executing = 0;
+    smp.primary = smp.main = 0;
+    lk_smp_cpus[7].mpidr = 0x80000700;
+    smp.passed_mask = 0x7f;
+    const char *reason = lk_xnu_select_prime(&smp, abort);
+    assert(reason && strstr(reason, "self-test") && !handoffs);
+    lk_smp_cpus[7].cpu_on = -1;
+    reason = lk_xnu_select_prime(&smp, abort);
+    assert(reason && strstr(reason, "CPU_ON") && !handoffs);
+    smp.passed_mask = 0xff;
+    lk_smp_cpus[7].cpu_on = 0;
+    lk_smp_cpus[7].mpidr = 0x600; /* another X4 must not be selected */
+    assert(lk_xnu_select_prime(&smp, abort) && !handoffs);
+    lk_smp_cpus[7].mpidr = 0x80000700;
+    for (psci_state = 1; psci_state <= 2; ++psci_state)
+        assert(lk_xnu_select_prime(&smp, abort) && !handoffs);
+    psci_state = (lk_u64)-1;
+    assert(lk_xnu_select_prime(&smp, abort) && !handoffs);
+    psci_state = 0;
+    assert(lk_xnu_select_prime(&smp, abort) && handoffs == 1 && smp.main == smp.primary);
+    executing = 0x300;
+    smp.primary = smp.main = 3;
+    assert(lk_xnu_select_prime(&smp, abort) && handoffs == 2 && smp.main == smp.primary);
+}
+#endif
 
 static FILE *input(const char *path, size_t *size)
 {
@@ -106,6 +153,10 @@ int main(int argc, char **argv)
         .random_seed = seed, .smp = &smp, .framebuffer = &fb, .display_dpi = 560};
     struct lk_xnu_boot boot;
     const struct lk_memory_map initial = map;
+#ifdef LK_XNU_CPU7
+    selection(smp);
+    executing = env.boot_affinity = 0x700;
+#endif
     lk_xnu_prepare(&map, (struct lk_memory_range){source + offset, count}, &env, &boot);
     if (!boot.ready) fprintf(stderr, "prepare: %d %s\n", boot.status, boot.unavailable);
     assert(boot.ready && boot.fileset && !boot.fixups && boot.physical_base == kernel + offset);
@@ -132,6 +183,26 @@ int main(int argc, char **argv)
     printf("Host replay: source=%#llx, window=[%#llx,%#llx), reserved=%u, ADT=%u bytes\n",
            (unsigned long long)source, (unsigned long long)kernel,
            (unsigned long long)(kernel + boot.memory_size), physical.reserved_count, boot.adt_size);
+#ifdef LK_XNU_CPU7
+    /* Both affinities are legal individually. An ADT for the wrong executing
+     * PE must fail, as must an unconfirmed retirement of the original PE. */
+    map = initial;
+    env.boot_affinity = 0;
+    lk_xnu_prepare(&map, (struct lk_memory_range){source + offset, count}, &env, &boot);
+    assert(!boot.ready && boot.status == LK_XNU_INVALID);
+    map = initial;
+    env.boot_affinity = 0x700;
+    refuse_off = -1;
+    lk_xnu_prepare(&map, (struct lk_memory_range){source + offset, count}, &env, &boot);
+    assert(!boot.ready && boot.status == LK_XNU_HANDOFF_MISSING && strstr(boot.unavailable, "OFF"));
+    map = initial;
+    refuse_off = 0;
+    executing = env.boot_affinity = 0;
+    lk_xnu_prepare(&map, (struct lk_memory_range){source + offset, count}, &env, &boot);
+    assert(boot.ready && !lk_adt_lookup(adt, boot.adt_size, "/cpus/cpu0", "reg", &value, &length));
+    assert(length == 4 && !memcmp(value, "\0\0\0\0", 4));
+    assert(lk_adt_lookup(adt, boot.adt_size, "/cpus/cpu7", "state", &value, &length) == -2);
+#endif
     /* Exercise refusal, including the case where LK saw all eight CPUs. */
     for (int invalid = 0; invalid < 3; ++invalid) {
         map = initial;

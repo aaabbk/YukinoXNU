@@ -104,6 +104,11 @@ void lk_xnu_prepare(struct lk_memory_map *map, struct lk_memory_range source,
                           const struct lk_xnu_environment *environment, struct lk_xnu_boot *boot);
 int lk_xnu_arch_check(void);
 lk_u64 lk_xnu_arch_affinity(void);
+#ifdef LK_XNU_CPU7
+#define LK_XNU_PRIME_AFFINITY 0x700U
+/* Returns NULL if already there, or a reason to keep the entry CPU. */
+const char *lk_xnu_select_prime(const struct lk_smp_result *, void (*continuation)(void));
+#endif
 /* Reports the pointer-authentication ID fields once the console is attached. */
 void lk_xnu_pac_report(void);
 /* Menu callback: no discovery, allocation, parsing or CPU_OFF here. */

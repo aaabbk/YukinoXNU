@@ -1121,6 +1121,10 @@ static void xnu_prepare_now(void)
             while (count) verdict[at++] = digits[--count];
             verdict[at++] = ' ';
             const char *reason = xnu_boot.unavailable ? xnu_boot.unavailable : "ready";
+#ifdef LK_XNU_CPU7
+            if (xnu_boot.ready) reason = env.boot_affinity == LK_XNU_PRIME_AFFINITY ?
+                "ready CPU7 0x700 OFF=7/7" : "ready CPU0 fallback";
+#endif
             for (lk_u32 i = 0; reason[i] && at + 1 < sizeof(verdict); ++i) verdict[at++] = reason[i];
             verdict[at] = 0;
             lk_platform_note_long(25, verdict);
@@ -1128,12 +1132,31 @@ static void xnu_prepare_now(void)
     }
 }
 
+#ifdef LK_XNU_CPU7
+/* No pointers into the old menu stack survive this one-way continuation. */
+static _Noreturn void xnu_boot_prime(void)
+{
+    lk_platform_note_long(25, "XNU CPU7 prepare");
+    lk_cpu_log_info("XNU");
+    xnu_prepare_now();
+    lk_xnu_enter(&xnu_boot);
+}
+#endif
+
 /* The menu entry: prepare first, then hand off. Both the collection read and
  * the preparation live behind this call, so nothing above the menu touches
  * UFS. */
 static _Noreturn void xnu_boot_selected(void *context)
 {
     (void)context;
+#ifdef LK_XNU_CPU7
+    lk_platform_note_long(25, "XNU CPU7 requested");
+    const char *fallback = lk_xnu_select_prime(&smp_result, xnu_boot_prime);
+    if (!fallback) xnu_boot_prime(); /* already executing on CPU7 */
+    lk_platform_note_long(25, fallback);
+    lk_puts(fallback); lk_puts("\n");
+    lk_cpu_log_info("XNU");
+#endif
     xnu_prepare_now();
     lk_xnu_enter(&xnu_boot);
 }
