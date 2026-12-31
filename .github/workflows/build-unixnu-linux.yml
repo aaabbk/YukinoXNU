@@ -1,10 +1,11 @@
 name: Build UnixNu Linux kernel
 
-# Linux kernel-only validation for the realme Neo7 board.  The build engine is
-# intentionally copied from TongHuaQWQ/UniXNU-uke-macOS's
+# Linux non-LTO kernel-only validation for the realme Neo7 board.  The build
+# engine is intentionally copied from TongHuaQWQ/UniXNU-uke-macOS's
 # build-kernel-linux.yml: ubuntu-latest, xnu-linux-toolchain, iig PAC support,
-# two-pass XNU linking and a prelink artifact.  This workflow is dispatch-only;
-# it does not alter the macOS workflow or the YukinoXNU release chain.
+# two-pass XNU linking and a non-LTO target prelinked with a reused LTO
+# reference. This workflow is dispatch-only; its artifact is diagnostic-only
+# and never replaces the macOS LTO/release chain.
 
 on:
   workflow_dispatch:
@@ -39,6 +40,11 @@ on:
         required: false
         default: ""
         type: string
+      lto_reference_run:
+        description: "Successful macOS LTO run whose fileset reference is reused"
+        required: true
+        default: "52930425493"
+        type: string
 
 permissions:
   contents: read
@@ -52,11 +58,15 @@ env:
   UNIXNU_REF: ${{ inputs.unixnu_ref || '484b8a6c688ff05271750ee98a81ebfb4a422453' }}
   DEVICE_REPOSITORY: ${{ inputs.device_repository || 'aaabbk/UniXNU-realme-neo7' }}
   PROFILE_REPOSITORY: ${{ inputs.profile_repository || 'dddqmmx/UniXNU-diting' }}
+  DEVICE_REF: ${{ inputs.device_ref || 'main' }}
+  PROFILE_REF: ${{ inputs.profile_ref || '54b7cd546edd1124323e92cfff363812d05beaa9' }}
+  YUKINO_REF: ${{ inputs.yukino_ref || github.sha }}
+  LTO_REFERENCE_RUN: ${{ inputs.lto_reference_run || '52930425493' }}
   XNU_LINUX_PREFIX: /home/runner/.local/xnu-linux
 
 jobs:
   kernel-linux:
-    name: Build realme Neo7 UniXNU kernel on Linux
+    name: Build realme Neo7 UniXNU kernel on Linux (non-LTO)
     runs-on: ubuntu-latest
     timeout-minutes: 360
 
@@ -242,7 +252,7 @@ jobs:
           ln -sf "$PREFIX/bin/iig" "$XTC/bin/iig"
           ls -la "$PREFIX/bin" "$PREFIX/lib/libcc_kext_arm64e.a" "$CLT/bin" "$CLT/libexec" "$XTC/bin"
 
-      - name: Install the iOS 27.2.1 profile and fetch references
+      - name: Install the iOS 27.2.1 profile and fetch source references (non-LTO)
         run: |
           set -euo pipefail
           export UNIXNU_TOOLCHAIN="$XNU_LINUX_PREFIX"
@@ -259,7 +269,122 @@ jobs:
               series.write_text(extra + text)
           PY
           (cd UniXNU && ./unixnu fetch -D ../device --os ios-27.2.1-24B156)
-          (cd UniXNU && ./unixnu ipsw fetch -D ../device --os ios-27.2.1-24B156)
+
+      # Keep the board's pinned 24B156 donor explicit for the fast non-LTO
+      # target and its reused-reference XnuPrelink pass.
+      # This is the same iPhone18,2 donor used by build-unixnu.yml and prevents
+      # a D83/iPhone16,1 IPSW kernelcache from being silently substituted.
+      - name: Install ipsw Linux extractor
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/ipsw"
+          mkdir -p "$RUNNER_TEMP/ipsw"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/ipsw.tar.gz" \
+            https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_linux_x86_64.tar.gz
+          tar -xzf "$RUNNER_TEMP/ipsw.tar.gz" -C "$RUNNER_TEMP/ipsw"
+          test -x "$RUNNER_TEMP/ipsw/ipsw"
+          echo "$RUNNER_TEMP/ipsw" >> "$GITHUB_PATH"
+
+      - name: Fetch and pin the iPhone18,2 24B156 donor kernelcache
+        run: |
+          set -euo pipefail
+          donor_url="https://updates.cdn-apple.com/2026FallFCS/5cf23110-0e1e-4f62-aef3-746ff41c71f4/iPhone18,2_27.2.1_24B156_Restore.ipsw"
+          expected="$(python3 - <<'PY'
+          import tomllib
+          board = tomllib.load(open('device/board.toml', 'rb'))
+          print(board['os_overrides']['ios-27.2.1-24B156']['kernel']['prelink']['kernelcache_sha256'])
+          PY
+          )"
+          rm -rf "$RUNNER_TEMP/kc-donor"
+          mkdir -p "$RUNNER_TEMP/kc-donor"
+          ipsw extract --kernel --remote "$donor_url" -o "$RUNNER_TEMP/kc-donor" 2>&1 | tee "$RUNNER_TEMP/kc-donor.log"
+          donor="$(find "$RUNNER_TEMP/kc-donor" -type f -name 'kernelcache.release.*' | head -n 1)"
+          test -n "$donor"
+          test "$(find "$RUNNER_TEMP/kc-donor" -type f -name 'kernelcache.release.*' | wc -l | tr -d ' ')" = 1
+          digest="$(sha256sum "$donor" | awk '{print $1}')"
+          test "$digest" = "$expected"
+          cp "$donor" "$RUNNER_TEMP/kernelcache.donor"
+          echo "UNIXNU_KERNELCACHE=$RUNNER_TEMP/kernelcache.donor" >> "$GITHUB_ENV"
+          echo "UNIXNU_KERNELCACHE_SHA256=$digest" >> "$GITHUB_ENV"
+          echo "pinned donor sha256=$digest"
+
+      - name: Download prior macOS LTO reference analysis
+        uses: actions/download-artifact@v4
+        with:
+          name: unixnu-xnu-prelink-analysis
+          path: ${{ runner.temp }}/lto-reference-analysis
+          run-id: ${{ env.LTO_REFERENCE_RUN }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+
+      - name: Download prior macOS LTO build receipt
+        uses: actions/download-artifact@v4
+        with:
+          name: unixnu-xnu-kernel-ios-27.2.1
+          path: ${{ runner.temp }}/lto-reference-build
+          run-id: ${{ env.LTO_REFERENCE_RUN }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+
+      - name: Verify matching macOS LTO reference
+        run: |
+          set -euo pipefail
+          analysis_root="$RUNNER_TEMP/lto-reference-analysis"
+          build_root="$RUNNER_TEMP/lto-reference-build"
+          reference="$(find "$analysis_root" -type f -path '*/fileset-reference/mach.release.bcm2837.unstripped.noctf' -print)"
+          test "$(printf '%s\n' "$reference" | sed '/^$/d' | wc -l | tr -d ' ')" = 1
+          reference="$(printf '%s\n' "$reference" | sed -n '1p')"
+          receipt="$(find "$analysis_root" -type f -path '*/kernel/kernel.json' -print)"
+          test "$(printf '%s\n' "$receipt" | sed '/^$/d' | wc -l | tr -d ' ')" = 1
+          receipt="$(printf '%s\n' "$receipt" | sed -n '1p')"
+          build_info="$(find "$build_root" -type f -name build-info.txt -print)"
+          test "$(printf '%s\n' "$build_info" | sed '/^$/d' | wc -l | tr -d ' ')" = 1
+          build_info="$(printf '%s\n' "$build_info" | sed -n '1p')"
+          python3 - "$receipt" "$build_info" "$reference" <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+
+          receipt_path, info_path, reference_path = map(pathlib.Path, sys.argv[1:])
+          receipt = json.loads(receipt_path.read_text())
+          info = {}
+          for line in info_path.read_text().splitlines():
+              if '=' in line:
+                  key, value = line.split('=', 1)
+                  info[key] = value
+          expected_info = {
+              'unixnu_ref': os.environ['UNIXNU_REF'],
+              'device_repository': os.environ['DEVICE_REPOSITORY'],
+              'device_ref': os.environ['DEVICE_REF'],
+              'profile_repository': os.environ['PROFILE_REPOSITORY'],
+              'profile_ref': os.environ['PROFILE_REF'],
+              'yukino_ref': os.environ['YUKINO_REF'],
+              'os_profile': 'ios-27.2.1-24B156',
+          }
+          for key, value in expected_info.items():
+              if info.get(key) != value:
+                  raise SystemExit(f'LTO reference {key} mismatch: {info.get(key)!r} != {value!r}')
+          donor_sha = os.environ['UNIXNU_KERNELCACHE_SHA256']
+          if receipt.get('inputs', {}).get('kernelcache_sha256') != donor_sha:
+              raise SystemExit('LTO reference donor SHA does not match the pinned donor')
+          reference_sha = hashlib.sha256(reference_path.read_bytes()).hexdigest()
+          if receipt.get('reference_sha256') != reference_sha:
+              raise SystemExit('LTO reference file SHA does not match its receipt')
+          if receipt.get('format') != 'MH_FILESET':
+              raise SystemExit(f'expected MH_FILESET LTO reference receipt, got {receipt.get("format")!r}')
+          print(f'LTO reference run={os.environ["LTO_REFERENCE_RUN"]}')
+          print(f'LTO reference file={reference_path}')
+          print(f'LTO reference bytes={reference_path.stat().st_size} sha256={reference_sha}')
+          print(f'LTO reference donor sha256={donor_sha}')
+          print(f'LTO reference source={info["unixnu_ref"]} device={info["device_ref"]} yukino={info["yukino_ref"]}')
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'lto-reference-path').write_text(str(reference_path) + '\n')
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'lto-reference-sha256').write_text(reference_sha + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'UNIXNU_LTO_REFERENCE_SOURCE={reference_path}\n')
+              env.write(f'UNIXNU_LTO_REFERENCE_SHA256={reference_sha}\n')
+          PY
 
       - name: Stage target tree, apply Linux XNU compat patches and build 16K kernel
         run: |
@@ -280,6 +405,7 @@ jobs:
           export ZERO_AR_DATE=1
           export JOBS="$(nproc)"
           export XNU_BUILD_LTO=0
+          echo "Linux non-LTO path: XNU_BUILD_LTO=$XNU_BUILD_LTO; fileset-reference build disabled"
           export XNU_NATIVE_CS_HASH_CACHE=0
           export XNU_BOOT_PROGRESS=0
           export XNU_UBSAN_MINIMAL_RUNTIME=DEBUG
@@ -354,12 +480,25 @@ jobs:
           args = cli.parser().parse_args(['build', 'kernel', '-D', str(device), '--os', 'ios-27.2.1-24B156'])
           ctx = config.Context(args)
           ctx.modules = feeds.resolve(ctx)
-          # Unlike uke's bring-up workflow, retain realme's
-          # build-fileset-reference.py --tree . archive.  Linux produces the
-          # required snapshot reference (no --lto), and XnuPrelink still gets
-          # --fileset-reference with allow_missing=false.
+          # Match uke's fast Linux path: do not build either the optional LTO
+          # release reference or realme's wrapper around it.  The macOS
+          # workflow remains the separate LTO build; its checked reference is
+          # copied below so prelink can still resolve the same closure.
+          archives = ctx.board.get('kernel', {}).get('archives', [])
+          ctx.board['kernel']['archives'] = [
+              entry for entry in archives
+              if 'build-fileset-release-reference.py' not in str(entry)
+              and 'build-fileset-reference.py' not in str(entry)
+          ]
+          print(f'non-LTO archive filter: {len(archives)} -> {len(ctx.board["kernel"]["archives"])}')
           kernel.build_archives(ctx, dict(os.environ))
           PY
+
+          REFERENCE="$TREE/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
+          mkdir -p "$(dirname "$REFERENCE")"
+          cp "$UNIXNU_LTO_REFERENCE_SOURCE" "$REFERENCE"
+          test "$(sha256sum "$REFERENCE" | awk '{print $1}')" = "$UNIXNU_LTO_REFERENCE_SHA256"
+          echo "Reused macOS LTO reference: $REFERENCE sha256=$UNIXNU_LTO_REFERENCE_SHA256"
 
           (cd "$TREE" && bash scripts/build-xnu-4k-baseline.sh)
           NATIVE="$OBJ_DIR/mach.development.bcm2837.unstripped.noctf"
@@ -403,8 +542,9 @@ jobs:
           print('ptrauth gate PASS: 0 discriminator mismatches in IOService::_Dispatch')
           PY
 
-          # Prelink is mandatory and strict.  Do not use --skip-prelink or
-          # --allow-missing; the profile's --fileset-reference is preserved.
+          # Non-LTO fast path: prelink the Linux-built native kernel against
+          # the already compiled, matching macOS LTO reference. This does
+          # not build LTO on Linux and never replaces the macOS release job.
           python3 - "$PWD/UniXNU" "$PWD/device" <<'PY'
           import os, sys
           from pathlib import Path
@@ -417,7 +557,7 @@ jobs:
           kernel.prelink(ctx)
           PY
 
-      - name: Verify strict prelink and stage kernel arguments
+      - name: Verify non-LTO prelinked kernel and stage kernel arguments
         run: |
           set -euo pipefail
           test -n "${UNIXNU_OUT_DIR:-}"
@@ -427,29 +567,35 @@ jobs:
           test -s "$record"
           test -s "$native"
           test -s "$reference"
-          python3 - "$record" "$native" <<'PY'
-          import hashlib, json, struct, sys
+          python3 - "$record" "$native" "$reference" <<'PY'
+          import hashlib, json, os, struct, sys
           receipt = json.loads(open(sys.argv[1]).read())
           data = open(sys.argv[2], 'rb').read()
+          reference = open(sys.argv[3], 'rb').read()
+          assert receipt.get('format') == 'MH_FILESET', receipt
           assert receipt.get('allow_missing') is False, receipt
           assert receipt.get('mapping_complete') is True, receipt
           assert not receipt.get('missing') and not receipt.get('stubbed'), receipt
-          assert receipt.get('loadable') is False, receipt
-          assert receipt.get('runtime_qualified') is False, receipt
+          assert receipt.get('inputs', {}).get('kernelcache_sha256') == os.environ['UNIXNU_KERNELCACHE_SHA256'], receipt
+          assert receipt.get('reference_sha256') == hashlib.sha256(reference).hexdigest(), receipt
           assert receipt.get('candidate_written') is True, receipt
           assert receipt.get('candidate_bytes') == len(data), receipt
           assert receipt.get('candidate_sha256') == hashlib.sha256(data).hexdigest(), receipt
           magic, cputype, subtype, filetype = struct.unpack_from('<4I', data, 0)
-          assert (magic, cputype, filetype) == (0xfeedfacf, 0x0100000c, 2), (hex(magic), hex(cputype), filetype)
+          assert (magic, cputype, filetype) == (0xfeedfacf, 0x0100000c, 12), (hex(magic), hex(cputype), filetype)
           assert (subtype & 0x00ffffff) == 2, hex(subtype)
-          print(f'strict prelink PASS: kernel bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}')
-          print('Linux snapshot reference retained; runtime_qualified=false is expected and not publishable.')
+          print(f'non-LTO prelinked kernel PASS: bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}')
+          print(f'reused LTO reference PASS: bytes={len(reference)} sha256={hashlib.sha256(reference).hexdigest()}')
+          print('LTO=0 for the Linux target; the reference was reused from the macOS LTO run.')
           PY
           mkdir -p artifacts/native
           cp "$UNIXNU_OUT_DIR/kernel/kernel.macho" artifacts/kernel.macho
           cp "$record" artifacts/kernel.json
           cp "$UNIXNU_OUT_DIR/kernel/kernel.map.json" artifacts/kernel.map.json 2>/dev/null || true
           cp "$native" artifacts/native/native.macho
+          mkdir -p artifacts/lto-reference
+          cp "$reference" artifacts/lto-reference/mach.release.bcm2837.unstripped.noctf
+          sha256sum "$reference" | tee artifacts/lto-reference/mach.release.bcm2837.unstripped.noctf.sha256
           python3 - device/board.toml > artifacts/kernel.args <<'PY'
           import sys, tomllib
           board = tomllib.load(open(sys.argv[1], 'rb'))
@@ -469,10 +615,16 @@ jobs:
             echo "profile_ref=$(git -C profile-source rev-parse HEAD)"
             echo "yukino_ref=${{ inputs.yukino_ref || github.sha }}"
             echo "os_profile=ios-27.2.1-24B156"
-            echo "diagnostic_only=true"
-            echo "prelink_gate=strict-complete"
-            echo "linux_lto=0; fileset_reference=snapshot"
-            echo "kernel_args=$(cat artifacts/kernel.args)"
+          echo "diagnostic_only=true"
+          echo "prelink_gate=strict-complete-with-reused-reference"
+          echo "linux_lto=0; fileset_reference=reused-from-macos"
+          echo "lto_reference_run=${LTO_REFERENCE_RUN}"
+          echo "lto_reference_file=mach.release.bcm2837.unstripped.noctf"
+          echo "lto_reference_sha256=${UNIXNU_LTO_REFERENCE_SHA256}"
+          echo "kernelcache_donor=iPhone18,2_27.2.1_24B156_Restore.ipsw"
+          echo "kernelcache_donor_sha256=${UNIXNU_KERNELCACHE_SHA256}"
+          echo "artifact_kind=non-LTO-linux-target-with-reused-LTO-reference-diagnostic"
+          echo "kernel_args=$(cat artifacts/kernel.args)"
           } > artifacts/build-info.txt
           (cd artifacts && sha256sum kernel.macho kernel.json kernel.args build-info.txt native/native.macho > SHA256SUMS)
           cat artifacts/SHA256SUMS
@@ -495,7 +647,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unixnu-xnu-kernel-linux-ios-27.2.1
+          name: unixnu-xnu-kernel-linux-non-lto-ios-27.2.1
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
@@ -504,7 +656,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: unixnu-xnu-kernel-linux-failure
+          name: unixnu-xnu-kernel-linux-non-lto-failure
           path: |
             UniXNU/out/realme-neo7/ios-27.2.1-24B156/realme-neo7/**/logs/
             UniXNU/out/realme-neo7/ios-27.2.1-24B156/realme-neo7/**/kernel/*.json
