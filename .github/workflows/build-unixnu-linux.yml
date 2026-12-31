@@ -374,6 +374,33 @@ jobs:
               raise SystemExit('Unexpected LTO reference SHA for run 52930425493')
           if receipt.get('format') != 'MH_FILESET':
               raise SystemExit(f'expected MH_FILESET LTO reference receipt, got {receipt.get("format")!r}')
+          if (receipt.get('mapping_complete') is not True or receipt.get('allow_missing') is not False
+                  or receipt.get('missing') or receipt.get('stubbed')):
+              raise SystemExit('Expected a complete, strict macOS prelink receipt')
+
+          # Linux clang does not reproduce the macOS data-users match at this one
+          # 24B156 donor function. Carry the verified name, never a macOS address.
+          if donor_sha == 'f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939':
+              pairing = json.loads(receipt_path.with_name('kernel.map.json').read_bytes())
+              original, symbol = '0xfffffe000b4a6330', '_SecureDTLookupEntry'
+              match = pairing['functions'][original]
+              if (pairing['inputs'] != receipt['inputs'] or pairing['reference_sha256'] != reference_sha
+                      or pairing['matcher_signature'] != receipt['matcher_signature']
+                      or match['name'] != symbol or match['addend'] != 0):
+                  raise SystemExit('Unexpected macOS pairing for the 24B156 device-tree lookup')
+              anchor = {
+                  'inputs': {'kernelcache_sha256': donor_sha, 'entry': 'com.apple.kernel'},
+                  'functions': [{
+                      'original': original, 'native_symbol': symbol, 'original_size': 664,
+                      'original_sha256': '90e3f4c4a087bfe8a7b45067ee978096a828e21ddb92d8a30edce0c33cd832c2',
+                      'evidence': 'Strict 24B156 macOS run 52930425493 matched this function via data-users '
+                                  'at addend zero. Linux run 52958256588 had five references to this sole '
+                                  'unpaired function and one unbound native symbol of the same name.',
+                  }],
+              }
+              path = pathlib.Path(os.environ['RUNNER_TEMP'], 'fileset-24B156-linux-symbols.json')
+              path.write_text(json.dumps(anchor, indent=2) + '\n')
+              print(f'Confirmed 24B156 donor identity: {original} -> {symbol}')
           print(f'LTO reference run={os.environ["LTO_REFERENCE_RUN"]}')
           print(f'LTO reference file={reference_path}')
           print(f'LTO reference bytes={reference_path.stat().st_size} sha256={reference_sha}')
@@ -560,7 +587,7 @@ jobs:
           # the already compiled, matching macOS LTO reference. This does
           # not build LTO on Linux and never replaces the macOS release job.
           python3 - "$PWD/UniXNU" "$PWD/device" <<'PY'
-          import os, sys
+          import os, shutil, sys
           from pathlib import Path
           unixnu, device = Path(sys.argv[1]), Path(sys.argv[2])
           sys.path.insert(0, str(unixnu / 'scripts'))
@@ -568,6 +595,17 @@ jobs:
           args = cli.parser().parse_args(['build', 'kernel', '-D', str(device), '--os', 'ios-27.2.1-24B156'])
           ctx = config.Context(args)
           ctx.modules = feeds.resolve(ctx)
+          anchor = Path(os.environ['RUNNER_TEMP'], 'fileset-24B156-linux-symbols.json')
+          if anchor.is_file():
+              # Only replace the generated tree's link. XnuPrelink checks the
+              # donor function hash and resolves a unique Linux symbol itself.
+              kit = ctx.tree / 'kits/XnuPrelink'
+              source = device / 'kits/XnuPrelink'
+              if not kit.is_symlink() or not kit.samefile(source):
+                  raise SystemExit('Expected a staged XnuPrelink link to the device kit')
+              kit.unlink()
+              shutil.copytree(source, kit, ignore=shutil.ignore_patterns('__pycache__', '.git'))
+              shutil.copyfile(anchor, kit / 'fixtures' / anchor.name)
           kernel.prelink(ctx)
           PY
 
@@ -583,7 +621,7 @@ jobs:
           test -s "$kernel"
           test -s "$native"
           test -s "$reference"
-          python3 - "$record" "$kernel" "$reference" <<'PY'
+          python3 - "$record" "$kernel" "$reference" "$native" <<'PY'
           import hashlib, json, os, struct, sys
           receipt = json.loads(open(sys.argv[1]).read())
           data = open(sys.argv[2], 'rb').read()
@@ -594,6 +632,7 @@ jobs:
           assert receipt.get('mapping_complete') is True, receipt
           assert not receipt.get('missing') and not receipt.get('stubbed'), receipt
           assert receipt.get('inputs', {}).get('kernelcache_sha256') == os.environ['UNIXNU_KERNELCACHE_SHA256'], receipt
+          assert receipt['inputs']['native_sha256'] == hashlib.sha256(open(sys.argv[4], 'rb').read()).hexdigest(), receipt
           assert receipt.get('reference_sha256') == hashlib.sha256(reference).hexdigest(), receipt
           assert receipt.get('candidate_written') is True, receipt
           assert receipt.get('candidate_bytes') == len(data), receipt
@@ -611,6 +650,9 @@ jobs:
           cp "$UNIXNU_OUT_DIR/kernel/kernel.map.json" artifacts/kernel.map.json 2>/dev/null || true
           cp "$native" artifacts/native/native.macho
           mkdir -p artifacts/lto-reference
+          if [ -f "$RUNNER_TEMP/fileset-24B156-linux-symbols.json" ]; then
+            cp "$RUNNER_TEMP/fileset-24B156-linux-symbols.json" artifacts/lto-reference/
+          fi
           cp "$reference" artifacts/lto-reference/mach.release.bcm2837.unstripped.noctf
           sha256sum "$reference" | tee artifacts/lto-reference/mach.release.bcm2837.unstripped.noctf.sha256
           python3 - device/board.toml > artifacts/kernel.args <<'PY'
