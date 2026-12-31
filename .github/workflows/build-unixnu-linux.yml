@@ -1,0 +1,509 @@
+name: Build UnixNu Linux kernel
+
+# Linux kernel-only validation for the realme Neo7 board.  The build engine is
+# intentionally copied from TongHuaQWQ/UniXNU-uke-macOS's
+# build-kernel-linux.yml: ubuntu-latest, xnu-linux-toolchain, iig PAC support,
+# two-pass XNU linking and a prelink artifact.  This workflow is dispatch-only;
+# it does not alter the macOS workflow or the YukinoXNU release chain.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_ref:
+        description: "UniXNU commit (XNU kernel builder)"
+        required: true
+        default: "484b8a6c688ff05271750ee98a81ebfb4a422453"
+        type: string
+      device_repository:
+        description: "Realme Neo7 device repository (owner/name)"
+        required: true
+        default: "aaabbk/UniXNU-realme-neo7"
+        type: string
+      device_ref:
+        description: "Device repository commit or branch"
+        required: true
+        default: "main"
+        type: string
+      profile_repository:
+        description: "Repository carrying the iOS 27.2.1 / 24B156 profile"
+        required: true
+        default: "dddqmmx/UniXNU-diting"
+        type: string
+      profile_ref:
+        description: "Profile repository commit"
+        required: true
+        default: "54b7cd546edd1124323e92cfff363812d05beaa9"
+        type: string
+      yukino_ref:
+        description: "YukinoXNU ref recorded in the build receipt (blank uses this run)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-unixnu-linux-${{ github.ref }}-${{ inputs.device_ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  UNIXNU_REF: ${{ inputs.unixnu_ref || '484b8a6c688ff05271750ee98a81ebfb4a422453' }}
+  DEVICE_REPOSITORY: ${{ inputs.device_repository || 'aaabbk/UniXNU-realme-neo7' }}
+  PROFILE_REPOSITORY: ${{ inputs.profile_repository || 'dddqmmx/UniXNU-diting' }}
+  XNU_LINUX_PREFIX: /home/runner/.local/xnu-linux
+
+jobs:
+  kernel-linux:
+    name: Build realme Neo7 UniXNU kernel on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out YukinoXNU at the requested ref
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ inputs.yukino_ref || github.sha }}
+          path: YukinoXNU
+          sparse-checkout: |
+            build/verify-unixnu.py
+          sparse-checkout-cone-mode: false
+
+      - name: Check out the realme Neo7 device repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.DEVICE_REPOSITORY }}
+          ref: ${{ inputs.device_ref || 'main' }}
+          path: device
+
+      - name: Check out UniXNU core
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ env.UNIXNU_REF }}
+          path: UniXNU
+          submodules: recursive
+
+      - name: Check out the iOS 27.2.1 OS profile
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PROFILE_REPOSITORY }}
+          ref: ${{ inputs.profile_ref || '54b7cd546edd1124323e92cfff363812d05beaa9' }}
+          path: profile-source
+          sparse-checkout: |
+            os-profiles/ios-27.2.1-24B156
+          sparse-checkout-cone-mode: false
+
+      # Keep the same four realme fixes used by build-unixnu.yml.  These are
+      # the four non-series device patches counted with the locked 484b8a6c
+      # series to produce the known 109-patch input set.
+      - name: Apply the realme device fixes to UniXNU
+        run: |
+          set -eu
+          for patch in \
+            linux-arm64e-ios27-tooling.patch \
+            macos-xcode26-unknown-warning.patch \
+            realme-neo7-menu-zh-cn.patch \
+            realme-neo7-android-chainload.patch
+          do
+            git -C UniXNU apply "$GITHUB_WORKSPACE/device/.github/patches/$patch"
+          done
+          git -C UniXNU diff --stat
+
+      # The Linux engine and the first five compatibility patches are copied
+      # from the uke workflow.  The sixth uke patch is intentionally not used:
+      # it does not apply to the realme/iOS-27 XNU source (see the CI summary).
+      - name: Check out uke Linux compatibility patch source
+        uses: actions/checkout@v4
+        with:
+          repository: TongHuaQWQ/UniXNU-uke-macOS
+          ref: 03813f473aebc099df61a1db96d9369e52e2bf0e
+          path: uke-reference
+          sparse-checkout: |
+            patches/linux-xnu-12377
+          sparse-checkout-cone-mode: false
+
+      # This is the dependency block from uke's build-kernel-linux.yml.  Ubuntu
+      # has no libdispatch-dev package, so retain its release/6.0 source build.
+      - name: Install Linux host dependencies
+        run: |
+          set -x
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            clang lld llvm llvm-dev libclang-dev cmake ninja-build make flex bison autoconf automake libtool \
+            pkg-config libblocksruntime-dev uuid-dev libssl-dev libxml2-dev \
+            mtools device-tree-compiler unifdef tcsh python3-yaml zlib1g-dev libbz2-dev
+          clang --version
+          ld.lld --version
+          if ! ldconfig -p | grep -q libdispatch; then
+            git clone -q --depth 1 --branch release/6.0 https://github.com/swiftlang/swift-corelibs-libdispatch.git /tmp/libdispatch
+            sed -i 's/-Werror//g' /tmp/libdispatch/cmake/modules/DispatchCompilerWarnings.cmake
+            cmake -S /tmp/libdispatch -B /tmp/libdispatch-build -G Ninja \
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+              -DCMAKE_C_FLAGS="-Wno-cast-function-type-mismatch" \
+              -DCMAKE_CXX_FLAGS="-Wno-cast-function-type-mismatch" \
+              -DCMAKE_BUILD_TYPE=Release -DENABLE_SWIFT=OFF -DBUILD_TESTING=OFF \
+              -DCMAKE_INSTALL_PREFIX=/usr/local
+            ninja -C /tmp/libdispatch-build
+            sudo ninja -C /tmp/libdispatch-build install
+            sudo ldconfig
+            rm -rf /tmp/libdispatch /tmp/libdispatch-build
+          fi
+          ldconfig -p | grep libdispatch
+
+      # Keep TongHuaQWQ's toolchain and its PAC/iig fixes exactly as used by uke.
+      - name: Check out xnu-linux-toolchain
+        uses: actions/checkout@v4
+        with:
+          repository: TongHuaQWQ/xnu-linux-toolchain
+          ref: feat/macos27-arm64e-vtable-and-toolchain-fixes
+          path: xnu-linux-toolchain
+
+      - name: Restore or build xnu-linux-toolchain prefix (cached)
+        id: tc-cache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.local/xnu-linux
+          key: xnu-linux-tc-v6-iig-pac-${{ runner.os }}-${{ hashFiles('xnu-linux-toolchain/bootstrap.sh', 'xnu-linux-toolchain/toolchain/**', 'UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/iig-port-darwin-target.patch') }}
+
+      - name: Bootstrap xnu-linux-toolchain (cache miss only)
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        working-directory: xnu-linux-toolchain
+        run: |
+          set -x
+          ./bootstrap.sh --prefix "$XNU_LINUX_PREFIX" --jobs "$(nproc)"
+          PREFIX="$XNU_LINUX_PREFIX"
+          CLT="$PREFIX/CommandLineTools/usr"
+          XTC="$PREFIX/XcodeDefault.xctoolchain/usr"
+          mkdir -p "$CLT/bin" "$CLT/libexec" "$XTC/bin" "$PREFIX/lib" "$PREFIX/llvm/bin"
+          for t in clang clang++ llvm-ar llvm-nm llvm-objcopy llvm-strip ld.lld; do
+            p=$(command -v "$t" || true)
+            [ -n "$p" ] && ln -sf "$p" "$XTC/bin/$t"
+          done
+          ln -sf "$(command -v clang)" "$PREFIX/llvm/bin/clang"
+          ln -sf "$(command -v clang++)" "$PREFIX/llvm/bin/clang++"
+          ln -sf "$PREFIX/bin/ld" "$CLT/bin/ld"
+          ln -sf "$PREFIX/bin/host-clang" "$CLT/bin/xnu-host-cc"
+          ln -sf "$PREFIX/bin/migcom" "$CLT/libexec/migcom"
+          cat <<'EOF' > /tmp/cc_kext_stub.c
+          int __cxa_atexit(void (*f)(void *), void *a, void *d) { (void)f; (void)a; (void)d; return 0; }
+          unsigned long long __llvm_profile_get_size_for_buffer_internal(const void *a, const void *b, const void *c, const void *d, const void *e, const void *f) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return 0; }
+          int __llvm_profile_write_buffer_internal(char *buf, const void *a, const void *b, const void *c, const void *d, const void *e, const void *f) { (void)buf;(void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return 0; }
+          EOF
+          clang -target arm64e-apple-ios17.0 -c /tmp/cc_kext_stub.c -o /tmp/cc_kext_stub.o
+          llvm-ar rcs "$XNU_LINUX_PREFIX/lib/libcc_kext_arm64e.a" /tmp/cc_kext_stub.o
+          cp -f "$PREFIX/bin/iig" "$PREFIX/bin/iig.py.bak"
+          chmod +x "$PREFIX/bin/iig.py.bak"
+          IIG_COMMIT=$(python3 - "$GITHUB_WORKSPACE/UniXNU/scripts/linux/setup-toolchain.py" <<'PY'
+          import re, sys
+          print(re.search(r"IIG_PORT_COMMIT = '([0-9a-f]+)'", open(sys.argv[1]).read()).group(1))
+          PY
+          )
+          IIG_WORK=/tmp/iig-port
+          rm -rf "$IIG_WORK"
+          git init -q "$IIG_WORK"
+          git -C "$IIG_WORK" fetch -q --depth 1 https://github.com/Nyktis/iig-port "$IIG_COMMIT"
+          git -C "$IIG_WORK" checkout -q FETCH_HEAD
+          patch -d "$IIG_WORK" -p1 --batch --forward -i "$GITHUB_WORKSPACE/UniXNU/scripts/linux/iig-port-darwin-target.patch"
+          python3 - "$IIG_WORK/iig.cpp" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          if '#elif defined(KERNEL)' not in s:
+              old = '<< "#else\\n"\n\t    << "#define SimpleMemberFunctionCast(cfnty, self, func) ({ union { typeof(func) memfun; cfnty cfun; } pair; pair.memfun = func; pair.cfun; })\\n"'
+              new = (
+                  '<< "#elif defined(KERNEL)\\n"\n'
+                  '\t    << "#define SimpleMemberFunctionCast(cfnty, self, func) OSMemberFunctionCast(cfnty, &(self), func)\\n"\n'
+                  '\t    << "#else\\n"\n'
+                  '\t    << "#define SimpleMemberFunctionCast(cfnty, self, func) ({ union { typeof(func) memfun; cfnty cfun; } pair; pair.memfun = func; pair.cfun; })\\n"'
+              )
+              assert old in s, 'SimpleMemberFunctionCast #else block not found in iig.cpp'
+              p.write_text(s.replace(old, new, 1))
+          PY
+          LLVM_CONFIG=$(command -v llvm-config || true)
+          if [ -z "$LLVM_CONFIG" ]; then
+            for v in 21 20 19 18; do
+              if command -v "llvm-config-$v" >/dev/null; then LLVM_CONFIG="llvm-config-$v"; break; fi
+            done
+          fi
+          test -n "$LLVM_CONFIG"
+          LLVM_BINDIR=$($LLVM_CONFIG --bindir)
+          LLVM_LIBDIR=$($LLVM_CONFIG --libdir)
+          LLVM_CXX="$LLVM_BINDIR/clang++"
+          [ -x "$LLVM_CXX" ] || LLVM_CXX=$(command -v clang++)
+          IIG_RESOURCE=$("$LLVM_BINDIR/clang" -print-resource-dir)
+          "$LLVM_CXX" $($LLVM_CONFIG --cxxflags --ldflags) -std=c++17 \
+            -DUNIXNU_CLANG_RESOURCE_DIR="\"$IIG_RESOURCE\"" \
+            "$IIG_WORK/iig.cpp" -Wl,-rpath,"$LLVM_LIBDIR" -lclang -ldl \
+            -o "$PREFIX/bin/iig-real"
+          ln -sf iig-real "$PREFIX/bin/iig"
+          ln -sf "$PREFIX/bin/iig" "$XTC/bin/iig"
+          ls -la "$PREFIX/bin" "$PREFIX/lib/libcc_kext_arm64e.a" "$CLT/bin" "$CLT/libexec" "$XTC/bin"
+
+      - name: Install the iOS 27.2.1 profile and fetch references
+        run: |
+          set -euo pipefail
+          test -f profile-source/os-profiles/ios-27.2.1-24B156/profile.toml
+          rm -rf UniXNU/profiles/os/ios-27.2.1-24B156
+          cp -a profile-source/os-profiles/ios-27.2.1-24B156 UniXNU/profiles/os/
+          python3 - <<'PY'
+          from pathlib import Path
+          series = Path('UniXNU/profiles/os/ios-27.2.1-24B156/patches/xnu/series')
+          extra = 'arch:../../../patches/xnu-12377/zzz-boot-progress.patch\n'
+          text = series.read_text()
+          if extra not in text:
+              series.write_text(extra + text)
+          PY
+          (cd UniXNU && ./unixnu fetch -D ../device --os ios-27.2.1-24B156)
+          (cd UniXNU && ./unixnu ipsw fetch -D ../device --os ios-27.2.1-24B156)
+
+      - name: Stage target tree, apply Linux XNU compat patches and build 16K kernel
+        run: |
+          set -euo pipefail
+          set -x
+          PREFIX="$XNU_LINUX_PREFIX"
+          export UNIXNU_TOOLCHAIN="$PREFIX"
+          export UNIXNU_SHIM="$PREFIX/bin"
+          export CLT_PREFIX="$PREFIX/CommandLineTools/usr"
+          export XCTOOLCHAIN_PREFIX="$PREFIX/XcodeDefault.xctoolchain/usr"
+          export XNU_TOOLCHAIN_BIN="$CLT_PREFIX/bin $PREFIX/bin $XCTOOLCHAIN_PREFIX/bin"
+          export UNIXNU_HOST_CCTOOLS_INCLUDE="$PREFIX/cctools/include"
+          export HOST_COMPAT_CFLAGS="-include $PREFIX/include/compat/hostcompat.h -I$PREFIX/include/compat -I$PREFIX/cctools/include -I\$(SRCROOT)/EXTERNAL_HEADERS"
+          export HOST_COMPAT_LIBS="-L$PREFIX/lib -lhostcompat -luuid"
+          export UNIXNU_HOST_COMPAT_INCLUDE="$PREFIX/include/compat"
+          export PATH="$PREFIX/bin:$CLT_PREFIX/bin:$XCTOOLCHAIN_PREFIX/bin:$PATH"
+          export LC_ALL=C
+          export ZERO_AR_DATE=1
+          export JOBS="$(nproc)"
+          export XNU_BUILD_LTO=0
+          export XNU_NATIVE_CS_HASH_CACHE=0
+          export XNU_BOOT_PROGRESS=0
+          export XNU_UBSAN_MINIMAL_RUNTIME=DEBUG
+          export CCC_OVERRIDE_OPTIONS="# +-Wno-error=missing-designated-field-initializers +-Wno-error=unused-but-set-global +-Wno-shadow-header +-Wno-unknown-warning-option"
+
+          (cd UniXNU && ./unixnu defconfig realme-neo7_defconfig -D ../device --os ios-27.2.1-24B156 && ./unixnu tree -D ../device --os ios-27.2.1-24B156)
+          OUT=$(cd UniXNU && ./unixnu status --json -D ../device --os ios-27.2.1-24B156 | python3 -c 'import json,sys;print(json.load(sys.stdin)["output"])')
+          echo "UNIXNU_OUT_DIR=$OUT" >> "$GITHUB_ENV"
+          TREE="$OUT/tree"
+          FAKEROOT="$TREE/.cache/fakeroot"
+          export UNIXNU_SDKROOT="$FAKEROOT"
+          export UNIXNU_SDK_VERSION="27.2"
+          export UNIXNU_PLATFORM_PATH="$FAKEROOT/Platforms/iPhoneOS.platform"
+          export UNIXNU_GENERATED_DIR="$TREE/build/generated"
+          mkdir -p "$UNIXNU_GENERATED_DIR"
+
+          python3 - "$PWD/UniXNU" "$PWD/device" "$OUT/local-linux-env.sh" <<'PY'
+          import shlex, sys
+          from pathlib import Path
+          unixnu, device, env_file = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+          sys.path.insert(0, str(unixnu / 'scripts'))
+          from unixnu import cli, config, feeds, kernel, patches
+          args = cli.parser().parse_args(['build', 'kernel', '-D', str(device), '--os', 'ios-27.2.1-24B156'])
+          ctx = config.Context(args)
+          modules = feeds.resolve(ctx)
+          patch_list = patches.prepare(ctx, modules)
+          env = {}
+          env.update(kernel.xnu_env(ctx))
+          env.update(kernel.version_env(modules, ctx))
+          env['UNIXNU_PATCH_LIST'] = str(patch_list)
+          env['UNIXNU_GENERATED_DIR'] = str(ctx.tree / 'build/generated')
+          env_file.write_text('\n'.join(f'export {k}={shlex.quote(str(v))}' for k, v in sorted(env.items())) + '\n')
+          print(f'resolved patch series entries: {len(patch_list.read_text().splitlines())}')
+          PY
+          source "$OUT/local-linux-env.sh"
+          export XNU_BUILD_LTO=0
+          export XNU_BOOT_PROGRESS=0
+          export UNIXNU_SDK_VERSION="27.2"
+          export UNIXNU_XNU_ARCH="arm64e"
+
+          XNU_WORK="$TREE/.cache/xnu-work"
+          for p in linux-host-tools.patch portable-kalloc-type-builtins.patch linux-ptrauth-compat.patch linux-link-shims.patch llvm-clang-arm64-crypto-asm.patch; do
+            pf="$PWD/uke-reference/patches/linux-xnu-12377/$p"
+            if ! git -C "$XNU_WORK" apply --reverse --check "$pf" >/dev/null 2>&1; then
+              git -C "$XNU_WORK" apply "$pf"
+              echo "Applied uke Linux compat patch: $p"
+            fi
+          done
+          echo "Skipped uke-only linux-iokit-vtable-compare.patch: it does not apply to XNU $UNIXNU_XNU_COMMIT"
+
+          mkdir -p "$FAKEROOT/usr/local/include/firehose" "$FAKEROOT/usr/local/include/atm" "$FAKEROOT/usr/local/lib/kernel"
+          for h in chunk_private.h tracepoint_private.h firehose_types_private.h; do
+            cp -f "$XNU_WORK/libkern/firehose/$h" "$FAKEROOT/usr/local/include/firehose/$h"
+          done
+          cp -f "$XNU_WORK/osfmk/atm/atm_internal.h" "$FAKEROOT/usr/local/include/atm/atm_internal.h"
+          cp -f "$PREFIX/lib/libcc_kext_arm64e.a" "$FAKEROOT/usr/local/lib/kernel/libcc_kext.a"
+
+          # Pass 1: compile records and link.filelist, copied from uke's Linux engine.
+          (cd "$TREE" && XNU_BOOTSTRAP=1 bash scripts/build-xnu-4k-baseline.sh) || true
+          OBJ_DIR="$TREE/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
+          test -f "$OBJ_DIR/osfmk/DEVELOPMENT/startup.o.json"
+          if [ ! -f "$OBJ_DIR/link.filelist" ] && [ -f "$OBJ_DIR/justlto.o" ]; then
+            { echo "$OBJ_DIR/justlto.o"; [ -f "$OBJ_DIR/nonltolink.filelist" ] && cat "$OBJ_DIR/nonltolink.filelist"; } > "$OBJ_DIR/link.filelist"
+          fi
+
+          python3 - "$PWD/UniXNU" "$PWD/device" <<'PY'
+          import os, sys
+          from pathlib import Path
+          unixnu, device = Path(sys.argv[1]), Path(sys.argv[2])
+          sys.path.insert(0, str(unixnu / 'scripts'))
+          from unixnu import cli, config, feeds, kernel
+          args = cli.parser().parse_args(['build', 'kernel', '-D', str(device), '--os', 'ios-27.2.1-24B156'])
+          ctx = config.Context(args)
+          ctx.modules = feeds.resolve(ctx)
+          # Unlike uke's bring-up workflow, retain realme's
+          # build-fileset-reference.py --tree . archive.  Linux produces the
+          # required snapshot reference (no --lto), and XnuPrelink still gets
+          # --fileset-reference with allow_missing=false.
+          kernel.build_archives(ctx, dict(os.environ))
+          PY
+
+          (cd "$TREE" && bash scripts/build-xnu-4k-baseline.sh)
+          NATIVE="$OBJ_DIR/mach.development.bcm2837.unstripped.noctf"
+          test -f "$NATIVE"
+
+          # Keep uke's arm64e PAC discriminator gate where IOService::_Dispatch exists.
+          python3 - "$NATIVE" <<'PY'
+          import re, subprocess, sys
+          macho = sys.argv[1]
+          try:
+              text = subprocess.check_output(
+                  ['llvm-objdump', '-d', '--disassemble-symbols=__ZN9IOService9_DispatchEPS_5IORPC', macho],
+                  text=True, stderr=subprocess.STDOUT)
+          except subprocess.CalledProcessError:
+              print('ptrauth gate: IOService::_Dispatch is absent; no uke-specific PAC comparison to run')
+              raise SystemExit(0)
+          lines = text.splitlines()
+          mismatches = []
+          for i, line in enumerate(lines):
+              if '\tpacia\tx16, x17' not in line:
+                  continue
+              d1 = None
+              for before in range(max(0, i - 3), i):
+                  match = re.search(r'mov\tx17, #(0x[0-9a-f]+)', lines[before])
+                  if match:
+                      d1 = match.group(1)
+              for after in range(i + 1, min(len(lines), i + 8)):
+                  if 'pacia' in lines[after] or 'autia' in lines[after]:
+                      break
+                  if '\tblraa\t' in lines[after]:
+                      d2 = None
+                      for before in range(i + 1, after):
+                          match = re.search(r'mov\tx17, #(0x[0-9a-f]+)', lines[before])
+                          if match:
+                              d2 = match.group(1)
+                      if d1 and d2 and d1 != d2:
+                          mismatches.append((lines[after].split(':')[0].strip(), d1, d2))
+                      break
+          if mismatches:
+              raise SystemExit(f'FATAL: {len(mismatches)} arm64e ptrauth discriminator mismatches (sample: {mismatches[:5]})')
+          print('ptrauth gate PASS: 0 discriminator mismatches in IOService::_Dispatch')
+          PY
+
+          # Prelink is mandatory and strict.  Do not use --skip-prelink or
+          # --allow-missing; the profile's --fileset-reference is preserved.
+          python3 - "$PWD/UniXNU" "$PWD/device" <<'PY'
+          import os, sys
+          from pathlib import Path
+          unixnu, device = Path(sys.argv[1]), Path(sys.argv[2])
+          sys.path.insert(0, str(unixnu / 'scripts'))
+          from unixnu import cli, config, feeds, kernel
+          args = cli.parser().parse_args(['build', 'kernel', '-D', str(device), '--os', 'ios-27.2.1-24B156'])
+          ctx = config.Context(args)
+          ctx.modules = feeds.resolve(ctx)
+          kernel.prelink(ctx)
+          PY
+
+      - name: Verify strict prelink and stage kernel arguments
+        run: |
+          set -euo pipefail
+          test -n "${UNIXNU_OUT_DIR:-}"
+          record="$UNIXNU_OUT_DIR/kernel/kernel.json"
+          native="$UNIXNU_OUT_DIR/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+          reference="$UNIXNU_OUT_DIR/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
+          test -s "$record" "$native" "$reference"
+          python3 - "$record" "$native" <<'PY'
+          import hashlib, json, struct, sys
+          receipt = json.loads(open(sys.argv[1]).read())
+          data = open(sys.argv[2], 'rb').read()
+          assert receipt.get('allow_missing') is False, receipt
+          assert receipt.get('mapping_complete') is True, receipt
+          assert not receipt.get('missing') and not receipt.get('stubbed'), receipt
+          assert receipt.get('loadable') is False, receipt
+          assert receipt.get('runtime_qualified') is False, receipt
+          assert receipt.get('candidate_written') is True, receipt
+          assert receipt.get('candidate_bytes') == len(data), receipt
+          assert receipt.get('candidate_sha256') == hashlib.sha256(data).hexdigest(), receipt
+          magic, cputype, subtype, filetype = struct.unpack_from('<4I', data, 0)
+          assert (magic, cputype, filetype) == (0xfeedfacf, 0x0100000c, 2), (hex(magic), hex(cputype), filetype)
+          assert (subtype & 0x00ffffff) == 2, hex(subtype)
+          print(f'strict prelink PASS: kernel bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}')
+          print('Linux snapshot reference retained; runtime_qualified=false is expected and not publishable.')
+          PY
+          mkdir -p artifacts/native
+          cp "$UNIXNU_OUT_DIR/kernel/kernel.macho" artifacts/kernel.macho
+          cp "$record" artifacts/kernel.json
+          cp "$UNIXNU_OUT_DIR/kernel/kernel.map.json" artifacts/kernel.map.json 2>/dev/null || true
+          cp "$native" artifacts/native/native.macho
+          python3 - device/board.toml > artifacts/kernel.args <<'PY'
+          import sys, tomllib
+          board = tomllib.load(open(sys.argv[1], 'rb'))
+          args = board['payload']['kernel_args']
+          if not isinstance(args, list) or not all(isinstance(a, str) and a for a in args):
+              raise SystemExit('board payload.kernel_args must be a string list')
+          args = [a for a in ' '.join(args).split() if not a.startswith('cpus=')]
+          args.append('cpus=1')
+          print(' '.join(args))
+          PY
+          test "$(wc -c < artifacts/kernel.args | tr -d ' ')" -lt 1023
+          {
+            echo "unixnu_ref=$(git -C UniXNU rev-parse HEAD)"
+            echo "device_repository=${DEVICE_REPOSITORY}"
+            echo "device_ref=$(git -C device rev-parse HEAD)"
+            echo "profile_repository=${PROFILE_REPOSITORY}"
+            echo "profile_ref=$(git -C profile-source rev-parse HEAD)"
+            echo "yukino_ref=${{ inputs.yukino_ref || github.sha }}"
+            echo "os_profile=ios-27.2.1-24B156"
+            echo "diagnostic_only=true"
+            echo "prelink_gate=strict-complete"
+            echo "linux_lto=0; fileset_reference=snapshot"
+            echo "kernel_args=$(cat artifacts/kernel.args)"
+          } > artifacts/build-info.txt
+          (cd artifacts && sha256sum kernel.macho kernel.json kernel.args build-info.txt native/native.macho > SHA256SUMS)
+          cat artifacts/SHA256SUMS
+
+      - name: Collect build logs (always)
+        if: always()
+        run: |
+          set -x
+          mkdir -p artifacts/native
+          OUT="${UNIXNU_OUT_DIR:-}"
+          if [ -n "$OUT" ] && [ -d "$OUT/logs" ]; then
+            cp -R "$OUT/logs" artifacts/logs
+          fi
+          if [ -n "$OUT" ] && [ -f "$OUT/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf" ] && [ ! -f artifacts/native/native.macho ]; then
+            cp "$OUT/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf" artifacts/native/native.macho
+          fi
+          ls -lhR artifacts | head -80
+
+      - name: Upload Linux-built kernel artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unixnu-xnu-kernel-linux-ios-27.2.1
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload kernel diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unixnu-xnu-kernel-linux-failure
+          path: |
+            UniXNU/out/realme-neo7/ios-27.2.1-24B156/realme-neo7/**/logs/
+            UniXNU/out/realme-neo7/ios-27.2.1-24B156/realme-neo7/**/kernel/*.json
+            artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
