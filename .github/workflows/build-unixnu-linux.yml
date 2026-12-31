@@ -449,6 +449,12 @@ jobs:
           XNU_WORK="$TREE/.cache/xnu-work"
           for p in linux-host-tools.patch portable-kalloc-type-builtins.patch linux-ptrauth-compat.patch linux-link-shims.patch llvm-clang-arm64-crypto-asm.patch; do
             pf="$PWD/uke-reference/patches/linux-xnu-12377/$p"
+            if [ "$p" = "linux-ptrauth-compat.patch" ] \
+              && grep -q '#ifdef __apple_build_version__' "$XNU_WORK/libkern/os/base.h" \
+              && grep -q '#ifdef __apple_build_version__' "$XNU_WORK/iokit/IOKit/IOCircularDataQueueImplementation.h"; then
+              echo "Skipped uke linux-ptrauth-compat.patch: realme ptrauth-string-discriminator.patch already provides the equivalent Linux fallback"
+              continue
+            fi
             if ! git -C "$XNU_WORK" apply --reverse --check "$pf" >/dev/null 2>&1; then
               git -C "$XNU_WORK" apply "$pf"
               echo "Applied uke Linux compat patch: $p"
