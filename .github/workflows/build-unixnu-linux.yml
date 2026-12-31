@@ -106,9 +106,7 @@ jobs:
             os-profiles/ios-27.2.1-24B156
           sparse-checkout-cone-mode: false
 
-      # Keep the same four realme fixes used by build-unixnu.yml.  These are
-      # the four non-series device patches counted with the locked 484b8a6c
-      # series to produce the known 109-patch input set.
+      # Apply the same four realme fixes as build-unixnu.yml before resolving the series.
       - name: Apply the realme device fixes to UniXNU
         run: |
           set -eu
@@ -190,7 +188,7 @@ jobs:
           mkdir -p "$CLT/bin" "$CLT/libexec" "$XTC/bin" "$PREFIX/lib" "$PREFIX/llvm/bin"
           for t in clang clang++ llvm-ar llvm-nm llvm-objcopy llvm-strip ld.lld; do
             p=$(command -v "$t" || true)
-            [ -n "$p" ] && ln -sf "$p" "$XTC/bin/$t"
+            if [ -n "$p" ]; then ln -sf "$p" "$XTC/bin/$t"; fi
           done
           ln -sf "$(command -v clang)" "$PREFIX/llvm/bin/clang"
           ln -sf "$(command -v clang++)" "$PREFIX/llvm/bin/clang++"
@@ -372,6 +370,8 @@ jobs:
           reference_sha = hashlib.sha256(reference_path.read_bytes()).hexdigest()
           if receipt.get('reference_sha256') != reference_sha:
               raise SystemExit('LTO reference file SHA does not match its receipt')
+          if os.environ['LTO_REFERENCE_RUN'] == '52930425493' and reference_sha != '87b1511ddac9f6427b360b46e157c388910a7fc318d38ee15ba6f57f2dc222b0':
+              raise SystemExit('Unexpected LTO reference SHA for run 52930425493')
           if receipt.get('format') != 'MH_FILESET':
               raise SystemExit(f'expected MH_FILESET LTO reference receipt, got {receipt.get("format")!r}')
           print(f'LTO reference run={os.environ["LTO_REFERENCE_RUN"]}')
@@ -445,13 +445,15 @@ jobs:
           export XNU_BOOT_PROGRESS=0
           export UNIXNU_SDK_VERSION="27.2"
           export UNIXNU_XNU_ARCH="arm64e"
+          test "$XNU_ARM64_16K_PAGES" = 1
 
           XNU_WORK="$TREE/.cache/xnu-work"
+          realme_ptrauth="$PWD/device/patches/xnu/ptrauth-string-discriminator.patch"
           for p in linux-host-tools.patch portable-kalloc-type-builtins.patch linux-ptrauth-compat.patch linux-link-shims.patch llvm-clang-arm64-crypto-asm.patch; do
             pf="$PWD/uke-reference/patches/linux-xnu-12377/$p"
+            # Check both fallback hunks, not just an unrelated compiler guard.
             if [ "$p" = "linux-ptrauth-compat.patch" ] \
-              && grep -q '#ifdef __apple_build_version__' "$XNU_WORK/libkern/os/base.h" \
-              && grep -q '#ifdef __apple_build_version__' "$XNU_WORK/iokit/IOKit/IOCircularDataQueueImplementation.h"; then
+              && git -C "$XNU_WORK" apply --reverse --check "$realme_ptrauth" >/dev/null 2>&1; then
               echo "Skipped uke linux-ptrauth-compat.patch: realme ptrauth-string-discriminator.patch already provides the equivalent Linux fallback"
               continue
             fi
@@ -474,7 +476,13 @@ jobs:
           OBJ_DIR="$TREE/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
           test -f "$OBJ_DIR/osfmk/DEVELOPMENT/startup.o.json"
           if [ ! -f "$OBJ_DIR/link.filelist" ] && [ -f "$OBJ_DIR/justlto.o" ]; then
-            { echo "$OBJ_DIR/justlto.o"; [ -f "$OBJ_DIR/nonltolink.filelist" ] && cat "$OBJ_DIR/nonltolink.filelist"; } > "$OBJ_DIR/link.filelist"
+            {
+              echo "$OBJ_DIR/justlto.o"
+              if [ -f "$OBJ_DIR/nonltolink.filelist" ]; then cat "$OBJ_DIR/nonltolink.filelist"; fi
+            } > "$OBJ_DIR/link.filelist"
+          fi
+          if [ -d "$TREE/refer/IOStorageFamily" ]; then
+            (cd "$TREE" && python3 scripts/prepare-storage-headers.py)
           fi
 
           python3 - "$PWD/UniXNU" "$PWD/device" <<'PY'
@@ -581,6 +589,7 @@ jobs:
           data = open(sys.argv[2], 'rb').read()
           reference = open(sys.argv[3], 'rb').read()
           assert receipt.get('format') == 'MH_FILESET', receipt
+          assert receipt.get('page_size') == 16384, receipt
           assert receipt.get('allow_missing') is False, receipt
           assert receipt.get('mapping_complete') is True, receipt
           assert not receipt.get('missing') and not receipt.get('stubbed'), receipt
@@ -621,18 +630,18 @@ jobs:
             echo "device_ref=$(git -C device rev-parse HEAD)"
             echo "profile_repository=${PROFILE_REPOSITORY}"
             echo "profile_ref=$(git -C profile-source rev-parse HEAD)"
-            echo "yukino_ref=${{ inputs.yukino_ref || github.sha }}"
+            echo "yukino_ref=$(git -C YukinoXNU rev-parse HEAD)"
             echo "os_profile=ios-27.2.1-24B156"
-          echo "diagnostic_only=true"
-          echo "prelink_gate=strict-complete-with-reused-reference"
-          echo "linux_lto=0; fileset_reference=reused-from-macos"
-          echo "lto_reference_run=${LTO_REFERENCE_RUN}"
-          echo "lto_reference_file=mach.release.bcm2837.unstripped.noctf"
-          echo "lto_reference_sha256=${UNIXNU_LTO_REFERENCE_SHA256}"
-          echo "kernelcache_donor=iPhone18,2_27.2.1_24B156_Restore.ipsw"
-          echo "kernelcache_donor_sha256=${UNIXNU_KERNELCACHE_SHA256}"
-          echo "artifact_kind=non-LTO-linux-target-with-reused-LTO-reference-diagnostic"
-          echo "kernel_args=$(cat artifacts/kernel.args)"
+            echo "diagnostic_only=true"
+            echo "prelink_gate=strict-complete-with-reused-reference"
+            echo "linux_lto=0; fileset_reference=reused-from-macos"
+            echo "lto_reference_run=${LTO_REFERENCE_RUN}"
+            echo "lto_reference_file=mach.release.bcm2837.unstripped.noctf"
+            echo "lto_reference_sha256=${UNIXNU_LTO_REFERENCE_SHA256}"
+            echo "kernelcache_donor=iPhone18,2_27.2.1_24B156_Restore.ipsw"
+            echo "kernelcache_donor_sha256=${UNIXNU_KERNELCACHE_SHA256}"
+            echo "artifact_kind=non-LTO-linux-target-with-reused-LTO-reference-diagnostic"
+            echo "kernel_args=$(cat artifacts/kernel.args)"
           } > artifacts/build-info.txt
           (cd artifacts && sha256sum kernel.macho kernel.json kernel.args build-info.txt native/native.macho > SHA256SUMS)
           cat artifacts/SHA256SUMS
