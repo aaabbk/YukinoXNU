@@ -562,12 +562,14 @@ jobs:
           set -euo pipefail
           test -n "${UNIXNU_OUT_DIR:-}"
           record="$UNIXNU_OUT_DIR/kernel/kernel.json"
+          kernel="$UNIXNU_OUT_DIR/kernel/kernel.macho"
           native="$UNIXNU_OUT_DIR/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
           reference="$UNIXNU_OUT_DIR/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
           test -s "$record"
+          test -s "$kernel"
           test -s "$native"
           test -s "$reference"
-          python3 - "$record" "$native" "$reference" <<'PY'
+          python3 - "$record" "$kernel" "$reference" <<'PY'
           import hashlib, json, os, struct, sys
           receipt = json.loads(open(sys.argv[1]).read())
           data = open(sys.argv[2], 'rb').read()
