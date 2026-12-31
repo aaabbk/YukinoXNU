@@ -245,6 +245,8 @@ jobs:
       - name: Install the iOS 27.2.1 profile and fetch references
         run: |
           set -euo pipefail
+          export UNIXNU_TOOLCHAIN="$XNU_LINUX_PREFIX"
+          export PATH="$XNU_LINUX_PREFIX/bin:$PATH"
           test -f profile-source/os-profiles/ios-27.2.1-24B156/profile.toml
           rm -rf UniXNU/profiles/os/ios-27.2.1-24B156
           cp -a profile-source/os-profiles/ios-27.2.1-24B156 UniXNU/profiles/os/
@@ -422,7 +424,9 @@ jobs:
           record="$UNIXNU_OUT_DIR/kernel/kernel.json"
           native="$UNIXNU_OUT_DIR/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
           reference="$UNIXNU_OUT_DIR/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
-          test -s "$record" "$native" "$reference"
+          test -s "$record"
+          test -s "$native"
+          test -s "$reference"
           python3 - "$record" "$native" <<'PY'
           import hashlib, json, struct, sys
           receipt = json.loads(open(sys.argv[1]).read())
