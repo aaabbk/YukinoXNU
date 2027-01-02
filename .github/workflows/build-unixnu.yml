@@ -64,6 +64,7 @@ env:
   LOADER_REF: ${{ inputs.yukino_ref || github.sha }}
   DEVICE_REPOSITORY: ${{ inputs.device_repository || 'aaabbk/UniXNU-realme-neo7' }}
   PROFILE_REPOSITORY: ${{ inputs.profile_repository || 'dddqmmx/UniXNU-diting' }}
+  TRUST_BUNDLE_SHA256: "73261da3fa6c5642108b9a0a7652457f73a699cddc6c4c4f20ac1c6c5ed9e4a8"
 
 jobs:
   kernel:
@@ -343,6 +344,21 @@ jobs:
               print("status: config fragment", fragment)
           PY
 
+      - name: Bundle the original D83 24B156 trust caches
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          # Plain `fetch` resolves feeds, not IPSW members. Use the target
+          # Erase identity, not the iPhone18,2 prelink donor.
+          ./unixnu ipsw fetch StaticTrustCache 'Cryptex1,SystemTrustCache' \
+            -D ../device --os ios-27.2.1-24B156
+          cache=out/ipsw/24B156
+          mkdir -p ../dist
+          python3 scripts/bundle-ipsw-trust.py ../dist/trust.bundle \
+            "$cache/141-08615-226.dmg.aea.trustcache" \
+            "$cache/141-09586-233.dmg.aea.trustcache"
+          echo "$TRUST_BUNDLE_SHA256  ../dist/trust.bundle" | shasum -a 256 -c -
+
       - name: Build and prelink the XNU kernel
         env:
           # The target profile's IPSW is D83; this explicit 24B156 donor is the
@@ -451,6 +467,7 @@ jobs:
             echo "prelink_gate=strict-complete"
             echo "kernelcache_donor=iPhone18,2_27.2.1_24B156_Restore.ipsw"
             echo "kernelcache_donor_sha256=f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
+            echo "trust_bundle_sha256=$TRUST_BUNDLE_SHA256"
             echo "kernel_args=$(cat dist/kernel.args)"
           } > dist/build-info.txt
           # Host comparison only. The synthetic seed and eight-core reference
@@ -468,7 +485,7 @@ jobs:
           ref = generate(dtb, status["board"], unique_chip_id="1")
           Path("dist/host-reference.adt").write_bytes(ref)
           PY
-          (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt host-reference.adt > SHA256SUMS)
+          (cd dist && shasum -a 256 kernel.macho kernel.json kernel.args build-info.txt host-reference.adt trust.bundle trust.bundle.json > SHA256SUMS)
           cat dist/SHA256SUMS
 
       - name: Upload the UniXNU XNU kernel
@@ -576,8 +593,11 @@ jobs:
           mkdir -p out/RE6022L1/dist
           dist=out/RE6022L1/dist
 
+          cp kernel-artifact/trust.bundle "$RUNNER_TEMP/trust.bundle"
+          echo "$TRUST_BUNDLE_SHA256  $RUNNER_TEMP/trust.bundle" | shasum -a 256 -c -
           python3 build/pack-xnu.py \
             --kernel kernel-artifact/kernel.macho \
+            --trustcache "$RUNNER_TEMP/trust.bundle" \
             --command-line="$(cat kernel-artifact/kernel.args)" \
             --output "$dist/container.bin" \
             --report "$dist/container.json"
@@ -585,7 +605,8 @@ jobs:
           # Older explicit loader overrides lack the D83 profile. Never
           # report a successful replay for a loader we did not check.
           if test -f build/tests/unixnu-handoff.sh; then
-            bash build/tests/unixnu-handoff.sh "$dist/container.bin" "$RUNNER_TEMP/host.adt"
+            UNIXNU_TRUST_CACHE="$RUNNER_TEMP/trust.bundle" \
+              bash build/tests/unixnu-handoff.sh "$dist/container.bin" "$RUNNER_TEMP/host.adt"
             python3 build/tests/check_unixnu_adt.py kernel-artifact/host-reference.adt \
               "$RUNNER_TEMP/host.adt" kernel-artifact/kernel.args | tee "$dist/host-handoff.json"
           elif test "$LOADER_REF" != "$GITHUB_SHA"; then

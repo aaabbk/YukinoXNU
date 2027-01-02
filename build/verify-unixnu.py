@@ -22,7 +22,10 @@ import sys
 BOOT_SIZE = 64 * 1024 * 1024
 TRAILER = struct.Struct("<8sIIQQ")
 CONTAINER = struct.Struct("<8sII10Q")
-# pack-xnu.py: a kernel of at most 512 MiB and one NUL-terminated command.
+# The pin binds the module order and every byte: D83 24B156 static, then System.
+TRUST_SHA256 = "73261da3fa6c5642108b9a0a7652457f73a699cddc6c4c4f20ac1c6c5ed9e4a8"
+TRUST_BYTES = 96228
+# Keep the original pre-decompression bound for the complete container.
 MAX_CONTAINER = CONTAINER.size + 512 * 1024 * 1024 + 1024
 boot = runpy.run_path(str(Path(__file__).with_name("extract-boot-kernel.py")))
 
@@ -91,15 +94,23 @@ def unpack_slot(slot, lk, augment):
     return raw
 
 
-def check_container(raw, kernel, args):
+def check_container(raw, kernel, args, trust=None):
     magic, version, header, total, ko, ks, ro, rs, co, cs, to, ts, reserved = CONTAINER.unpack_from(raw)
     check((magic, version, header, total) == (b"YUKXNU01", 1, CONTAINER.size, len(raw)),
           "invalid YUKXNU01 header")
-    check(not (ro or rs or to or ts or reserved), "unexpected optional payload or flags")
+    check(not (ro or rs or reserved), "unexpected ramdisk or flags")
     check(ko == header and ks == len(kernel) and raw[ko:ko + ks] == kernel,
           "boot image kernel differs from kernel job")
-    check(co == ((ko + ks + 15) & ~15) and co + cs == total and raw[co:] == args + b"\0",
+    check(co == ((ko + ks + 15) & ~15) and cs == len(args) + 1 and raw[co:co + cs] == args + b"\0",
           "boot image arguments differ from kernel job")
+    end = co + cs
+    if trust is None:  # Old kernel artifacts have neither a bundle nor a TC segment.
+        check(not (to or ts) and end == total, "unexpected optional payload or trailing data")
+    else:
+        check(len(trust) == TRUST_BYTES and hashlib.sha256(trust).hexdigest() == TRUST_SHA256,
+              "expected the original D83 24B156 Static + System bundle")
+        check(to == ((end + 15) & ~15) and ts == len(trust) and to + ts == total
+              and not any(raw[end:to]) and raw[to:] == trust, "trust cache layout or contents differ from kernel job")
     check([w for w in args.split() if w.startswith(b"cpus=")] == [b"cpus=1"],
           "loader requires exactly one cpus=1")
 
@@ -138,8 +149,11 @@ def verify(kernel_dir, image):
     augment = json.loads((dist / "augment.json").read_bytes())
     raw = unpack_slot(slot, (dist / "lk.bin").read_bytes(), augment)
     check(raw == (dist / "container.bin").read_bytes(), "different container in boot slot")
-    check_container(raw, kernel, args)
+    bundle = kernel_dir / "trust.bundle"
+    trust = bundle.read_bytes() if bundle.exists() else None
+    check_container(raw, kernel, args, trust)
     return dict(image_sha256=report["sha256"], image_bytes=len(data), slot_bytes=size,
+                trustcache_bytes=len(trust) if trust else 0, trustcache_sha256=TRUST_SHA256 if trust else None,
                 kernel_bytes=len(kernel), kernel_sha256=digest, page_size=receipt["page_size"],
                 kernel_args=args.decode("ascii"), container_sha256=hashlib.sha256(raw).hexdigest(),
                 augment=augment, prelink=summary, device_tested=False)

@@ -133,7 +133,22 @@ int main(int argc, char **argv)
     struct lk_xnu_image image;
     assert(!lk_xnu_payload_open(bytes, count, &payload));
     assert(!lk_xnu_inspect(payload.kernel, payload.kernel_size, &image) && image.fileset);
-    assert(!payload.ramdisk_size && !payload.trustcache_size);
+    assert(!payload.ramdisk_size);
+    const char *trust_path = getenv("UNIXNU_TRUST_CACHE");
+    if (trust_path) {
+        size_t length;
+        f = input(trust_path, &length);
+        assert(length == payload.trustcache_size && length <= LK_XNU_MAX_TRUSTCACHE);
+        unsigned char *expected = malloc(length);
+        assert(expected && fread(expected, 1, length, f) == length && !fclose(f));
+        assert(!memcmp(expected, payload.trustcache, length));
+        free(expected);
+        const lk_uptr end_args = (lk_uptr)payload.command_line + strlen(payload.command_line) + 1;
+        assert((lk_uptr)payload.trustcache == ((end_args + 15) & ~(lk_uptr)15));
+        assert((lk_uptr)payload.trustcache + length == (lk_uptr)bytes + count);
+    } else {
+        assert(!payload.trustcache_size);
+    }
     const lk_u64 allocation = image.size + LK_XNU_METADATA_SIZE;
     lk_u64 kernel;
     assert(!lk_memory_find(&map, (allocation + (16ULL << 20) + mask) & ~mask,
@@ -173,6 +188,18 @@ int main(int argc, char **argv)
     assert(!lk_adt_validate(adt, boot.adt_size));
     const void *value;
     lk_u32 length;
+    if (trust_path) {
+        lk_u64 span = (payload.trustcache_size + LK_XNU_PAGE_SIZE - 1) & ~(LK_XNU_PAGE_SIZE - 1);
+        assert(image.header_address - image.virtual_base >= span);
+        assert(boot.trustcache == boot.physical_base + (image.header_address - image.virtual_base) - span);
+        assert(boot.trustcache_size == payload.trustcache_size);
+        assert(!memcmp((const void *)(lk_uptr)boot.trustcache, payload.trustcache, boot.trustcache_size));
+        const lk_u64 pair[] = {boot.trustcache, boot.trustcache_size};
+        assert(!lk_adt_lookup(adt, boot.adt_size, "/chosen/memory-map", "TrustCache", &value, &length));
+        assert(length == sizeof(pair) && !memcmp(value, pair, length));
+    } else {
+        assert(lk_adt_lookup(adt, boot.adt_size, "/chosen/memory-map", "TrustCache", &value, &length) == -2);
+    }
     assert(!lk_adt_lookup(adt, boot.adt_size, "/chosen", "boot-args", &value, &length));
     assert(length == strlen(args->command_line) + 1 && !memcmp(value, args->command_line, length));
     assert(!lk_adt_lookup(adt, boot.adt_size, "/chosen", "dram-base", &value, &length));
