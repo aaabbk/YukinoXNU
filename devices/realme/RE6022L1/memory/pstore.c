@@ -33,6 +33,8 @@ static int string_is(const unsigned char *value, lk_u32 size, const char *wanted
 static int visit(const struct lk_fdt_event *event, void *context)
 {
     struct pstore_scan *scan = context;
+    /* reg may precede compatible. Keep the first complete match intact. */
+    if (scan->found) return 0;
     if (event->type == LK_FDT_NODE_BEGIN) {
         if (event->depth == 1) scan->in_reserved = equal(event->name, "reserved-memory");
         else if (event->depth == 2) scan->target = scan->in_reserved;

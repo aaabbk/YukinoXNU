@@ -36,6 +36,8 @@ static int string_is(const unsigned char *value, lk_u32 size, const char *wanted
 static int visit(const struct lk_fdt_event *event, void *context)
 {
     struct fb_scan *scan = context;
+    /* reg may precede compatible. Keep the first complete match intact. */
+    if (scan->found) return 0;
     if (event->type == LK_FDT_NODE_BEGIN) {
         if (event->depth == 1) scan->in_reserved = equal(event->name, "reserved-memory");
         else if (event->depth == 2) scan->target = scan->in_reserved;
@@ -77,8 +79,7 @@ int lk_device_framebuffer(const struct lk_fdt *tree, struct lk_framebuffer *fram
 {
     if (!framebuffer) return -1;
 #ifdef LK_DIAGNOSTIC_DISPLAY
-    /* Force the native OVL capture below. The stale simple-framebuffer node
-     * points into the WiFi reservation on this firmware and is not scanout. */
+    /* The reservation alone does not identify the active OVL layer. */
     (void)tree;
     return -2;
 #else
@@ -266,11 +267,8 @@ int lk_device_framebuffer_handoff(const struct lk_fdt *tree,
 {
     scanout.valid = 0;
     if (!tree || !framebuffer) return -3;
-    /* Two competing descriptions of the boot scanout exist on this firmware:
-     * the DT node (which on RMX5060 points at the WiFi DMA window, not the
-     * panel) and the 40 MiB mblock-15-framebuffer the running kernel maps at
-     * 0xfd72f000. Neither is trusted blindly: try the verified window first,
-     * then the DT node, and keep whichever one the captured layer fits. */
+    /* Try the verified window first, then a distinct DT reservation.
+     * The captured layer must fit the selected window in either case. */
     static const struct lk_memory_range verified = {0xfd72f000UL, 0x28d0000UL};
     struct lk_memory_range reservation = verified;
     struct lk_memory_range dt_region = {0, 0};
